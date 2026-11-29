@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   ElAlert,
   ElButton,
@@ -28,22 +28,42 @@ import {
   restoreCourse,
 } from '../../api/courses'
 import type { CourseCardView, CourseStatus } from '../../api/courses'
-import CourseCreateDrawer from './CourseCreateDrawer.vue'
 
 /**
- * 课程列表 / 发现（设计 03 §4.7）。
+ * 课程列表 / 发现（设计 03 §4.7，原型 courses.html）。
  *
  * - 学生：卡片，只看到本校、专业在课程范围内的启用课程，可加入 / 退出。
- * - 教师：表格，默认「我的课程」，可切换全校只读。
- * - 管理员：表格，含已归档，可归档 / 恢复，不可创建课程。
+ * - 教师：我的课程卡片 + 全校只读表格，可创建课程、进入任务 / 评分。
+ * - 管理员：表格，含已归档，可归档 / 恢复，可进入管理员课程详情，不可创建课程。
+ *
+ * `?role=` 只预置版式（原型对比用）。写操作按钮一律以真实登录角色 + 后端
+ * DTO 权限为准；`?role=` 与真实身份不一致时回退真实身份。
  */
 
+type RoleView = 'student' | 'teacher' | 'admin'
+
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
-const isStudent = computed(() => auth.accountType === 'STUDENT')
-const isTeacher = computed(() => auth.accountType === 'TEACHER')
-const isAdmin = computed(() => auth.accountType === 'ADMIN')
+const realRole = computed<RoleView>(() => {
+  const type = auth.accountType
+  return type === 'STUDENT' || type === 'TEACHER' || type === 'ADMIN' ? type.toLowerCase() as RoleView : 'student'
+})
+
+/** `?role=` 仅在合法且与真实身份一致时生效，避免出现越权外观。 */
+const activeRole = computed<RoleView>(() => {
+  const raw = route.query.role
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (value === 'student' || value === 'teacher' || value === 'admin') {
+    return value === realRole.value ? value : realRole.value
+  }
+  return realRole.value
+})
+
+const isStudent = computed(() => activeRole.value === 'student')
+const isTeacher = computed(() => activeRole.value === 'teacher')
+const isAdmin = computed(() => activeRole.value === 'admin')
 
 const courses = ref<CourseCardView[]>([])
 const total = ref(0)
@@ -54,7 +74,10 @@ const scope = ref<'mine' | 'all'>('mine')
 const status = ref<'' | CourseStatus | 'ended'>('')
 const loading = ref(false)
 const errorMessage = ref('')
-const createVisible = ref(false)
+
+const totalStudentCount = computed(() =>
+  courses.value.reduce((sum, course) => sum + course.student_count, 0),
+)
 
 function statusLabel(course: CourseCardView): string {
   if (course.status === 'archived') {
@@ -155,12 +178,20 @@ function openCourse(course: CourseCardView): void {
   void router.push(`/courses/${course.id}`)
 }
 
+function openAdminCourse(course: CourseCardView): void {
+  void router.push(`/admin/courses/${course.id}`)
+}
+
 function openMembers(course: CourseCardView): void {
   void router.push(`/courses/${course.id}/students`)
 }
 
 function openTasks(course: CourseCardView): void {
   void router.push(`/teacher/courses/${course.id}/tasks`)
+}
+
+function createCourse(): void {
+  void router.push('/courses/new')
 }
 
 function onSearch(): void {
@@ -173,11 +204,6 @@ function onPageChange(next: number): void {
   void load()
 }
 
-function onCreated(): void {
-  createVisible.value = false
-  void load()
-}
-
 onMounted(load)
 </script>
 
@@ -187,14 +213,38 @@ onMounted(load)
       <template #header>
         <div class="course-page__header">
           <div>
-            <h1>课程</h1>
+            <h1>{{ isStudent ? '我的课程' : isTeacher ? '课程' : '课程管理' }}</h1>
             <p v-if="isTeacher" class="course-page__hint">
               进入「任务 / 评分」可创建任务、查看学生提交并打分。
             </p>
+            <p v-else-if="isAdmin" class="course-page__hint">
+              管理员只维护课程元数据与归档状态，不参与任务、评分与统计。
+            </p>
           </div>
-          <ElButton v-if="isTeacher" type="primary" @click="createVisible = true">创建课程</ElButton>
+          <ElButton v-if="isTeacher" type="primary" @click="createCourse">创建课程</ElButton>
         </div>
       </template>
+
+      <div v-if="isTeacher || isAdmin" class="course-stats">
+        <div class="course-stats__item">
+          <span class="course-stats__value">{{ total }}</span>
+          <span class="course-stats__label">{{ isAdmin ? '课程总数' : '授课课程' }}</span>
+        </div>
+        <div class="course-stats__item">
+          <span class="course-stats__value">{{ totalStudentCount }}</span>
+          <span class="course-stats__label">学生总数（按课程累计）</span>
+        </div>
+        <template v-if="isAdmin">
+          <div class="course-stats__item">
+            <span class="course-stats__value">{{ courses.filter((c) => c.status !== 'archived').length }}</span>
+            <span class="course-stats__label">本页启用</span>
+          </div>
+          <div class="course-stats__item">
+            <span class="course-stats__value">{{ courses.filter((c) => c.status === 'archived').length }}</span>
+            <span class="course-stats__label">本页已归档</span>
+          </div>
+        </template>
+      </div>
 
       <div class="course-filters">
         <ElInput
@@ -255,7 +305,33 @@ onMounted(load)
           </ElCard>
         </div>
 
-        <!-- 教师 / 管理员：表格 -->
+        <!-- 教师：我的课程卡片 -->
+        <div v-else-if="isTeacher && scope === 'mine'" class="course-cards">
+          <ElCard v-for="course in courses" :key="course.id" shadow="hover" class="course-card">
+            <div class="course-card__header">
+              <h2 class="course-card__title">{{ course.name }}</h2>
+              <ElTag :type="statusTagType(course)" size="small">{{ statusLabel(course) }}</ElTag>
+            </div>
+            <p class="course-card__meta">专业：{{ majorNames(course) }}</p>
+            <p class="course-card__meta">老师组：{{ teacherNames(course) }}</p>
+            <p class="course-card__meta">学生：{{ course.student_count }} · 结束日期：{{ formatDate(course.end_at) }}</p>
+            <div class="course-card__actions">
+              <ElButton size="small" @click="openCourse(course)">进入课程</ElButton>
+              <ElButton v-if="course.can_manage" size="small" type="primary" @click="openTasks(course)">任务 / 评分</ElButton>
+              <ElButton v-if="course.can_manage" size="small" @click="openMembers(course)">学生管理</ElButton>
+            </div>
+          </ElCard>
+          <ElCard class="course-card course-card--new">
+            <div class="course-card__new">
+              <p class="course-card__eyebrow">NEW COURSE</p>
+              <h2>创建一门新课程</h2>
+              <p class="course-card__meta">设置课程名称、专业范围、老师组与结束日期。</p>
+              <ElButton type="primary" @click="createCourse">创建课程</ElButton>
+            </div>
+          </ElCard>
+        </div>
+
+        <!-- 教师（全校只读）/ 管理员：表格 -->
         <ElTable v-else :data="courses" row-key="id" stripe>
           <ElTableColumn prop="name" label="课程" min-width="180" />
           <ElTableColumn label="专业" min-width="160">
@@ -275,19 +351,23 @@ onMounted(load)
           </ElTableColumn>
           <ElTableColumn label="操作" width="320">
             <template #default="{ row }">
-              <ElButton link type="primary" @click="openCourse(row as CourseCardView)">详情</ElButton>
-              <ElButton
-                v-if="row.can_manage && !isAdmin"
-                link
-                type="primary"
-                @click="openTasks(row as CourseCardView)"
-              >
-                任务 / 评分
-              </ElButton>
-              <ElButton v-if="row.can_manage" link type="primary" @click="openMembers(row as CourseCardView)">学生</ElButton>
-              <ElButton v-if="isAdmin" link type="warning" @click="toggleArchive(row as CourseCardView)">
-                {{ row.status === 'archived' ? '恢复' : '归档' }}
-              </ElButton>
+              <template v-if="isAdmin">
+                <ElButton link type="primary" @click="openAdminCourse(row as CourseCardView)">详情</ElButton>
+                <ElButton link type="warning" @click="toggleArchive(row as CourseCardView)">
+                  {{ row.status === 'archived' ? '恢复' : '归档' }}
+                </ElButton>
+              </template>
+              <template v-else>
+                <ElButton link type="primary" @click="openCourse(row as CourseCardView)">查看</ElButton>
+                <ElButton
+                  v-if="row.can_manage"
+                  link
+                  type="primary"
+                  @click="openTasks(row as CourseCardView)"
+                >
+                  任务
+                </ElButton>
+              </template>
             </template>
           </ElTableColumn>
         </ElTable>
@@ -302,8 +382,6 @@ onMounted(load)
         />
       </template>
     </ElCard>
-
-    <CourseCreateDrawer v-model:visible="createVisible" @created="onCreated" />
   </div>
 </template>
 
@@ -330,6 +408,32 @@ onMounted(load)
 .course-page__header h1 {
   margin: 0;
   font-size: 20px;
+}
+
+.course-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.course-stats__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.course-stats__value {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.course-stats__label {
+  font-size: 12px;
+  opacity: 0.7;
 }
 
 .course-filters {
@@ -382,6 +486,30 @@ onMounted(load)
   display: flex;
   gap: 8px;
   margin-top: 16px;
+}
+
+.course-card--new {
+  border-style: dashed;
+}
+
+.course-card__new {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 0;
+}
+
+.course-card__eyebrow {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+}
+
+.course-card__new h2 {
+  margin: 0;
+  font-size: 16px;
 }
 
 .course-pagination {

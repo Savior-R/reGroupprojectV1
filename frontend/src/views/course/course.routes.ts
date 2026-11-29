@@ -16,6 +16,13 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '课程' },
   },
   {
+    // 静态段必须排在 `/courses/:courseId` 之前，避免 `new` 被当成 courseId。
+    path: '/courses/new',
+    name: 'course-create',
+    component: () => import('./CourseCreatePage.vue'),
+    meta: { requiresAuth: true, layout: 'app', title: '创建课程' },
+  },
+  {
     path: '/courses/:courseId',
     name: 'course-detail',
     component: () => import('./CourseDetailPage.vue'),
@@ -32,5 +39,19 @@ export const courseRoutes: RouteRecordRaw[] = [
     name: 'course-students',
     component: () => import('./CourseStudentsPage.vue'),
     meta: { requiresAuth: true, layout: 'app', title: '课程学生' },
+  },
+  {
+    // 管理员课程详情（03 §4.7）。页面与路由都在 M2 范围内，
+    // 不放 `views/admin/**`、不改 `app/router.ts`，避免跨模块。
+    path: '/admin/courses/:courseId',
+    name: 'admin-course-detail',
+    component: () => import('./AdminCourseDetailPage.vue'),
+    meta: {
+      requiresAuth: true,
+      adminOnly: true,
+      requiresSchool: true,
+      layout: 'app',
+      title: '课程详情',
+    },
   },
 ]

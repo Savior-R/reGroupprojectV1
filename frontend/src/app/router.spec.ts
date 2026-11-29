@@ -51,6 +51,22 @@ describe('router', () => {
     expect(resolved.params.sessionId).toBe('session-1')
   })
 
+  it('registers the M2 course creation and admin course detail routes', () => {
+    const routes = router.getRoutes()
+    const create = routes.find((route) => route.path === '/courses/new')
+    const adminDetail = routes.find((route) => route.path === '/admin/courses/:courseId')
+
+    expect(create?.name).toBe('course-create')
+    expect(adminDetail?.name).toBe('admin-course-detail')
+
+    // `/courses/new` 不能被 `/courses/:courseId` 抢先匹配
+    expect(router.resolve('/courses/new').name).toBe('course-create')
+
+    const resolved = router.resolve('/admin/courses/course-1')
+    expect(resolved.name).toBe('admin-course-detail')
+    expect(resolved.params.courseId).toBe('course-1')
+  })
+
   it('resolves a review path to the review route', () => {
     const resolved = router.resolve('/student/sessions/session-1/review?t=5000')
 
