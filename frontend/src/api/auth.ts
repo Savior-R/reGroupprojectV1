@@ -167,6 +167,26 @@ export async function me(): Promise<AccountView> {
   return data
 }
 
+/** 一条登录 / 绑定审计（03 §3.9）。字段不含 token / 验证码（03 §3.10）。 */
+export interface SecurityEventView {
+  id: string
+  event_type: 'login' | 'bind' | 'unbind' | string
+  method: 'password' | 'email' | 'wechat' | string
+  provider: string | null
+  success: boolean
+  ip: string | null
+  user_agent: string | null
+  created_at: string
+}
+
+/** 我的登录记录，只读；后端缺省 20 条、上限 50 条。 */
+export async function listSecurityEvents(limit = 20): Promise<SecurityEventView[]> {
+  const { data } = await authClient.get<SecurityEventView[]>('/auth/security/events', {
+    params: { limit },
+  })
+  return data
+}
+
 export async function createWechatQr(): Promise<QrView> {
   const { data } = await authClient.get<QrView>('/auth/oauth/wechat/qr')
   return data
@@ -312,6 +332,20 @@ export async function createClass(
     grade,
     name,
   })
+  return data
+}
+
+/** M1-F-02：编辑班级（PATCH /admin/classes/{id}，后端 AdminOrgController:69）。 */
+export async function updateClass(
+  classId: string,
+  patch: { majorId?: string; grade?: string; name?: string; active?: boolean },
+): Promise<ClassView> {
+  const body: Record<string, unknown> = {}
+  if (patch.majorId !== undefined) body.major_id = patch.majorId
+  if (patch.grade !== undefined) body.grade = patch.grade
+  if (patch.name !== undefined) body.name = patch.name
+  if (patch.active !== undefined) body.active = patch.active
+  const { data } = await authClient.patch<ClassView>(`/admin/classes/${classId}`, body)
   return data
 }
 
