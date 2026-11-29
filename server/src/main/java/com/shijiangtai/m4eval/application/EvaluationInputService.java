@@ -37,7 +37,8 @@ public class EvaluationInputService {
     private static final int MAX_TEXTS = 500;
     private static final int MAX_FRAMES = 200;
     private static final int MAX_EVENTS = 500;
-    private static final Duration PRESIGN_TTL = Duration.ofMinutes(30);
+    /** 06 §9.3: presigned recording URLs are valid for 15 minutes only. */
+    private static final Duration PRESIGN_TTL = Duration.ofMinutes(15);
 
     private final EvaluationRepository evaluationRepository;
     private final EvaluationInputSnapshotRepository snapshotRepository;
@@ -170,7 +171,9 @@ public class EvaluationInputService {
         List<EvaluationInputManifestView.RecordingView> views = new ArrayList<>();
         for (EvaluationInputQuery.RecordingStreamRow stream
                 : inputQuery.recordingStreams(evaluation.sessionId())) {
-            if (!allowed.isEmpty() && !allowed.contains(stream.id())) {
+            // The snapshot is authoritative: a stream uploaded after evaluation creation must
+            // not become evidence for an already-started job.
+            if (!allowed.contains(stream.id())) {
                 continue;
             }
             if (!"uploaded".equals(stream.status())
