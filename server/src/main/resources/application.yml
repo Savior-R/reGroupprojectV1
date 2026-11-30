@@ -90,3 +90,20 @@ m1:
     store: ${M1_OAUTH_STORE:memory}
     state-ttl: PT5M
     ticket-ttl: PT5M
+  # 方案 A：审计与验证码保留期清理。批量删除避免长事务锁表。
+  retention:
+    enabled: ${M1_RETENTION_ENABLED:true}
+    initial-delay: ${M1_RETENTION_INITIAL_DELAY:PT1M}
+    interval: ${M1_RETENTION_INTERVAL:PT24H}
+    audit-days: ${M1_RETENTION_AUDIT_DAYS:180}
+    code-days: ${M1_RETENTION_CODE_DAYS:30}
+    batch-size: ${M1_RETENTION_BATCH_SIZE:500}
+  # 方案 B：异常登录检测（失败暴力破解 + 多 IP 成功登录）。
+  anomaly:
+    enabled: ${M1_ANOMALY_ENABLED:true}
+    initial-delay: ${M1_ANOMALY_INITIAL_DELAY:PT2M}
+    interval: ${M1_ANOMALY_INTERVAL:PT10M}
+    failure-threshold: ${M1_ANOMALY_FAILURE_THRESHOLD:10}
+    window-minutes: ${M1_ANOMALY_WINDOW_MINUTES:10}
+    multi-ip-threshold: ${M1_ANOMALY_MULTI_IP_THRESHOLD:3}
+    batch-size: ${M1_ANOMALY_BATCH_SIZE:200}

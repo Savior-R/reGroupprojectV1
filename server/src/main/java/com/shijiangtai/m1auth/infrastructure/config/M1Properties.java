@@ -12,7 +12,9 @@ public record M1Properties(
         EmailCode emailCode,
         Mail mail,
         Wechat wechat,
-        Oauth oauth) {
+        Oauth oauth,
+        Retention retention,
+        Anomaly anomaly) {
 
     /** JWT：HS256，2 小时（02 §2.1）。 */
     public record Jwt(String secret, Duration ttl) {
@@ -38,5 +40,56 @@ public record M1Properties(
 
     /** OAuth state / ticket 有效期，默认 5 分钟。 */
     public record Oauth(Duration stateTtl, Duration ticketTtl) {
+    }
+
+    /**
+     * 数据保留期清理（方案 A）：审计 180 天、已消费验证码 30 天、过期未消费验证码立即清。
+     *
+     * <p>{@code batchSize} 控制单批删除行数，避免长事务锁表；一次 sweep 循环到不足一批为止。
+     */
+    public record Retention(
+            Boolean enabled,
+            Duration initialDelay,
+            Duration interval,
+            Integer auditDays,
+            Integer codeDays,
+            Integer batchSize) {
+
+        public Retention {
+            enabled = enabled == null ? Boolean.TRUE : enabled;
+            initialDelay = initialDelay == null ? Duration.ofMinutes(1) : initialDelay;
+            interval = interval == null ? Duration.ofHours(24) : interval;
+            auditDays = auditDays == null || auditDays <= 0 ? 180 : auditDays;
+            codeDays = codeDays == null || codeDays <= 0 ? 30 : codeDays;
+            batchSize = batchSize == null || batchSize <= 0 ? 500 : batchSize;
+        }
+    }
+
+    /**
+     * 异常登录检测（方案 B）：窗口内同账号同 IP 失败达阈值、或同账号多 IP 成功即告警。
+     *
+     * <p>窗口起点按 {@code windowMinutes} 对齐，保证重复扫描同窗口不会重复通知。
+     */
+    public record Anomaly(
+            Boolean enabled,
+            Duration initialDelay,
+            Duration interval,
+            Integer failureThreshold,
+            Integer windowMinutes,
+            Integer multiIpThreshold,
+            Integer batchSize) {
+
+        public Anomaly {
+            enabled = enabled == null ? Boolean.TRUE : enabled;
+            initialDelay = initialDelay == null ? Duration.ofMinutes(2) : initialDelay;
+            interval = interval == null ? Duration.ofMinutes(10) : interval;
+            failureThreshold = failureThreshold == null || failureThreshold <= 0
+                    ? 10 : failureThreshold;
+            windowMinutes = windowMinutes == null || windowMinutes <= 0
+                    ? 10 : windowMinutes;
+            multiIpThreshold = multiIpThreshold == null || multiIpThreshold <= 0
+                    ? 3 : multiIpThreshold;
+            batchSize = batchSize == null || batchSize <= 0 ? 200 : batchSize;
+        }
     }
 }
