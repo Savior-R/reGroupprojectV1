@@ -21,12 +21,14 @@ import org.springframework.stereotype.Service;
 /**
  * 异常登录检测（改进建议 §4 方案 B）。
  *
- * <p>扫描一个对齐的时间窗口：① 同账号同 IP 连续失败达阈值（暴力破解特征）；
- * ② 同账号从多个 IP 成功登录。命中后落 {@code security_alerts}，并向已验证邮箱
- * 发送安全提醒；未绑定 / 未验证邮箱的账号只记告警，不发送。
+ * <p>扫描一个滑动时间窗口 {@code [now - windowMinutes, now]}：① 同账号同 IP 连续失败
+ * 达阈值（暴力破解特征）；② 同账号从多个 IP 成功登录。命中后落 {@code security_alerts}，
+ * 并向已验证邮箱发送安全提醒；未绑定 / 未验证邮箱的账号只记告警，不发送。
  *
- * <p>窗口起点按 {@code windowMinutes} 对齐，配合告警表的唯一约束，重复扫描同窗口
- * 不会产生重复告警或重复邮件。邮件正文只含时间、类型、IP 与次数，不含任何凭据。
+ * <p>窗口起点按 {@code windowMinutes} 对齐后仅作为告警去重键（{@code window_start}），
+ * 配合告警表唯一约束，重复扫描同窗口不会产生重复告警或重复邮件；实际扫描范围用滑动
+ * 窗口，避免「上一轮之后、本桶之前」的盲区。邮件正文只含时间、类型、IP 与次数，
+ * 不含任何凭据。
  */
 @Service
 public class M1AnomalyDetector {
@@ -57,13 +59,17 @@ public class M1AnomalyDetector {
         }
 
         long windowMillis = Duration.ofMinutes(windowMinutes).toMillis();
+        // 扫描用滑动窗口 [now - windowMinutes, now]：若只扫「当前对齐桶」，上一轮结束
+        // 到本桶起点之间的事件会永久落在盲区（实测 17:19 的 12 次失败未被扫到）。
+        Instant scanFrom = now.minus(Duration.ofMinutes(windowMinutes));
+        // 告警去重键仍用对齐桶，保证同一窗口重复触发（重启 / 手动补跑）不重复发信。
         Instant windowStart = Instant.ofEpochMilli(
                 (now.toEpochMilli() / windowMillis) * windowMillis);
 
         int alerts = 0;
         int notified = 0;
         for (FailureCluster cluster : repository.findFailureClusters(
-                windowStart, failureThreshold, batchSize)) {
+                scanFrom, failureThreshold, batchSize)) {
             String detail = "窗口内同一 IP 登录失败 " + cluster.failures() + " 次";
             Optional<UUID> id = repository.saveAlert(new SecurityAlert(
                     cluster.accountId(), "repeated_failure", "password",
@@ -78,7 +84,7 @@ public class M1AnomalyDetector {
         }
 
         for (MultiIpCluster cluster : repository.findMultiIpSuccessClusters(
-                windowStart, multiIpThreshold, batchSize)) {
+                scanFrom, multiIpThreshold, batchSize)) {
             String detail = "窗口内从 " + cluster.distinctIps() + " 个不同 IP 登录成功";
             Optional<UUID> id = repository.saveAlert(new SecurityAlert(
                     cluster.accountId(), "multi_ip_success", null,

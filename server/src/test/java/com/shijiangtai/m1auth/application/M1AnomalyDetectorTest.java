@@ -61,6 +61,21 @@ class M1AnomalyDetectorTest {
     }
 
     @Test
+    void scansSlidingWindowInsteadOfOnlyCurrentAlignedBucket() {
+        M1OpsRepository repository = mock(M1OpsRepository.class);
+        when(repository.findFailureClusters(any(), eq(3), eq(200))).thenReturn(List.of());
+        when(repository.findMultiIpSuccessClusters(any(), eq(3), eq(200))).thenReturn(List.of());
+
+        new M1AnomalyDetector(repository, mock(AccountRepository.class), mock(MailSender.class))
+                .detect(NOW, 3, 3, 10, 200);
+
+        // NOW=10:35，对齐桶为 10:30；若只扫桶内，10:25–10:30 的事件会永久漏检
+        Instant expectedFrom = Instant.parse("2026-11-30T10:25:00Z");
+        verify(repository).findFailureClusters(eq(expectedFrom), eq(3), eq(200));
+        verify(repository).findMultiIpSuccessClusters(eq(expectedFrom), eq(3), eq(200));
+    }
+
+    @Test
     void duplicateWindowIsSkippedWithoutSendingAgain() {
         M1OpsRepository repository = mock(M1OpsRepository.class);
         when(repository.findFailureClusters(any(), eq(3), eq(200))).thenReturn(List.of());
