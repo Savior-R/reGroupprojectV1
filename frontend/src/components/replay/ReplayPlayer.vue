@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import AppIcon from '../common/AppIcon.vue'
 import EventTimeline from './EventTimeline.vue'
 import ReplayControls from './ReplayControls.vue'
 import type { ReplayEvent } from '../../api/replay'
@@ -482,96 +483,106 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="replay-player" data-testid="replay-player">
-    <div
+    <section
       ref="stage"
-      class="replay-player__stage"
+      class="replay-stage replay-player__stage"
       :class="{ 'replay-player__stage--interview': isInterview }"
     >
-      <template v-if="isInterview">
-        <video
-          v-if="cameraStream"
-          :key="`camera-${cameraStream.url}`"
-          ref="cameraEl"
-          class="replay-player__media replay-player__media--main"
-          :src="cameraStream.url"
-          muted
-          playsinline
+      <span class="replay-stage__label">
+        <AppIcon :name="isInterview ? 'camera' : 'monitor'" />
+        {{ isInterview ? '摄像头 · 主画面' : '屏幕主画面 · 回放' }}
+      </span>
+      <div class="replay-screen">
+        <template v-if="isInterview">
+          <video
+            v-if="cameraStream"
+            :key="`camera-${cameraStream.url}`"
+            ref="cameraEl"
+            class="replay-player__media replay-player__media--main"
+            :src="cameraStream.url"
+            muted
+            playsinline
+            preload="auto"
+            data-testid="replay-camera"
+            @loadedmetadata="onMediaLoaded('camera')"
+            @error="onMediaError('camera')"
+            @ended="onEnded('camera')"
+          />
+          <p v-else class="replay-player__missing" data-testid="replay-missing-camera">
+            摄像头录像不可用
+          </p>
+        </template>
+
+        <template v-else>
+          <video
+            v-if="screenStream"
+            :key="`screen-${screenStream.url}`"
+            ref="screenEl"
+            class="replay-player__media replay-player__media--main"
+            :src="screenStream.url"
+            muted
+            playsinline
+            preload="auto"
+            data-testid="replay-screen"
+            @loadedmetadata="onMediaLoaded('screen')"
+            @error="onMediaError('screen')"
+            @ended="onEnded('screen')"
+          />
+          <p v-else class="replay-player__missing" data-testid="replay-missing-screen">
+            屏幕录像不可用
+          </p>
+
+          <div v-if="cameraStream" class="replay-camera">
+            <video
+              :key="`camera-${cameraStream.url}`"
+              ref="cameraEl"
+              class="replay-camera__video"
+              :src="cameraStream.url"
+              muted
+              playsinline
+              preload="auto"
+              data-testid="replay-camera"
+              @loadedmetadata="onMediaLoaded('camera')"
+              @error="onMediaError('camera')"
+              @ended="onEnded('camera')"
+            />
+            <span class="replay-camera__label">摄像头</span>
+          </div>
+        </template>
+
+        <audio
+          v-if="audioStream"
+          :key="`audio-${audioStream.url}`"
+          ref="audioEl"
+          class="replay-player__audio"
+          :src="audioStream.url"
           preload="auto"
-          data-testid="replay-camera"
-          @loadedmetadata="onMediaLoaded('camera')"
-          @error="onMediaError('camera')"
-          @ended="onEnded('camera')"
+          data-testid="replay-audio"
+          @loadedmetadata="onMediaLoaded('audio')"
+          @error="onMediaError('audio')"
+          @ended="onEnded('audio')"
         />
-        <p v-else class="replay-player__missing" data-testid="replay-missing-camera">
-          摄像头录像不可用
+
+        <p v-if="refreshExhausted" class="replay-player__notice" data-testid="replay-expired">
+          回放地址已过期，请刷新页面后重试。
         </p>
-      </template>
+      </div>
+    </section>
 
-      <template v-else>
-        <video
-          v-if="screenStream"
-          :key="`screen-${screenStream.url}`"
-          ref="screenEl"
-          class="replay-player__media replay-player__media--main"
-          :src="screenStream.url"
-          muted
-          playsinline
-          preload="auto"
-          data-testid="replay-screen"
-          @loadedmetadata="onMediaLoaded('screen')"
-          @error="onMediaError('screen')"
-          @ended="onEnded('screen')"
-        />
-        <p v-else class="replay-player__missing" data-testid="replay-missing-screen">
-          屏幕录像不可用
-        </p>
-
-        <video
-          v-if="cameraStream"
-          :key="`camera-${cameraStream.url}`"
-          ref="cameraEl"
-          class="replay-player__media replay-player__media--thumb"
-          :src="cameraStream.url"
-          muted
-          playsinline
-          preload="auto"
-          data-testid="replay-camera"
-          @loadedmetadata="onMediaLoaded('camera')"
-          @error="onMediaError('camera')"
-          @ended="onEnded('camera')"
-        />
-      </template>
-
-      <audio
-        v-if="audioStream"
-        :key="`audio-${audioStream.url}`"
-        ref="audioEl"
-        class="replay-player__audio"
-        :src="audioStream.url"
-        preload="auto"
-        data-testid="replay-audio"
-        @loadedmetadata="onMediaLoaded('audio')"
-        @error="onMediaError('audio')"
-        @ended="onEnded('audio')"
+    <div class="player">
+      <ReplayControls
+        :playing="playing"
+        :current-time-ms="currentTimeMs"
+        :duration-ms="durationMs"
+        :rate="rate"
+        :volume="volume"
+        @toggle="togglePlay"
+        @seek="seekToSessionMs"
+        @rate="setRate"
+        @volume="setVolume"
+        @fullscreen="enterFullscreen"
       />
-
-      <p v-if="refreshExhausted" class="replay-player__notice" data-testid="replay-expired">
-        回放地址已过期，请刷新页面后重试。
-      </p>
     </div>
-
-    <ReplayControls
-      :playing="playing"
-      :current-time-ms="currentTimeMs"
-      :duration-ms="durationMs"
-      :rate="rate"
-      :volume="volume"
-      @toggle="togglePlay"
-      @seek="seekToSessionMs"
-      @rate="setRate"
-      @volume="setVolume"
-      @fullscreen="enterFullscreen"
-    />
 
     <EventTimeline :events="events" @seek="seekToSessionMs" />
   </div>
@@ -587,37 +598,22 @@ onBeforeUnmount(() => {
 }
 
 .replay-player__stage {
-  position: relative;
   display: flex;
-  min-height: 240px;
+  min-height: 260px;
   flex: 1;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: stretch;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 12px;
-  background: #020617;
 }
 
 .replay-player__media--main {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  max-height: 100%;
   object-fit: contain;
-  background: #020617;
-}
-
-.replay-player__media--thumb {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  width: 220px;
-  aspect-ratio: 4 / 3;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  border-radius: 10px;
-  background: #020617;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-  object-fit: cover;
+  background: var(--stage-0);
 }
 
 .replay-player__audio {
@@ -625,20 +621,32 @@ onBeforeUnmount(() => {
 }
 
 .replay-player__missing {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   margin: 0;
-  color: #94a3b8;
+  transform: translate(-50%, -50%);
+  color: var(--stage-muted);
+  font-size: 11px;
 }
 
 .replay-player__notice {
   position: absolute;
   left: 50%;
   bottom: 16px;
+  z-index: 4;
   margin: 0;
   padding: 6px 14px;
   transform: translateX(-50%);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: rgba(127, 29, 29, 0.9);
-  color: #fecaca;
-  font-size: 13px;
+  color: var(--stage-danger-pale);
+  font-size: 10.5px;
+}
+
+.replay-camera__video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 </style>

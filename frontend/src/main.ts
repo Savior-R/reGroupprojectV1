@@ -14,4 +14,5 @@ const pinia = createPinia()
 app.use(pinia).use(router).use(ElementPlus)
 // 页面刷新后按本地 JWT 同步一次 M2/M3 请求头身份（见 stores/auth.ts）。
 useAuthStore(pinia).syncFromToken()
-app.mount('#app')
+// 等路由解析完再挂载，避免首帧把 /login 当成 AppShell 而请求 /auth/me（无 token 时 401）。
+void router.isReady().then(() => app.mount('#app'))

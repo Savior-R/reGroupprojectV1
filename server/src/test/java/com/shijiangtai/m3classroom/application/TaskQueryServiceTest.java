@@ -72,7 +72,8 @@ class TaskQueryServiceTest {
                 new ReferenceMaterialFactory(extractor, new FakeMaterialObjectStorage(),
                         UUID::randomUUID),
                 new InMemorySessionRepository(), new InMemorySubmissionRepository(),
-                UUID::randomUUID, () -> NOW, new RecordingEventPublisher(), Runnable::run);
+                UUID::randomUUID, () -> NOW, new RecordingEventPublisher(), Runnable::run,
+                (teacherId, courseId, templateId) -> java.util.Optional.empty());
         service = new TaskApplicationServiceImpl(
                 tasks, assignments, courses, access, publishService,
                 new InMemorySessionRepository(), () -> NOW);

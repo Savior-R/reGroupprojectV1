@@ -1,25 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElCheckbox,
-  ElCheckboxGroup,
-  ElEmpty,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadioButton,
-  ElRadioGroup,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-  ElTag,
-} from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
 import { getCourse } from '../../api/courses'
 import type { CourseDetailView } from '../../api/courses'
 import {
@@ -37,10 +23,13 @@ import type {
 } from '../../api/tasks'
 import { listCategories, listQuestions } from '../question/api'
 import type { CategoryView, QuestionView } from '../question/api'
+import { getTaskTemplateConfig, listMyTemplates } from '../training/api'
+import type { TaskTemplateConfigView, TrainingTemplateSummary } from '../training/types'
 import VirtualStudentEditor from '../training/components/VirtualStudentEditor.vue'
-import { defaultStudents } from '../training/students'
+import { defaultStudents, fromWireStudents } from '../training/students'
 import type { EditableStudent } from '../training/types'
 import { clientId } from '../../utils/id'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { ApiError } from '../../types/api'
 
 /**
@@ -70,6 +59,16 @@ const studentIds = new Map<string, string>()
 const material = ref<TaskReferenceMaterial | null>(null)
 const materialFile = ref<File | null>(null)
 const materialInput = ref<HTMLInputElement | null>(null)
+
+const templatePickerVisible = ref(false)
+const templateList = ref<TrainingTemplateSummary[]>([])
+const templateKeyword = ref('')
+const templateLoading = ref(false)
+const templatePrefilling = ref(false)
+const templateError = ref('')
+const sourceTemplateId = ref<string | null>(null)
+const sourceTemplateName = ref('')
+const templateMaterialName = ref('')
 
 const categories = ref<CategoryView[]>([])
 const questions = ref<QuestionView[]>([])
@@ -111,6 +110,51 @@ const dimensions = computed(() =>
 const weightSum = computed(() => dimensions.value.reduce((sum, key) => sum + (form.rubric_weights[key] ?? 0), 0))
 const selectedCount = computed(() => form.question_ids.length)
 
+const MODE_LABELS: Record<TaskMode, string> = {
+  free: '自由试讲',
+  scenario: '情景试讲',
+  interview: '结构化面试',
+}
+
+const durationLabel = computed(() => {
+  if (isInterview.value) {
+    return `${form.question_total_duration} 秒（总时长）`
+  }
+  return `${form.duration_recommended_seconds}—${form.duration_max_seconds} 秒`
+})
+
+const publishChecks = computed(() => {
+  const checks = [{ label: '课题已填写', ok: form.topic.trim().length > 0 }]
+  if (isInterview.value) {
+    checks.push({
+      label: '面试题目 1—10 道',
+      ok: form.question_ids.length >= 1 && form.question_ids.length <= 10,
+    })
+  } else {
+    checks.push(
+      { label: '教材版本已填写', ok: form.textbook_version.trim().length > 0 },
+      { label: '至少 1 名虚拟学生', ok: students.value.length > 0 },
+      {
+        label: '参考材料已就绪',
+        ok: Boolean(
+          material.value
+          || materialFile.value
+          || (sourceTemplateId.value && templateMaterialName.value),
+        ),
+      },
+    )
+  }
+  checks.push(
+    { label: '权重合计 100', ok: weightSum.value === 100 },
+    {
+      label: '时长配置有效',
+      ok: form.duration_recommended_seconds >= 1
+        && form.duration_max_seconds >= form.duration_recommended_seconds,
+    },
+  )
+  return checks
+})
+
 const filteredQuestions = computed(() =>
   questions.value.filter((question) => {
     if (categoryFilter.value && question.category_id !== categoryFilter.value) {
@@ -120,6 +164,23 @@ const filteredQuestions = computed(() =>
     return !keyword || question.stem.includes(keyword) || question.answer_points.includes(keyword)
   }),
 )
+
+const TRAINING_LEVEL_LABELS: Record<string, string> = {
+  progressive: '进阶训练',
+  mock_exam: '模拟考核',
+}
+
+const filteredTemplates = computed(() => {
+  const keyword = templateKeyword.value.trim().toLowerCase()
+  if (!keyword) {
+    return templateList.value
+  }
+  return templateList.value.filter((template) =>
+    [template.name, template.topic]
+      .filter(Boolean)
+      .some((field) => String(field).toLowerCase().includes(keyword)),
+  )
+})
 
 function errorText(error: unknown, fallback: string): string {
   if (!(error instanceof ApiError)) {
@@ -140,6 +201,56 @@ function errorText(error: unknown, fallback: string): string {
     }
   }
   return `${error.message}（${error.code}）`
+}
+
+async function openTemplatePicker(): Promise<void> {
+  templatePickerVisible.value = true
+  templateKeyword.value = ''
+  templateError.value = ''
+  templateLoading.value = true
+  try {
+    const page = await listMyTemplates({ role: 'teacher', status: 'active', page: 1, size: 100 })
+    templateList.value = page.items.filter((template) => template.status === 'active')
+  } catch (error) {
+    templateError.value = errorText(error, '训练模板加载失败，请重试。')
+  } finally {
+    templateLoading.value = false
+  }
+}
+
+async function chooseTemplate(template: TrainingTemplateSummary): Promise<void> {
+  templatePrefilling.value = true
+  templateError.value = ''
+  try {
+    const config: TaskTemplateConfigView = await getTaskTemplateConfig(template.template_id)
+    form.mode = 'free'
+    form.topic = config.topic
+    form.textbook_version = config.textbook_version ?? ''
+    form.duration_recommended_seconds = config.duration.recommended_seconds
+    form.duration_max_seconds = config.duration.max_seconds
+    form.rubric_weights = { ...config.weights }
+    form.scenario_role = ''
+    form.scenario_situation = ''
+    students.value = fromWireStudents(config.virtual_students)
+    studentIds.clear()
+    sourceTemplateId.value = template.template_id
+    sourceTemplateName.value = template.name
+    templateMaterialName.value = config.reference_material?.filename ?? ''
+    material.value = null
+    materialFile.value = null
+    templatePickerVisible.value = false
+    ElMessage.success('已按训练模板预填，可继续修改')
+  } catch (error) {
+    templateError.value = errorText(error, '模板配置读取失败，请重试。')
+  } finally {
+    templatePrefilling.value = false
+  }
+}
+
+function clearTemplateSource(): void {
+  sourceTemplateId.value = null
+  sourceTemplateName.value = ''
+  templateMaterialName.value = ''
 }
 
 function pickMaterial(event: Event): void {
@@ -179,6 +290,18 @@ function onModeChange(mode: TaskMode): void {
     form.scenario_role = ''
     form.scenario_situation = ''
   }
+  if (mode !== 'free') {
+    // The backend accepts a template source only for free tasks; switching mode drops it.
+    clearTemplateSource()
+  }
+}
+
+function selectMode(mode: TaskMode): void {
+  if (readOnly.value) {
+    return
+  }
+  form.mode = mode
+  onModeChange(mode)
 }
 
 function syncInterviewDuration(): void {
@@ -199,7 +322,12 @@ function validate(): boolean {
   if (!isInterview.value && students.value.length === 0) {
     fieldErrors.value.push('至少添加 1 名虚拟学生')
   }
-  if (!isInterview.value && !material.value && !materialFile.value) {
+  if (
+    !isInterview.value
+    && !material.value
+    && !materialFile.value
+    && !(sourceTemplateId.value && templateMaterialName.value)
+  ) {
     fieldErrors.value.push('发布前必须上传参考材料')
   }
   if (weightSum.value !== 100) {
@@ -243,6 +371,7 @@ function buildPayload(): TaskWritePayload {
     question_config: isInterview.value
       ? { question_ids: [...form.question_ids], total_duration_seconds: form.question_total_duration }
       : null,
+    source_training_template_id: sourceTemplateId.value,
   }
   return payload
 }
@@ -382,393 +511,586 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="task-editor-page">
-    <header class="task-editor-page__header">
-      <div>
-        <ElButton text @click="router.push(`/teacher/courses/${courseId}/tasks`)">
-          ← 返回任务列表
-        </ElButton>
-        <h1>{{ isNew ? '新建任务' : task?.topic ?? '任务详情' }}</h1>
-        <p>
-          {{ course?.name ?? '课程' }}
-          <template v-if="task"> · <ElTag size="small" type="info">{{ STATUS_LABELS[task.status] }}</ElTag></template>
+  <div class="page page--form">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">TASK EDITOR / {{ isNew ? '新建任务' : '任务详情' }}</p>
+        <h1 class="page-title">{{ isNew ? '新建任务' : (task?.topic ?? '任务详情') }}</h1>
+        <p class="page-lead">
+          {{ course?.name ?? '课程' }} · 从训练模板填充，或从空白开始。发布后配置锁定，学生将在任务列表中看到。
         </p>
       </div>
-      <div class="task-editor-page__actions">
-        <template v-if="task">
-          <ElButton @click="router.push(`/teacher/courses/${courseId}/tasks/${taskId}/grading`)">
-            评分
-          </ElButton>
-          <ElButton @click="router.push(`/teacher/courses/${courseId}/tasks/${taskId}/stats`)">
-            统计
-          </ElButton>
-          <ElButton v-if="task.status === 'published'" type="warning" @click="closeTask">关闭任务</ElButton>
-        </template>
-        <ElButton
-          v-if="!readOnly"
-          type="primary"
-          :loading="saving"
-          @click="saveTask"
+      <div class="head-actions">
+        <span v-if="task" class="badge" :class="task.status === 'published' ? 'badge--success' : ''">
+          {{ STATUS_LABELS[task.status] }}
+        </span>
+        <router-link :to="`/teacher/courses/${courseId}/tasks`" class="btn btn--ghost">
+          <AppIcon name="arrow-left" />返回任务
+        </router-link>
+        <button
+          v-if="task"
+          type="button"
+          class="btn btn--secondary"
+          @click="router.push(`/teacher/courses/${courseId}/tasks/${taskId}/grading`)"
         >
-          {{ isNew ? '发布任务' : '保存修改' }}
-        </ElButton>
+          <AppIcon name="edit" />评分
+        </button>
+        <button
+          v-if="task"
+          type="button"
+          class="btn btn--secondary"
+          @click="router.push(`/teacher/courses/${courseId}/tasks/${taskId}/stats`)"
+        >
+          <AppIcon name="chart" />统计
+        </button>
+        <button
+          v-if="task && task.status === 'published'"
+          type="button"
+          class="btn btn--danger"
+          @click="closeTask"
+        >
+          关闭任务
+        </button>
       </div>
     </header>
 
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-      <ul v-if="fieldErrors.length" class="field-errors">
-        <li v-for="item in fieldErrors" :key="item">{{ item }}</li>
-      </ul>
-    </ElAlert>
+    <ErrorState
+      v-if="errorMessage"
+      title="任务保存失败"
+      :message="errorMessage"
+      @retry="saveTask"
+    />
 
-    <p v-if="loading" class="state">加载中…</p>
+    <LoadingState v-if="loading" text="正在加载任务配置…" />
 
-    <template v-else>
-      <ElCard shadow="never">
-        <template #header><h2>基本信息</h2></template>
-        <div class="form-grid">
-          <label class="field">
-            <span>任务模式</span>
-            <ElRadioGroup v-model="form.mode" :disabled="readOnly" @change="onModeChange(form.mode)">
-              <ElRadioButton value="free">自由试讲</ElRadioButton>
-              <ElRadioButton value="scenario">情景试讲</ElRadioButton>
-              <ElRadioButton value="interview">结构化面试</ElRadioButton>
-            </ElRadioGroup>
-          </label>
-
-          <label class="field">
-            <span>课题</span>
-            <ElInput v-model="form.topic" maxlength="100" show-word-limit :disabled="readOnly" placeholder="例如：荷塘月色" />
-          </label>
-
-          <label v-if="!isInterview" class="field">
-            <span>教材版本</span>
-            <ElInput v-model="form.textbook_version" maxlength="100" :disabled="readOnly" placeholder="例如：部编版" />
-          </label>
-
-          <template v-if="!isInterview">
-            <label class="field">
-              <span>建议时长（秒）</span>
-              <ElInputNumber v-model="form.duration_recommended_seconds" :min="1" :max="3600" :disabled="readOnly" />
-            </label>
-            <label class="field">
-              <span>最长时长（秒）</span>
-              <ElInputNumber v-model="form.duration_max_seconds" :min="1" :max="3600" :disabled="readOnly" />
-            </label>
-          </template>
-
-          <template v-if="isInterview">
-            <label class="field">
-              <span>面试总时长（秒）</span>
-              <ElInputNumber
-                v-model="form.question_total_duration"
-                :min="60"
-                :max="3600"
-                :step="30"
-                :disabled="readOnly"
-                @change="syncInterviewDuration"
-              />
-            </label>
-            <label class="field">
-              <span>已选题目</span>
-              <ElTag :type="selectedCount >= 1 && selectedCount <= 10 ? 'success' : 'danger'">
-                {{ selectedCount }} / 10
-              </ElTag>
-            </label>
-          </template>
-        </div>
-
-        <template v-if="form.mode === 'scenario'">
-          <h3 class="section-title">情景设定</h3>
-          <div class="form-grid">
-            <label class="field">
-              <span>角色</span>
-              <ElInput v-model="form.scenario_role" :disabled="readOnly" placeholder="例如：班主任" />
-            </label>
-            <label class="field">
-              <span>情境</span>
-              <ElInput v-model="form.scenario_situation" :disabled="readOnly" placeholder="例如：开学第一课" />
-            </label>
-          </div>
-        </template>
-      </ElCard>
-
-      <ElCard shadow="never">
-        <template #header>
-          <div class="card-head">
-            <h2>评分权重</h2>
-            <ElTag :type="weightSum === 100 ? 'success' : 'danger'">合计 {{ weightSum }} / 100</ElTag>
-          </div>
-        </template>
-        <div class="weights">
-          <label v-for="dimension in dimensions" :key="dimension" class="weight-field">
-            <span>{{ DIMENSION_LABELS[dimension] ?? dimension }}</span>
-            <ElInputNumber
-              v-model="form.rubric_weights[dimension]"
-              :min="0"
-              :max="100"
-              :step="5"
-              :disabled="readOnly"
-            />
-          </label>
-        </div>
-        <p class="hint">权重只影响最终分计算；发布后不可修改。</p>
-      </ElCard>
-
-      <ElCard v-if="!isInterview" shadow="never">
-        <template #header><h2>虚拟学生</h2></template>
-        <VirtualStudentEditor v-if="!readOnly" v-model="students" />
-        <ElTable v-else :data="students" size="small" stripe>
-          <ElTableColumn prop="name" label="姓名" width="120" />
-          <ElTableColumn prop="avatar" label="头像" width="110" />
-          <ElTableColumn label="活跃度" width="100">
-            <template #default="{ row }">{{ Math.round(row.activity * 100) }}%</template>
-          </ElTableColumn>
-          <ElTableColumn label="提问率" width="100">
-            <template #default="{ row }">{{ Math.round(row.question_rate * 100) }}%</template>
-          </ElTableColumn>
-          <ElTableColumn prop="personality_text" label="个性文本" min-width="220" />
-        </ElTable>
-      </ElCard>
-
-      <ElCard v-if="isInterview" shadow="never">
-        <template #header>
-          <div class="card-head">
-            <h2>面试题目</h2>
-            <ElTag type="info">来自 M5 题库 · 发布时校验启用状态</ElTag>
-          </div>
-        </template>
-
-        <template v-if="readOnly">
-          <ElEmpty v-if="!task?.published_questions?.length" description="没有已发布题目" />
-          <ElTable v-else :data="task.published_questions" size="small" stripe>
-            <ElTableColumn prop="order" label="#" width="60" />
-            <ElTableColumn prop="stem" label="题干" min-width="260" />
-            <ElTableColumn prop="category_name" label="类别" width="140" />
-            <ElTableColumn prop="answer_points" label="答案要点" min-width="240" />
-          </ElTable>
-        </template>
-
-        <template v-else>
-          <div class="question-filters">
-            <ElSelect v-model="categoryFilter" placeholder="全部类别" clearable>
-              <ElOption
-                v-for="category in categories"
-                :key="category.category_id"
-                :label="category.name"
-                :value="category.category_id"
-              />
-            </ElSelect>
-            <ElInput v-model="questionKeyword" placeholder="搜索题干 / 答案要点" clearable />
-            <span class="hint">最多 10 道；已选 {{ selectedCount }} 道</span>
-          </div>
-
-          <ElCheckboxGroup v-model="form.question_ids" class="question-list">
-            <div v-for="question in filteredQuestions" :key="question.question_id" class="question-item">
-              <ElCheckbox
-                :value="question.question_id"
-                :disabled="!form.question_ids.includes(question.question_id) && form.question_ids.length >= 10"
-              >
-                <span class="question-item__body">
-                  <strong>{{ question.stem }}</strong>
-                  <span class="cell-sub">{{ question.category_name }}</span>
-                </span>
-              </ElCheckbox>
+    <div v-else class="editor-layout">
+      <div class="editor-form">
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">01</span>
+            <div>
+              <h2>基本信息</h2>
+              <p>课题、模式与时长；课题发布后不可修改。</p>
             </div>
-          </ElCheckboxGroup>
-          <ElEmpty v-if="filteredQuestions.length === 0" description="没有可用题目" />
-        </template>
-      </ElCard>
-
-      <ElCard v-if="!isInterview" shadow="never">
-        <template #header><h2>参考材料</h2></template>
-        <div v-if="material" class="material-row">
-          <div>
-            <strong>{{ material.filename }}</strong>
-            <p class="cell-sub">{{ material.char_count }} 字 · {{ material.mime }}</p>
-            <p class="material-preview">{{ material.preview }}</p>
           </div>
+          <div class="editor-section__body">
+            <div class="template-source">
+              <AppIcon name="layers" />
+              <div class="template-source__main">
+                <strong>{{ sourceTemplateName || '从训练模板填充' }}</strong>
+                <span>
+                  {{ sourceTemplateName
+                    ? `课题、时长、权重与虚拟学生已带入，可继续修改；创建后任务与模板解耦。`
+                    : '未选择模板；可选教师模板预填课题、时长、权重与虚拟学生。' }}
+                </span>
+              </div>
+              <button
+                v-if="isNew && !readOnly"
+                type="button"
+                class="btn btn--secondary btn--sm"
+                @click="openTemplatePicker"
+              >
+                <AppIcon name="search" />选择模板
+              </button>
+              <button
+                v-if="sourceTemplateId && !readOnly"
+                type="button"
+                class="btn btn--ghost btn--xs"
+                @click="clearTemplateSource"
+              >
+                清除来源
+              </button>
+            </div>
 
-        </div>
-        <div v-else-if="materialFile" class="material-row">
-          <div>
-            <strong>{{ materialFile.name }}</strong>
-            <p class="cell-sub">保存时上传并解析</p>
+            <span class="label editor-mode-label">任务模式</span>
+            <div class="mode-cards" role="tablist" aria-label="任务模式">
+              <button
+                type="button"
+                class="mode-card"
+                role="tab"
+                :aria-selected="form.mode === 'free'"
+                :disabled="readOnly"
+                @click="selectMode('free')"
+              >
+                <span class="mode-card__icon"><AppIcon name="podium" /></span>
+                <strong>自由试讲</strong>
+                <span>自选课题、材料与虚拟学生，完整试讲。</span>
+              </button>
+              <button
+                type="button"
+                class="mode-card"
+                role="tab"
+                :aria-selected="form.mode === 'scenario'"
+                :disabled="readOnly"
+                @click="selectMode('scenario')"
+              >
+                <span class="mode-card__icon"><AppIcon name="book-open" /></span>
+                <strong>情景试讲</strong>
+                <span>设置角色与情境，模拟突发课堂。</span>
+              </button>
+              <button
+                type="button"
+                class="mode-card"
+                role="tab"
+                :aria-selected="form.mode === 'interview'"
+                :disabled="readOnly"
+                @click="selectMode('interview')"
+              >
+                <span class="mode-card__icon"><AppIcon name="message" /></span>
+                <strong>结构化面试</strong>
+                <span>从 M5 题库选题，逐题作答。</span>
+              </button>
+            </div>
+
+            <div class="form-grid editor-basic-grid">
+              <label class="field">
+                <span class="label">课题 <span class="req">*</span></span>
+                <input
+                  v-model="form.topic"
+                  class="input"
+                  maxlength="100"
+                  :disabled="readOnly"
+                  placeholder="例如：荷塘月色"
+                >
+              </label>
+              <label class="field">
+                <span class="label">教材版本</span>
+                <input
+                  v-model="form.textbook_version"
+                  class="input"
+                  maxlength="100"
+                  :disabled="readOnly || isInterview"
+                  placeholder="例如：部编版"
+                >
+              </label>
+              <template v-if="!isInterview">
+                <label class="field">
+                  <span class="label">建议时长（秒）</span>
+                  <input
+                    v-model.number="form.duration_recommended_seconds"
+                    class="input"
+                    type="number"
+                    min="1"
+                    max="3600"
+                    :disabled="readOnly"
+                  >
+                </label>
+                <label class="field">
+                  <span class="label">最长时长（秒）</span>
+                  <input
+                    v-model.number="form.duration_max_seconds"
+                    class="input"
+                    type="number"
+                    min="1"
+                    max="3600"
+                    :disabled="readOnly"
+                  >
+                </label>
+              </template>
+              <template v-else>
+                <label class="field">
+                  <span class="label">面试总时长（秒）</span>
+                  <input
+                    v-model.number="form.question_total_duration"
+                    class="input"
+                    type="number"
+                    min="60"
+                    max="3600"
+                    step="30"
+                    :disabled="readOnly"
+                    @input="syncInterviewDuration"
+                  >
+                </label>
+                <div class="field">
+                  <span class="label">已选题目</span>
+                  <div class="row">
+                    <span class="badge" :class="selectedCount >= 1 && selectedCount <= 10 ? 'badge--success' : 'badge--danger'">
+                      {{ selectedCount }} / 10
+                    </span>
+                    <span class="field-hint">发布时校验题目启用状态</span>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <div v-if="form.mode === 'scenario'" class="form-grid editor-scenario-grid">
+              <label class="field">
+                <span class="label">角色</span>
+                <input v-model="form.scenario_role" class="input" :disabled="readOnly" placeholder="例如：班主任">
+              </label>
+              <label class="field">
+                <span class="label">情境</span>
+                <input v-model="form.scenario_situation" class="input" :disabled="readOnly" placeholder="例如：开学第一课">
+              </label>
+            </div>
           </div>
-          <ElButton v-if="!readOnly" size="small" @click="materialFile = null">取消</ElButton>
-        </div>
-        <p v-else class="hint">尚未上传参考材料；自由 / 情景任务发布前必须上传。</p>
+        </section>
 
-        <div v-if="!readOnly" class="material-actions">
-          <input ref="materialInput" type="file" accept=".txt,.md,text/plain" hidden @change="pickMaterial">
-          <ElButton @click="materialInput?.click()">选择文件</ElButton>
-          <span class="hint">支持 .txt / .md，上传后由后端解析文本。</span>
-        </div>
-      </ElCard>
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">02</span>
+            <div>
+              <h2>内容配置</h2>
+              <p>结构化面试只显示题目；自由 / 情景试讲显示材料与虚拟学生。</p>
+            </div>
+          </div>
+          <div class="editor-section__body">
+            <template v-if="isInterview">
+              <div v-if="readOnly" class="question-list">
+                <EmptyState v-if="!task?.published_questions?.length" description="没有已发布题目" icon="message" />
+                <div v-for="question in task?.published_questions ?? []" :key="question.question_id" class="question-item">
+                  <span class="question-item__order">{{ question.order }}</span>
+                  <div class="question-item__main">
+                    <strong>{{ question.stem }}</strong>
+                    <span>{{ question.category_name }} · 答案要点 {{ question.answer_points.length }} 条</span>
+                  </div>
+                </div>
+              </div>
+              <template v-else>
+                <div class="question-filters">
+                  <select v-model="categoryFilter" class="select question-category" aria-label="全部类别">
+                    <option value="">全部类别</option>
+                    <option v-for="category in categories" :key="category.category_id" :value="category.category_id">
+                      {{ category.name }}
+                    </option>
+                  </select>
+                  <label class="input-affix question-search">
+                    <AppIcon name="search" />
+                    <input v-model="questionKeyword" class="input" type="search" placeholder="搜索题干 / 答案要点">
+                  </label>
+                  <span class="field-hint">最多 10 道；已选 {{ selectedCount }} 道</span>
+                </div>
+                <div class="question-list question-picker-list">
+                  <label
+                    v-for="question in filteredQuestions"
+                    :key="question.question_id"
+                    class="question-item question-item--selectable"
+                  >
+                    <input
+                      v-model="form.question_ids"
+                      type="checkbox"
+                      :value="question.question_id"
+                      :disabled="!form.question_ids.includes(question.question_id) && form.question_ids.length >= 10"
+                      hidden
+                    >
+                    <span class="check-box"><AppIcon name="check" /></span>
+                    <span class="question-item__main">
+                      <strong>{{ question.stem }}</strong>
+                      <span>{{ question.category_name }} · 答案要点 {{ question.answer_points.length }} 条</span>
+                    </span>
+                  </label>
+                  <EmptyState v-if="filteredQuestions.length === 0" description="没有可用题目" icon="message" />
+                </div>
+              </template>
+            </template>
 
-      <div v-if="!readOnly" class="footer-actions">
-        <ElButton type="primary" :loading="saving" @click="saveTask">
-          {{ isNew ? '发布任务' : '保存修改' }}
-        </ElButton>
+            <template v-else>
+              <div class="material-block">
+                <div v-if="material" class="upload-file">
+                  <AppIcon name="file" />
+                  <div class="upload-file__main">
+                    <strong>{{ material.filename }}</strong>
+                    <span>{{ material.char_count }} 字 · {{ material.mime }}</span>
+                    <span class="material-preview">{{ material.preview }}</span>
+                  </div>
+                  <button v-if="!readOnly" type="button" class="btn btn--ghost btn--xs" @click="material = null">移除</button>
+                </div>
+                <div v-else-if="materialFile" class="upload-file">
+                  <AppIcon name="file" />
+                  <div class="upload-file__main">
+                    <strong>{{ materialFile.name }}</strong>
+                    <span>保存时上传并解析</span>
+                  </div>
+                  <button v-if="!readOnly" type="button" class="btn btn--ghost btn--xs" @click="materialFile = null">取消</button>
+                </div>
+                <div v-else-if="sourceTemplateId && templateMaterialName" class="upload-file">
+                  <AppIcon name="file" />
+                  <div class="upload-file__main">
+                    <strong>{{ templateMaterialName }}</strong>
+                    <span>创建任务时从训练模板复制到任务材料；也可选择新文件覆盖</span>
+                  </div>
+                </div>
+                <div v-if="!readOnly" class="material-upload-row">
+                  <button type="button" class="btn btn--secondary btn--sm" @click="materialInput?.click()">
+                    <AppIcon name="upload" />选择参考材料
+                  </button>
+                  <span class="field-hint">支持 .txt / .md，上传后由后端解析文本；自由 / 情景任务发布前必须上传。</span>
+                  <input ref="materialInput" type="file" accept=".txt,.md,text/plain" hidden @change="pickMaterial">
+                </div>
+                <p v-else-if="!material && !materialFile && !(sourceTemplateId && templateMaterialName)" class="field-hint">
+                  尚未上传参考材料。
+                </p>
+              </div>
+
+              <h3 class="editor-subtitle">虚拟学生</h3>
+              <VirtualStudentEditor v-if="!readOnly" v-model="students" />
+              <div v-else class="student-compact">
+                <div v-for="student in students" :key="student.key" class="student-row">
+                  <span class="avatar avatar--sm">{{ student.name.slice(0, 1) }}</span>
+                  <div class="student-row__main">
+                    <strong>{{ student.name }}</strong>
+                    <span>活跃 {{ Math.round(student.activity * 100) }}% · 提问 {{ Math.round(student.question_rate * 100) }}%</span>
+                  </div>
+                  <span class="field-hint">{{ Math.round(student.attention_baseline * 100) }}%</span>
+                </div>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">03</span>
+            <div>
+              <h2>评分权重</h2>
+              <p>合计必须为 100；发布后不可修改。权重只影响最终分计算。</p>
+            </div>
+          </div>
+          <div class="editor-section__body">
+            <div class="weight-stack" aria-hidden="true">
+              <span
+                v-for="dimension in dimensions"
+                :key="`bar-${dimension}`"
+                :style="{ width: `${form.rubric_weights[dimension] ?? 0}%` }"
+              ></span>
+            </div>
+            <div v-for="dimension in dimensions" :key="dimension" class="weight-row">
+              <label :for="`w-${dimension}`">{{ DIMENSION_LABELS[dimension] ?? dimension }}</label>
+              <input
+                :id="`w-${dimension}`"
+                v-model.number="form.rubric_weights[dimension]"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                :disabled="readOnly"
+                :aria-label="`${DIMENSION_LABELS[dimension] ?? dimension}权重`"
+              >
+              <output>{{ form.rubric_weights[dimension] ?? 0 }}</output>
+            </div>
+            <div class="weight-total" :class="weightSum === 100 ? 'is-good' : 'is-bad'">
+              <span>权重合计</span>
+              <strong>{{ weightSum }} / 100</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">04</span>
+            <div>
+              <h2>发布设置</h2>
+              <p>发布后学生即可在任务列表看到；配置与题目快照锁定。</p>
+            </div>
+          </div>
+          <div class="editor-section__body">
+            <div class="publish-settings">
+              <div class="publish-row">
+                <div class="publish-row__main">
+                  <strong>分配范围</strong>
+                  <span>{{ course?.name ?? '课程' }} · {{ course?.student_count ?? '—' }} 名在课学生</span>
+                </div>
+                <span class="badge badge--success">全部在课学生</span>
+              </div>
+              <div class="publish-row">
+                <div class="publish-row__main">
+                  <strong>发布方式</strong>
+                  <span>任务无草稿；保存后立即发布，发布后配置锁定。</span>
+                </div>
+                <span class="badge badge--warning">保存即发布</span>
+              </div>
+              <div v-if="!readOnly" class="alert alert--note">
+                <AppIcon name="info" />
+                <div><span>若已有学生开始试讲或提交，任务配置将不能修改；请确认后再发布。</span></div>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-    </template>
+
+      <aside>
+        <section class="summary-card">
+          <div class="summary-card__head">
+            <p class="eyebrow eyebrow--plain">TASK SUMMARY</p>
+            <h2>任务摘要</h2>
+            <p>{{ form.topic.trim() || '未填写课题' }}</p>
+          </div>
+          <dl class="summary-list">
+            <div class="summary-row"><dt>来源模板</dt><dd>{{ sourceTemplateName || '未选择' }}</dd></div>
+            <div class="summary-row"><dt>模式</dt><dd>{{ MODE_LABELS[form.mode] }}</dd></div>
+            <div class="summary-row"><dt>时长</dt><dd>{{ durationLabel }}</dd></div>
+            <div v-if="isInterview" class="summary-row"><dt>题目</dt><dd>{{ selectedCount }} 道</dd></div>
+            <div v-else class="summary-row"><dt>虚拟学生</dt><dd>{{ students.length }} 名</dd></div>
+            <div class="summary-row"><dt>权重</dt><dd>{{ weightSum }} / 100</dd></div>
+            <div class="summary-row"><dt>参考材料</dt><dd>{{ isInterview ? '不适用' : (material || materialFile || (sourceTemplateId && templateMaterialName) ? '已就绪' : '未上传') }}</dd></div>
+            <div v-if="task" class="summary-row"><dt>状态</dt><dd>{{ STATUS_LABELS[task.status] }}</dd></div>
+          </dl>
+          <div class="checklist">
+            <div
+              v-for="check in publishChecks"
+              :key="check.label"
+              class="check-item"
+              :class="{ 'check-item--warn': !check.ok }"
+            >
+              <AppIcon :name="check.ok ? 'check-circle' : 'alert-triangle'" />
+              <span>{{ check.label }}</span>
+            </div>
+            <div class="check-item check-item--warn">
+              <AppIcon name="alert-triangle" />
+              <span>发布后不可修改配置</span>
+            </div>
+          </div>
+          <div class="summary-card__foot">
+            <button
+              v-if="!readOnly"
+              type="button"
+              class="btn btn--primary btn--block"
+              :disabled="saving"
+              @click="saveTask"
+            >
+              <AppIcon name="check-circle" />{{ saving ? '保存中…' : isNew ? '发布任务' : '保存修改' }}
+            </button>
+            <p>任务无草稿；发布后学生即可在任务列表开始作答。</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <AppModal
+      v-model="templatePickerVisible"
+      title="从训练模板填充"
+      subtitle="搜索并选择一个模板；可预填课题、时长、权重与虚拟学生"
+      wide
+    >
+      <div class="template-picker__search">
+        <label class="input-affix">
+          <AppIcon name="search" />
+          <input
+            v-model="templateKeyword"
+            class="input"
+            type="search"
+            placeholder="搜索模板名称 / 课题"
+            aria-label="搜索模板"
+          >
+        </label>
+      </div>
+      <ErrorState v-if="templateError" title="模板加载失败" :message="templateError" />
+      <LoadingState v-if="templateLoading" text="正在加载训练模板…" inline />
+      <EmptyState
+        v-else-if="filteredTemplates.length === 0"
+        description="没有可用的教师训练模板；可先在「训练模板」中创建。"
+        icon="layers"
+      />
+      <div v-else class="template-picker__list" role="listbox" aria-label="训练模板列表">
+        <button
+          v-for="template in filteredTemplates"
+          :key="template.template_id"
+          type="button"
+          class="template-pick"
+          role="option"
+          :aria-selected="false"
+          :disabled="templatePrefilling"
+          @click="chooseTemplate(template)"
+        >
+          <span class="radio-dot" aria-hidden="true"></span>
+          <span class="template-pick__main">
+            <strong>{{ template.name }}</strong>
+            <span>{{ template.topic }} · {{ TRAINING_LEVEL_LABELS[template.training_level] ?? template.training_level }} · {{ template.duration_seconds }} 秒 · {{ template.virtual_student_count }} 名学生</span>
+          </span>
+          <span class="template-pick__side">
+            <strong>{{ template.published_course_count }} 门课程</strong>
+            <span>{{ template.updated_at ? new Date(template.updated_at).toLocaleDateString('zh-CN') : '—' }}</span>
+          </span>
+        </button>
+      </div>
+      <p class="field-hint template-picker-note">
+        预填只读取本人 active 教师模板；创建后任务使用发布时快照，模板后续修改 / 删除不影响任务。
+      </p>
+      <template #footer>
+        <button type="button" class="btn btn--secondary" @click="templatePickerVisible = false">取消</button>
+      </template>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/task-editor.css"></style>
+
 <style scoped>
-.task-editor-page {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 24px;
-  display: grid;
-  gap: 16px;
+.editor-mode-label {
+  display: block;
+  margin-bottom: 8px;
 }
 
-.task-editor-page__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+.editor-basic-grid {
+  margin-top: 18px;
 }
 
-.task-editor-page__header h1 {
-  margin: 4px 0;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-  font-size: 24px;
+.editor-scenario-grid {
+  margin-top: 18px;
 }
 
-.task-editor-page__header p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-  font-size: 13px;
-}
-
-.task-editor-page__actions,
-.footer-actions,
-.card-head,
-.material-row,
-.material-actions,
-.question-filters {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.task-editor-page__actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.card-head {
-  justify-content: space-between;
-}
-
-.card-head h2,
-.section-title {
-  margin: 0;
-  color: var(--m1-text-primary);
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-  color: var(--m1-text-regular);
-  font-size: 13px;
-}
-
-.section-title {
-  margin-top: 20px;
+.editor-subtitle {
+  margin: 20px 0 10px;
+  color: var(--text);
+  font-family: var(--font-serif);
   font-size: 16px;
 }
 
-.weights {
+.material-block {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
-}
-
-.weight-field {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--m1-border);
-  border-radius: var(--m1-radius-sm);
-  background: var(--m1-bg-subtle);
-  color: var(--m1-text-regular);
-  font-size: 13px;
-}
-
-.hint,
-.cell-sub {
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.question-filters {
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.question-list {
-  display: grid;
-  max-height: 420px;
-  gap: 6px;
-  overflow-y: auto;
-}
-
-.question-item {
-  padding: 8px 10px;
-  border: 1px solid var(--m1-border);
-  border-radius: var(--m1-radius-sm);
-}
-
-.question-item:hover {
-  background: var(--m1-bg-subtle);
-}
-
-.question-item__body {
-  display: grid;
-  gap: 2px;
-}
-
-.material-row {
-  justify-content: space-between;
-  padding: 10px 12px;
-  border: 1px solid var(--m1-border);
-  border-radius: var(--m1-radius-sm);
-  background: var(--m1-bg-subtle);
+  gap: 10px;
 }
 
 .material-preview {
-  max-height: 72px;
-  margin: 4px 0 0;
+  display: block;
+  max-height: 60px;
+  margin-top: 3px;
   overflow: hidden;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+  color: var(--text-3);
+  font-size: 9.5px;
 }
 
-.footer-actions {
-  justify-content: flex-end;
-  padding-bottom: 24px;
+.material-upload-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-.field-errors {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 12px;
+.question-picker-list {
+  max-height: 380px;
+  overflow-y: auto;
 }
 
-.state {
-  color: var(--m1-text-secondary);
+.question-item--selectable {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.question-picker-list .check-box {
+  margin-top: 1px;
+}
+
+.question-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.question-category {
+  width: 150px;
+}
+
+.question-search {
+  flex: 1;
+  max-width: 260px;
+}
+
+.template-picker-note {
+  margin-top: 12px;
 }
 </style>

@@ -83,6 +83,16 @@ export interface TrainingTemplateSummary {
 }
 
 /** Owner-facing personal template detail (08 §4.6). */
+export interface TrainingTemplateLinkedTask {
+  task_id: string
+  course_id: string
+  course_name: string
+  topic: string
+  status: 'published' | 'closed' | 'deleted'
+  published_at: string | null
+  created_at: string
+}
+
 export interface TrainingTemplateDetail {
   template_id: string
   school_id: string
@@ -99,6 +109,7 @@ export interface TrainingTemplateDetail {
   source_template_id: string | null
   source_publication_id: string | null
   reference_material: TrainingMaterialRef | null
+  linked_tasks: TrainingTemplateLinkedTask[]
   published_course_count: number
   config_locked: boolean
   created_at: string

@@ -1,0 +1,96 @@
+.category-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .category-main {
+      display: grid;
+      gap: 16px;
+    }
+
+    .category-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .category-toolbar .input {
+      max-width: 280px;
+    }
+
+    .category-toolbar .select {
+      width: 140px;
+    }
+
+    .category-toolbar__spacer {
+      flex: 1;
+    }
+
+    .category-name {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .category-name__mark {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      flex: none;
+      place-items: center;
+      border-radius: var(--r-xs);
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-family: var(--font-serif);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .category-name strong {
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .category-name span {
+      display: block;
+      margin-top: 1px;
+      color: var(--text-3);
+      font-size: 8.5px;
+    }
+
+    .aside-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-1);
+    }
+
+    .aside-card .card-head,
+    .aside-card .card-body {
+      padding: 16px 18px;
+    }
+
+    .note-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .note-list span {
+      color: var(--text-3);
+      font-size: 9px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 1180px) {
+      .category-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+    }

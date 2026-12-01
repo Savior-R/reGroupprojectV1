@@ -1,5 +1,6 @@
 package com.shijiangtai.m2course.api;
 
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -62,6 +63,72 @@ class CourseControllerIT extends M2PostgresIT {
                 .andExpect(jsonPath("$.can_manage").value(true))
                 .andExpect(jsonPath("$.can_archive").value(false))
                 .andExpect(jsonPath("$.student_count").value(0));
+    }
+
+    @Test
+    void createCourseWithMetadataAndInitialTeachers() throws Exception {
+        String body = """
+                {"name": "M2 元数据建课", "code": "M2-META-01", "description": "课程简介",
+                 "major_ids": ["%s"], "teacher_ids": ["%s"], "end_at": "2030-01-01T00:00:00Z"}
+                """.formatted(MAJOR, OTHER_TEACHER);
+
+        mockMvc.perform(as(post("/api/v1/courses"), TEACHER, SCHOOL, "TEACHER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("M2-META-01"))
+                .andExpect(jsonPath("$.description").value("课程简介"))
+                .andExpect(jsonPath("$.teachers", hasSize(2)))
+                .andExpect(jsonPath("$.teachers[*].account_id", hasItem(OTHER_TEACHER.toString())));
+    }
+
+    @Test
+    void auditLogsRecordMetadataAndTeacherChanges() throws Exception {
+        String courseId = createCourseViaApi("M2 审计", MAJOR);
+        mockMvc.perform(as(patch("/api/v1/courses/{id}", courseId), TEACHER, SCHOOL, "TEACHER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"description\": \"改简介\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(post("/api/v1/courses/{id}/teachers", courseId),
+                        TEACHER, SCHOOL, "TEACHER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"account_id\": \"" + OTHER_TEACHER + "\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(as(get("/api/v1/courses/{id}/audit-logs", courseId)
+                                .param("limit", "5"),
+                        ADMIN, SCHOOL, "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].action", hasItem("COURSE_CREATED")))
+                .andExpect(jsonPath("$[*].action", hasItem("COURSE_UPDATED")))
+                .andExpect(jsonPath("$[*].action", hasItem("TEACHER_ADDED")));
+    }
+
+    @Test
+    void duplicateCodeInSameSchoolReturns409() throws Exception {
+        createCourseWithCodeViaApi("M2 编码重复一", "M2-CODE-01");
+        createCourseWithCodeViaApiExpecting("M2 编码重复二", "M2-CODE-01", 409, "COURSE_CODE_TAKEN");
+    }
+
+    @Test
+    void teacherCandidatesFilterBySchoolAndMajor() throws Exception {
+        mockMvc.perform(as(get("/api/v1/courses/teacher-candidates")
+                                .param("major_ids", MAJOR.toString()),
+                        TEACHER, SCHOOL, "TEACHER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].account_id", hasItem(TEACHER.toString())))
+                .andExpect(jsonPath("$[*].account_id", hasItem(OTHER_TEACHER.toString())))
+                .andExpect(jsonPath("$[*].account_id", org.hamcrest.Matchers.not(
+                        hasItem(OTHER_SCHOOL_TEACHER.toString()))));
+    }
+
+    @Test
+    void teacherCandidatesForForeignMajorReturnsEmpty() throws Exception {
+        mockMvc.perform(as(get("/api/v1/courses/teacher-candidates")
+                                .param("major_ids", OTHER_MAJOR.toString()),
+                        TEACHER, SCHOOL, "TEACHER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
     }
 
     @Test
@@ -396,6 +463,30 @@ class CourseControllerIT extends M2PostgresIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("M2 改名后"))
                 .andExpect(jsonPath("$.end_at").value("2030-01-01T00:00:00Z"));
+    }
+
+    private String createCourseWithCodeViaApi(String name, String code) throws Exception {
+        MvcResult result = mockMvc.perform(as(post("/api/v1/courses"), TEACHER, SCHOOL, "TEACHER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "%s", "code": "%s", "major_ids": ["%s"],
+                                 "end_at": "2030-01-01T00:00:00Z"}
+                                """.formatted(name, code, MAJOR)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+    }
+
+    private void createCourseWithCodeViaApiExpecting(
+            String name, String code, int status, String errorCode) throws Exception {
+        mockMvc.perform(as(post("/api/v1/courses"), TEACHER, SCHOOL, "TEACHER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "%s", "code": "%s", "major_ids": ["%s"],
+                                 "end_at": "2030-01-01T00:00:00Z"}
+                                """.formatted(name, code, MAJOR)))
+                .andExpect(status().is(status))
+                .andExpect(jsonPath("$.code").value(errorCode));
     }
 
     private String createCourseViaApi(String name, UUID majorId) throws Exception {

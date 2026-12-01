@@ -8,13 +8,19 @@ import static com.shijiangtai.m3classroom.TestFixtures.teacher;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.shijiangtai.m3classroom.TestFixtures;
 import com.shijiangtai.m3classroom.application.command.CreateTaskCommand;
 import com.shijiangtai.m3classroom.application.command.MaterialUpload;
 import com.shijiangtai.m3classroom.application.port.MaterialTextExtractor;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort.TaskTemplateConfig;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort.TemplateReferenceMaterial;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort.TemplateVirtualStudent;
 import com.shijiangtai.m3classroom.application.view.TaskView;
 import com.shijiangtai.m3classroom.domain.session.SessionRepository;
 import com.shijiangtai.m3classroom.domain.submission.SubmissionRepository;
 import com.shijiangtai.m3classroom.domain.task.PublishQuestion;
+import com.shijiangtai.m3classroom.domain.task.Task;
 import com.shijiangtai.m3classroom.domain.task.QuestionConfig;
 import com.shijiangtai.m3classroom.domain.task.TaskMode;
 import com.shijiangtai.m3classroom.domain.task.TaskPublishPolicy;
@@ -33,8 +39,11 @@ import com.shijiangtai.shared.domain.DomainException;
 import com.shijiangtai.shared.domain.ErrorCode;
 import com.shijiangtai.shared.domain.QuestionId;
 import com.shijiangtai.shared.domain.TaskId;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +57,8 @@ class TaskPublishServiceTest {
     private RecordingEventPublisher events;
     private TaskApplicationService applicationService;
     private TaskPublishService publishService;
+    private TrainingTemplateQueryPort templatePort = (teacherId, courseId, templateId) ->
+            Optional.empty();
 
     @BeforeEach
     void setUp() {
@@ -133,6 +144,11 @@ class TaskPublishServiceTest {
     }
 
     private TaskPublishService publishService(FakeCourseQueryPort coursePort) {
+        return publishService(coursePort, templatePort);
+    }
+
+    private TaskPublishService publishService(
+            FakeCourseQueryPort coursePort, TrainingTemplateQueryPort templateQueryPort) {
         MaterialTextExtractor extractor = new MaterialTextExtractor() {
             @Override
             public boolean supports(String filename) {
@@ -152,7 +168,60 @@ class TaskPublishServiceTest {
                 new ReferenceMaterialFactory(extractor, new FakeMaterialObjectStorage(),
                         UUID::randomUUID),
                 new InMemorySessionRepository(), new InMemorySubmissionRepository(),
-                UUID::randomUUID, () -> NOW, events, Runnable::run);
+                UUID::randomUUID, () -> NOW, events, Runnable::run, templateQueryPort);
+    }
+
+    @Test
+    void createFromTeacherTemplatePrefillsAndRecordsSource() {
+        UUID templateId = UUID.randomUUID();
+        byte[] materialBytes = "模板参考材料内容".getBytes(StandardCharsets.UTF_8);
+        TaskTemplateConfig config = new TaskTemplateConfig(
+                templateId,
+                "模板课题",
+                "模板教材",
+                600,
+                900,
+                Map.of("content", 30, "expression", 20, "interaction", 20,
+                        "board", 15, "time", 15),
+                List.of(new TemplateVirtualStudent(
+                        "模板学生", "avatar-01", "性格外向",
+                        new BigDecimal("0.60"), new BigDecimal("0.50"),
+                        new BigDecimal("0.70"), new BigDecimal("0.50"),
+                        new BigDecimal("0.40"), 1, 1)),
+                new TemplateReferenceMaterial(
+                        "模板材料.txt", "text/plain", materialBytes.length,
+                        "模板参考材料内容", 8, materialBytes));
+        TaskPublishService templateService = publishService(
+                courses, (teacherId, courseId, id) -> Optional.of(config));
+        CreateTaskCommand command = new CreateTaskCommand(
+                COURSE, TaskMode.FREE, null, null, null, null, null, null,
+                List.of(), null, templateId);
+
+        TaskView view = templateService.createAndPublish(teacher(), command, null);
+
+        Task task = tasks.findById(new TaskId(view.taskId())).orElseThrow();
+        assertThat(task.draft().topic()).isEqualTo("模板课题");
+        assertThat(task.draft().textbookVersion()).isEqualTo("模板教材");
+        assertThat(task.draft().durationRecommendedSeconds()).isEqualTo(600);
+        assertThat(task.draft().virtualStudents()).hasSize(1);
+        assertThat(task.sourceTrainingTemplateId()).isEqualTo(templateId);
+        assertThat(task.referenceMaterial()).isNotNull();
+        assertThat(task.referenceMaterial().objectKey()).startsWith("materials/");
+    }
+
+    @Test
+    void unavailableTeacherTemplateFailsWithoutTask() {
+        UUID templateId = UUID.randomUUID();
+        TaskPublishService templateService = publishService(
+                courses, (teacherId, courseId, id) -> Optional.empty());
+        CreateTaskCommand command = new CreateTaskCommand(
+                COURSE, TaskMode.FREE, "题目", "教材", null, null, null, null,
+                List.of(TestFixtures.virtualStudentSpec()), null, templateId);
+
+        assertCode(() -> templateService.createAndPublish(teacher(), command, null),
+                ErrorCode.TASK_TEMPLATE_INVALID);
+
+        assertThat(tasks.findByCourse(COURSE)).isEmpty();
     }
 
     private CreateTaskCommand interviewCommand(QuestionId questionId) {

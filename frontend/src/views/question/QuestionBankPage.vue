@@ -1,25 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElDrawer,
-  ElEmpty,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElPagination,
-  ElRadioButton,
-  ElRadioGroup,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-  ElTag,
-} from 'element-plus'
+import { ElMessage } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import AppDrawer from '../../components/common/AppDrawer.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { ApiError } from '../../types/api'
 import {
   createQuestion,
@@ -29,7 +18,7 @@ import {
 } from './api'
 import type { CategoryView, QuestionStatus, QuestionView } from './api'
 
-/** M5 question bank (04 §9): category rail, question table, drawer editor, category picker. */
+/** M5 question bank (04 §9), laid out from `question-bank.html`. */
 
 const router = useRouter()
 
@@ -37,6 +26,8 @@ const categories = ref<CategoryView[]>([])
 const questions = ref<QuestionView[]>([])
 const selectedQuestion = ref<QuestionView | null>(null)
 const total = ref(0)
+const activeTotal = ref(0)
+const inactiveTotal = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loading = ref(true)
@@ -61,6 +52,11 @@ const pickerVisible = ref(false)
 const pickerKeyword = ref('')
 const pickerPage = ref(1)
 const pickerSize = 8
+
+const confirmTarget = ref<QuestionView | null>(null)
+const toggling = ref(false)
+
+const bankTotal = computed(() => activeTotal.value + inactiveTotal.value)
 
 const activeCategories = computed(() =>
   categories.value.filter((category) => category.status === 'active'),
@@ -97,6 +93,20 @@ async function loadCategories(): Promise<void> {
   }
 }
 
+async function loadStats(): Promise<void> {
+  try {
+    const [active, inactive] = await Promise.all([
+      listQuestions({ status: 'active', page: 1, size: 1 }),
+      listQuestions({ status: 'inactive', page: 1, size: 1 }),
+    ])
+    activeTotal.value = active.total
+    inactiveTotal.value = inactive.total
+  } catch {
+    activeTotal.value = 0
+    inactiveTotal.value = 0
+  }
+}
+
 async function loadQuestions(): Promise<void> {
   loading.value = true
   errorMessage.value = ''
@@ -125,13 +135,16 @@ function selectQuestion(question: QuestionView): void {
   selectedQuestion.value = question
 }
 
-function rowClassName({ row }: { row: QuestionView }): string {
-  return row.question_id === selectedQuestion.value?.question_id ? 'question-row--selected' : ''
-}
-
 function formatDateTime(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN')
+}
+
+function shortDate(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
 }
 
 function search(): void {
@@ -217,7 +230,7 @@ async function saveQuestion(): Promise<void> {
       ElMessage.success('题目已创建')
     }
     drawerVisible.value = false
-    await Promise.all([loadCategories(), loadQuestions()])
+    await Promise.all([loadCategories(), loadQuestions(), loadStats()])
   } catch (error) {
     drawerError.value = errorText(error, '保存失败。')
   } finally {
@@ -225,25 +238,26 @@ async function saveQuestion(): Promise<void> {
   }
 }
 
-async function toggleQuestion(question: QuestionView): Promise<void> {
-  const next: QuestionStatus = question.status === 'active' ? 'inactive' : 'active'
-  if (next === 'inactive') {
-    try {
-      await ElMessageBox.confirm(
-        '停用后，M3 结构化面试选题不再展示该题；已发布任务快照不受影响。',
-        '停用题目',
-        { confirmButtonText: '停用', cancelButtonText: '取消', type: 'warning' },
-      )
-    } catch {
-      return
-    }
+function requestToggle(question: QuestionView): void {
+  if (question.status === 'active') {
+    confirmTarget.value = question
+    return
   }
+  void performToggle(question)
+}
+
+async function performToggle(question: QuestionView): Promise<void> {
+  const next: QuestionStatus = question.status === 'active' ? 'inactive' : 'active'
+  toggling.value = true
   try {
     await updateQuestion(question.question_id, { status: next })
     ElMessage.success(next === 'active' ? '题目已启用' : '题目已停用')
-    await loadQuestions()
+    confirmTarget.value = null
+    await Promise.all([loadQuestions(), loadStats()])
   } catch (error) {
     errorMessage.value = errorText(error, '状态更新失败。')
+  } finally {
+    toggling.value = false
   }
 }
 
@@ -252,554 +266,405 @@ function openCategoryManagement(): void {
 }
 
 onMounted(async () => {
-  await Promise.all([loadCategories(), loadQuestions()])
+  await Promise.all([loadCategories(), loadQuestions(), loadStats()])
 })
 </script>
 
 <template>
-  <div class="question-bank">
-    <header class="question-bank__header">
-      <div>
-        <h1>结构化面试题库</h1>
-        <p>本校题库：类别与题目管理；停用题目不会进入 M3 选题列表。</p>
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">QUESTION BANK / 结构化面试题库</p>
+        <h1 class="page-title">结构化面试题库</h1>
+        <p class="page-lead">本校题库，类别与题目由教师维护；停用题目不会进入 M3 选题列表。学生端永不显示答案要点。</p>
       </div>
-      <div class="question-bank__actions">
-        <ElButton @click="openCategoryManagement">类别管理</ElButton>
-        <ElButton type="primary" @click="openCreate">新增题目</ElButton>
+      <div class="head-actions">
+        <button type="button" class="btn btn--secondary" @click="openCategoryManagement">
+          <AppIcon name="layers" />类别管理
+        </button>
+        <button type="button" class="btn btn--primary" @click="openCreate">
+          <AppIcon name="plus" />新增题目
+        </button>
       </div>
     </header>
 
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-    </ElAlert>
+    <div class="stat-strip question-bank-stat-strip">
+      <div class="stat">
+        <div class="stat__label">题目总数</div>
+        <div class="stat__value">{{ bankTotal }}</div>
+        <div class="stat__meta">本校题库</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">启用</div>
+        <div class="stat__value question-bank-stat-active">{{ activeTotal }}</div>
+        <div class="stat__meta">可被任务选题</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">停用</div>
+        <div class="stat__value">{{ inactiveTotal }}</div>
+        <div class="stat__meta">保留历史引用</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">类别</div>
+        <div class="stat__value">{{ categories.length }}</div>
+        <div class="stat__meta">按排序展示</div>
+      </div>
+    </div>
 
-    <div class="bank-layout">
+    <ErrorState
+      v-if="errorMessage"
+      title="题库加载失败"
+      :message="errorMessage"
+      @retry="loadQuestions"
+    />
+
+    <div v-else class="bank-layout">
       <aside class="category-rail">
-        <button
-          type="button"
-          class="category-rail__item"
-          :class="{ 'category-rail__item--active': categoryFilter === '' }"
-          @click="selectCategory('')"
-        >
-          全部类别
-          <span>{{ categories.length }}</span>
-        </button>
-        <button
-          v-for="category in categories"
-          :key="category.category_id"
-          type="button"
-          class="category-rail__item"
-          :class="{
-            'category-rail__item--active': categoryFilter === category.category_id,
-            'category-rail__item--muted': category.status !== 'active',
-          }"
-          @click="selectCategory(category.category_id)"
-        >
-          {{ category.name }}
-          <span v-if="category.status !== 'active'">停用</span>
-        </button>
-        <p v-if="categories.length === 0" class="category-rail__empty">暂无类别</p>
+        <div class="category-rail__head">
+          <strong>类别</strong>
+          <span class="badge">{{ categories.length }}</span>
+        </div>
+        <div class="category-list">
+          <button
+            type="button"
+            class="category-item"
+            :class="{ 'is-active': categoryFilter === '' }"
+            @click="selectCategory('')"
+          >
+            全部题目 <span>{{ bankTotal }}</span>
+          </button>
+          <button
+            v-for="category in categories"
+            :key="category.category_id"
+            type="button"
+            class="category-item"
+            :class="{
+              'is-active': categoryFilter === category.category_id,
+              'is-muted': category.status !== 'active',
+            }"
+            @click="selectCategory(category.category_id)"
+          >
+            {{ category.name }}
+            <span v-if="category.status !== 'active'">停用</span>
+          </button>
+        </div>
+        <div class="category-foot">
+          <button type="button" class="btn btn--ghost btn--sm btn--block" @click="openCategoryManagement">
+            <AppIcon name="settings" />类别管理
+          </button>
+        </div>
       </aside>
 
-      <ElCard shadow="never" class="question-panel">
-        <div class="filters">
-          <ElSelect v-model="categoryFilter" placeholder="全部类别" clearable @change="search">
-            <ElOption
-              v-for="category in categories"
-              :key="category.category_id"
-              :label="category.name"
-              :value="category.category_id"
-            />
-          </ElSelect>
-          <ElSelect v-model="statusFilter" placeholder="全部状态" clearable @change="search">
-            <ElOption label="启用" value="active" />
-            <ElOption label="停用" value="inactive" />
-          </ElSelect>
-          <ElInput
-            v-model="keyword"
-            class="filters__keyword"
-            placeholder="搜索题干 / 答案要点"
-            clearable
-            @keyup.enter="search"
-          />
-          <ElButton type="primary" plain @click="search">搜索</ElButton>
+      <section class="question-panel">
+        <div class="question-panel__head">
+          <label class="input-affix question-panel__search">
+            <AppIcon name="search" />
+            <input
+              v-model="keyword"
+              class="input"
+              type="search"
+              placeholder="搜索题干 / 答案要点"
+              aria-label="搜索题目"
+              @keyup.enter="search"
+            >
+          </label>
+          <select v-model="statusFilter" class="select" aria-label="题目状态" @change="search">
+            <option value="">全部状态</option>
+            <option value="active">启用</option>
+            <option value="inactive">停用</option>
+          </select>
+          <span class="spacer"></span>
+          <span class="field-hint">按最近更新排序</span>
         </div>
 
-        <p v-if="loading" class="state">加载中…</p>
-        <ElEmpty
+        <LoadingState v-if="loading" text="正在加载题库…" inline />
+        <EmptyState
           v-else-if="isEmptyBank"
           description="题库为空。先添加题目或等待种子初始化；题库为空时 M3 不能创建结构化面试任务。"
+          icon="message"
         >
-          <ElButton type="primary" plain @click="openCreate">添加题目</ElButton>
-        </ElEmpty>
-        <ElEmpty v-else-if="questions.length === 0" description="没有匹配的题目" />
+          <button type="button" class="btn btn--primary btn--sm" @click="openCreate">添加题目</button>
+        </EmptyState>
+        <EmptyState v-else-if="questions.length === 0" description="没有匹配的题目" icon="search" />
 
         <template v-else>
-          <ElTable
-            :data="questions"
-            stripe
-            row-key="question_id"
-            :row-class-name="rowClassName"
-            @row-click="selectQuestion"
-          >
-            <ElTableColumn label="题干 / 答案要点" min-width="360">
-              <template #default="{ row }">
-                <p class="stem">{{ row.stem }}</p>
-                <p class="answer-points">答案要点：{{ row.answer_points }}</p>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn prop="category_name" label="类别" width="150" />
-            <ElTableColumn label="状态" width="90">
-              <template #default="{ row }">
-                <ElTag :type="row.status === 'active' ? 'success' : 'info'">
-                  {{ row.status === 'active' ? '启用' : '停用' }}
-                </ElTag>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn label="操作" width="150" fixed="right">
-              <template #default="{ row }">
-                <ElButton size="small" text @click="openEdit(row as QuestionView)">编辑</ElButton>
-                <ElButton
-                  size="small"
-                  text
-                  :type="row.status === 'active' ? 'danger' : 'success'"
-                  @click="toggleQuestion(row as QuestionView)"
-                >
-                  {{ row.status === 'active' ? '停用' : '启用' }}
-                </ElButton>
-              </template>
-            </ElTableColumn>
-          </ElTable>
-          <ElPagination
-            v-if="total > size"
-            class="pagination"
-            layout="prev, pager, next, total"
-            :total="total"
-            :page-size="size"
-            :current-page="page"
-            @current-change="changePage"
-          />
+          <div class="question-list">
+            <button
+              v-for="question in questions"
+              :key="question.question_id"
+              type="button"
+              class="question-row"
+              :class="{ 'is-active': selectedQuestion?.question_id === question.question_id }"
+              :data-question-status="question.status"
+              @click="selectQuestion(question)"
+            >
+              <span class="question-row__stripe"></span>
+              <div class="question-row__main">
+                <div class="question-row__top">
+                  <strong>{{ question.stem }}</strong>
+                  <span :class="question.status === 'active' ? 'badge badge--success' : 'badge'">
+                    {{ question.status === 'active' ? '启用' : '停用' }}
+                  </span>
+                </div>
+                <p class="question-row__answer">答案要点：{{ question.answer_points }}</p>
+                <div class="question-row__meta">
+                  <span>{{ question.category_name }}</span>
+                  <span>答案要点 {{ question.answer_points.length }} 字</span>
+                </div>
+              </div>
+              <div class="question-row__side">
+                <span>{{ shortDate(question.updated_at) }} 更新</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="list-foot">
+            <span class="list-foot__info">
+              共 {{ total }} 题 · 显示 {{ total === 0 ? 0 : (page - 1) * size + 1 }}—{{ Math.min(page * size, total) }}
+            </span>
+            <AppPagination
+              v-model:page="page"
+              :page-size="size"
+              :total="total"
+              label="题库分页"
+              @update:page="changePage"
+            />
+          </div>
         </template>
-      </ElCard>
+      </section>
 
       <aside class="preview-panel">
         <template v-if="selectedQuestion">
           <div class="preview-panel__head">
             <strong>题目预览</strong>
-            <ElTag :type="selectedQuestion.status === 'active' ? 'success' : 'info'" effect="plain">
+            <span :class="selectedQuestion.status === 'active' ? 'badge badge--success' : 'badge'">
               {{ selectedQuestion.status === 'active' ? '启用' : '停用' }}
-            </ElTag>
+            </span>
           </div>
-          <p class="preview-panel__stem">{{ selectedQuestion.stem }}</p>
-          <div class="preview-panel__tags">
-            <ElTag effect="plain">{{ selectedQuestion.category_name }}</ElTag>
+          <div class="preview-panel__body">
+            <p class="preview-stem">{{ selectedQuestion.stem }}</p>
+            <div class="preview-tags">
+              <span class="chip chip--muted">{{ selectedQuestion.category_name }}</span>
+              <span class="chip chip--muted">答案要点 {{ selectedQuestion.answer_points.length }} 字</span>
+            </div>
+            <div class="preview-section">
+              <div class="preview-section__label">
+                <AppIcon name="lock" />答案要点 · 仅教师可见
+              </div>
+              <p class="preview-answer">{{ selectedQuestion.answer_points }}</p>
+            </div>
+            <dl class="preview-meta">
+              <div><dt>创建时间</dt><dd>{{ formatDateTime(selectedQuestion.created_at) }}</dd></div>
+              <div><dt>最近更新</dt><dd>{{ formatDateTime(selectedQuestion.updated_at) }}</dd></div>
+            </dl>
+            <div class="preview-note">
+              <AppIcon name="info" />
+              <span>学生端不显示题干之外的答案要点与权重；题目停用不影响历史任务快照。</span>
+            </div>
           </div>
-          <section class="preview-section">
-            <h3>答案要点</h3>
-            <p class="preview-answer">{{ selectedQuestion.answer_points }}</p>
-            <p class="preview-note">答案要点仅教师可见，学生端不会返回。</p>
-          </section>
-          <dl class="preview-meta">
-            <div>
-              <dt>创建时间</dt>
-              <dd>{{ formatDateTime(selectedQuestion.created_at) }}</dd>
-            </div>
-            <div>
-              <dt>更新时间</dt>
-              <dd>{{ formatDateTime(selectedQuestion.updated_at) }}</dd>
-            </div>
-          </dl>
-          <ElButton class="preview-panel__edit" plain @click="openEdit(selectedQuestion)">
-            编辑题目
-          </ElButton>
+          <div class="preview-panel__foot">
+            <button type="button" class="btn btn--secondary btn--sm" @click="openEdit(selectedQuestion)">
+              <AppIcon name="edit" />编辑
+            </button>
+            <button
+              type="button"
+              class="btn btn--ghost btn--sm"
+              @click="requestToggle(selectedQuestion)"
+            >
+              {{ selectedQuestion.status === 'active' ? '停用' : '启用' }}
+            </button>
+          </div>
         </template>
-        <ElEmpty v-else description="选择题目查看答案要点预览" :image-size="72" />
+        <EmptyState v-else description="选择题目查看答案要点预览" icon="message" />
       </aside>
     </div>
 
-    <ElDrawer v-model="drawerVisible" :title="editingQuestionId ? '编辑题目' : '新增题目'" size="520px">
-      <ElAlert v-if="drawerError" type="error" :closable="false" show-icon>
-        <template #title>{{ drawerError }}</template>
-      </ElAlert>
-      <div class="drawer-form">
-        <div class="field">
-          <span>类别</span>
-          <div class="category-pick">
-            <ElButton class="category-pick__button" @click="openPicker">
-              {{ selectedCategory?.name ?? '选择类别' }}
-            </ElButton>
-            <ElTag v-if="selectedCategory && selectedCategory.status !== 'active'" type="info">
-              已停用
-            </ElTag>
-          </div>
-          <p class="field__hint">类别引用使用独立窗口；停用类别不可选。</p>
+    <AppDrawer
+      v-model="drawerVisible"
+      :title="editingQuestionId ? '编辑题目' : '新增题目'"
+      subtitle="本校题库 · 答案要点必填"
+    >
+      <div v-if="drawerError" class="alert alert--danger drawer-alert" role="alert">
+        <AppIcon name="alert-triangle" />
+        <div><span>{{ drawerError }}</span></div>
+      </div>
+      <div class="field">
+        <span class="label">类别 <span class="req">*</span></span>
+        <button type="button" class="btn btn--secondary btn--block category-pick-button" @click="openPicker">
+          <span class="row" style="gap: 6px">
+            <AppIcon name="layers" />
+            <span>{{ selectedCategory?.name ?? '选择类别' }}</span>
+          </span>
+          <AppIcon name="chevron-down" />
+        </button>
+        <span class="field-hint">从本校题库类别仓库中选择；停用类别不可选。</span>
+      </div>
+      <label class="field drawer-field">
+        <span class="label">题干 <span class="req">*</span></span>
+        <textarea
+          v-model="questionForm.stem"
+          class="textarea"
+          rows="3"
+          maxlength="500"
+          placeholder="请输入题干"
+        ></textarea>
+        <span class="field-hint">最多 500 字；学生端只显示题干。</span>
+      </label>
+      <label class="field drawer-field">
+        <span class="label">答案要点 <span class="req">*</span></span>
+        <textarea
+          v-model="questionForm.answerPoints"
+          class="textarea"
+          rows="6"
+          maxlength="2000"
+          placeholder="请输入答案要点"
+        ></textarea>
+        <span class="field-hint">最多 2000 字；教师可见，学生端永不返回。</span>
+      </label>
+      <div v-if="editingQuestionId" class="field drawer-field">
+        <span class="label">状态</span>
+        <div class="segmented">
+          <button
+            type="button"
+            :aria-selected="questionForm.status === 'active'"
+            @click="questionForm.status = 'active'"
+          >
+            启用
+          </button>
+          <button
+            type="button"
+            :aria-selected="questionForm.status === 'inactive'"
+            @click="questionForm.status = 'inactive'"
+          >
+            停用
+          </button>
         </div>
-        <label class="field">
-          <span>题干（≤ 500 字）</span>
-          <ElInput
-            v-model="questionForm.stem"
-            type="textarea"
-            :rows="4"
-            maxlength="500"
-            show-word-limit
-          />
+      </div>
+      <div class="alert alert--info drawer-field">
+        <AppIcon name="info" />
+        <div><span>停用题目不会进入 M3 选题列表，但已经发布的任务仍保留题目快照。</span></div>
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn--secondary" @click="drawerVisible = false">取消</button>
+        <button type="button" class="btn btn--primary" :disabled="saving" @click="saveQuestion">
+          {{ saving ? '保存中…' : '保存' }}
+        </button>
+      </template>
+    </AppDrawer>
+
+    <AppModal
+      v-model="pickerVisible"
+      title="选择类别"
+      subtitle="本校题库 · 停用类别不可选"
+      wide
+    >
+      <div class="category-picker__search">
+        <label class="input-affix">
+          <AppIcon name="search" />
+          <input
+            v-model="pickerKeyword"
+            class="input"
+            type="search"
+            placeholder="搜索类别名称"
+            aria-label="搜索类别"
+            @input="pickerPage = 1"
+          >
         </label>
-        <label class="field">
-          <span>答案要点（必填，≤ 2000 字）</span>
-          <ElInput
-            v-model="questionForm.answerPoints"
-            type="textarea"
-            :rows="6"
-            maxlength="2000"
-            show-word-limit
-          />
-        </label>
-        <div v-if="editingQuestionId" class="field">
-          <span>状态</span>
-          <ElRadioGroup v-model="questionForm.status">
-            <ElRadioButton value="active">启用</ElRadioButton>
-            <ElRadioButton value="inactive">停用</ElRadioButton>
-          </ElRadioGroup>
+        <button type="button" class="btn btn--ghost btn--sm" @click="openCategoryManagement">管理类别</button>
+      </div>
+      <EmptyState v-if="pagedPickerCategories.length === 0" description="没有匹配的启用类别" icon="layers" />
+      <div v-else class="category-picker__list" role="listbox" aria-label="类别列表">
+        <button
+          v-for="category in pagedPickerCategories"
+          :key="category.category_id"
+          type="button"
+          class="category-pick"
+          :class="{ 'is-selected': questionForm.categoryId === category.category_id }"
+          role="option"
+          :aria-selected="questionForm.categoryId === category.category_id"
+          @click="selectPickedCategory(category)"
+        >
+          <span class="radio-dot" aria-hidden="true"></span>
+          <div class="category-pick__main">
+            <strong>{{ category.name }}</strong>
+            <span>排序 {{ category.sort_order }}</span>
+          </div>
+        </button>
+      </div>
+      <div class="category-picker__foot">
+        <span class="pagination__info">共 {{ filteredPickerCategories.length }} 个类别 · 第 {{ pickerPage }} / {{ Math.max(1, Math.ceil(filteredPickerCategories.length / pickerSize)) }} 页</span>
+        <AppPagination
+          v-model:page="pickerPage"
+          :page-size="pickerSize"
+          :total="filteredPickerCategories.length"
+          label="类别分页"
+        />
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn--ghost" @click="openCategoryManagement">
+          <AppIcon name="settings" />类别管理
+        </button>
+        <button type="button" class="btn btn--secondary" @click="pickerVisible = false">取消</button>
+      </template>
+    </AppModal>
+
+    <AppModal
+      :model-value="confirmTarget !== null"
+      title="停用题目"
+      subtitle="停用后 M3 结构化面试选题不再展示该题。"
+      @update:model-value="confirmTarget = null"
+    >
+      <div class="alert alert--info">
+        <AppIcon name="info" />
+        <div>
+          题目「<strong>{{ confirmTarget?.stem }}</strong>」停用后，已发布任务中的题目快照不受影响。
         </div>
       </div>
       <template #footer>
-        <ElButton @click="drawerVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="saveQuestion">保存</ElButton>
+        <button type="button" class="btn btn--secondary" @click="confirmTarget = null">取消</button>
+        <button type="button" class="btn btn--danger-solid" :disabled="toggling" @click="confirmTarget && performToggle(confirmTarget)">
+          {{ toggling ? '处理中…' : '停用' }}
+        </button>
       </template>
-    </ElDrawer>
-
-    <ElDialog v-model="pickerVisible" title="选择类别" width="560px">
-      <ElInput
-        v-model="pickerKeyword"
-        class="picker__search"
-        placeholder="搜索类别名称"
-        clearable
-        @input="pickerPage = 1"
-      />
-      <ElEmpty v-if="pagedPickerCategories.length === 0" description="没有匹配的启用类别" />
-      <ul v-else class="picker__list">
-        <li v-for="category in pagedPickerCategories" :key="category.category_id">
-          <div>
-            <strong>{{ category.name }}</strong>
-            <p>排序 {{ category.sort_order }}</p>
-          </div>
-          <ElButton size="small" type="primary" plain @click="selectPickedCategory(category)">
-            选择
-          </ElButton>
-        </li>
-      </ul>
-      <ElPagination
-        v-if="filteredPickerCategories.length > pickerSize"
-        class="picker__pagination"
-        layout="prev, pager, next, total"
-        :total="filteredPickerCategories.length"
-        :page-size="pickerSize"
-        :current-page="pickerPage"
-        @current-change="pickerPage = $event"
-      />
-      <template #footer>
-        <ElButton @click="pickerVisible = false">取消</ElButton>
-      </template>
-    </ElDialog>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/question-bank.css"></style>
+
 <style scoped>
-.question-bank {
-  max-width: 1220px;
-  margin: 0 auto;
-  padding: 24px;
-  display: grid;
-  gap: 16px;
+.question-bank-stat-strip {
+  margin-bottom: 20px;
 }
 
-.question-bank__header {
-  display: flex;
+.question-bank-stat-active {
+  color: var(--success);
+}
+
+.question-panel__search {
+  flex: 1;
+  max-width: 320px;
+}
+
+.category-pick-button {
   justify-content: space-between;
-  gap: 16px;
 }
 
-.question-bank__header h1 {
-  margin: 0 0 6px;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-}
-
-.question-bank__header p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-}
-
-.question-bank__actions {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.bank-layout {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 300px;
-  gap: 16px;
-  align-items: start;
-}
-
-.question-panel :deep(.question-row--selected > td) {
-  background: var(--m1-primary-soft);
-}
-
-.question-panel :deep(.el-table__row) {
-  cursor: pointer;
-}
-
-.preview-panel {
-  display: grid;
-  gap: 14px;
-  padding: 16px;
-  border: 1px solid var(--m1-border);
-  border-radius: 12px;
-  background: var(--m1-bg-surface);
-  position: sticky;
-  top: 16px;
-}
-
-.preview-panel__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--m1-border);
-}
-
-.preview-panel__head strong {
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-}
-
-.preview-panel__stem {
-  margin: 0;
-  color: var(--m1-text-primary);
-  line-height: 1.65;
-  white-space: pre-wrap;
-}
-
-.preview-panel__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.preview-section h3 {
-  margin: 0 0 6px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.preview-answer {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--m1-primary-soft);
-  color: var(--m1-text-primary);
-  font-size: 13px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-}
-
-.preview-note {
-  margin: 8px 0 0;
-  color: var(--m1-text-placeholder);
-  font-size: 12px;
-}
-
-.preview-meta {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--m1-border);
-}
-
-.preview-meta div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 12px;
-}
-
-.preview-meta dt {
-  color: var(--m1-text-secondary);
-}
-
-.preview-meta dd {
-  margin: 0;
-  color: var(--m1-text-regular);
-}
-
-.preview-panel__edit {
-  justify-self: start;
-}
-
-.category-rail {
-  display: grid;
-  gap: 4px;
-  padding: 8px;
-  border: 1px solid var(--m1-border);
-  border-radius: 12px;
-  background: var(--m1-bg-surface);
-}
-
-.category-rail__item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--m1-text-regular);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.category-rail__item:hover {
-  background: var(--m1-bg-hover);
-}
-
-.category-rail__item--active {
-  background: var(--m1-primary-soft);
-  color: var(--m1-primary);
-}
-
-.category-rail__item--muted {
-  color: var(--m1-text-placeholder);
-}
-
-.category-rail__item span {
-  color: var(--m1-text-secondary);
-  font-size: 11px;
-}
-
-.category-rail__empty {
-  margin: 6px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.question-panel {
-  min-width: 0;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.filters__keyword {
-  max-width: 280px;
-}
-
-.state {
-  color: var(--m1-text-secondary);
-}
-
-.stem {
-  margin: 0;
-  color: var(--m1-text-primary);
-  white-space: pre-wrap;
-}
-
-.answer-points {
-  margin: 4px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-  white-space: pre-wrap;
-}
-
-.pagination {
+.drawer-field {
   margin-top: 16px;
-  justify-content: flex-end;
 }
 
-.drawer-form {
-  display: grid;
-  gap: 16px;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.field__hint {
-  margin: 0;
-  color: var(--m1-text-placeholder);
+.drawer-alert {
+  margin-bottom: 14px;
 }
 
 .category-pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.category-pick__button {
-  justify-content: flex-start;
   width: 100%;
+  background: transparent;
+  text-align: left;
 }
 
-.picker__search {
-  margin-bottom: 12px;
-}
-
-.picker__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.picker__list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--m1-border);
-  border-radius: 10px;
-}
-
-.picker__list p {
-  margin: 4px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.picker__pagination {
-  margin-top: 12px;
-  justify-content: flex-end;
-}
-
-@media (max-width: 1200px) {
-  .bank-layout {
-    grid-template-columns: 200px minmax(0, 1fr);
-  }
-
-  .preview-panel {
-    display: none;
-  }
-}
-
-@media (max-width: 860px) {
-  .bank-layout {
-    grid-template-columns: 1fr;
-  }
+.category-item.is-muted {
+  opacity: 0.55;
 }
 </style>

@@ -419,6 +419,60 @@ describe('classroomReducer', () => {
     expect(failed.failureCode).toBe('SESSION_FAILED')
   })
 
+  it('clears suggested-question confidence once a question starts or QA ends', () => {
+    let state = stateWithSnapshot()
+    state = classroomReducer(
+      state,
+      serverEvent('classroom.question_suggested', 8, { confidence: 0.72 }),
+    )
+    expect(state.classroom.questionSuggestedConfidence).toBeCloseTo(0.72)
+
+    state = classroomReducer(
+      state,
+      serverEvent('classroom.question_asked', 9, { intent: 'ask_class', source: 'voice' }),
+    )
+    expect(state.classroom.questionSuggestedConfidence).toBeNull()
+
+    state = classroomReducer(
+      state,
+      serverEvent('classroom.question_suggested', 10, { confidence: 0.66 }),
+    )
+    state = classroomReducer(state, serverEvent('classroom.qa_ended', 11, {}))
+    expect(state.classroom.questionSuggestedConfidence).toBeNull()
+  })
+
+  it('keeps the last teacher-intent classification for the dev debug panel', () => {
+    let state = stateWithSnapshot()
+    state = classroomReducer(
+      state,
+      serverEvent('teacher.intent_classified', 8, {
+        text_id: 'text-1',
+        primary_intent: 'ask_class',
+        confidence: 0.81,
+        intents: [
+          { label: 'ask_class', confidence: 0.81 },
+          { label: 'comment', confidence: 0.12 },
+        ],
+        model_version: 'rules-v1',
+        student_name: '小明',
+        polarity: 'neutral',
+      }),
+    )
+
+    expect(state.lastIntentClassification).toEqual({
+      textId: 'text-1',
+      primaryIntent: 'ask_class',
+      confidence: 0.81,
+      intents: [
+        { label: 'ask_class', confidence: 0.81 },
+        { label: 'comment', confidence: 0.12 },
+      ],
+      modelVersion: 'rules-v1',
+      studentName: '小明',
+      polarity: 'neutral',
+    })
+  })
+
   it('ignores unknown events without mutating state', () => {
     const state = stateWithSnapshot()
 

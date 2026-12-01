@@ -16,5 +16,17 @@ public record CreateCourseRequest(
         @NotEmpty(message = "至少选择一个专业")
         List<UUID> majorIds,
 
-        Instant endAt) {
+        Instant endAt,
+
+        @Size(max = 50, message = "课程编码不能超过 50 个字符")
+        String code,
+
+        @Size(max = 500, message = "课程简介不能超过 500 个字符")
+        String description,
+
+        List<UUID> teacherIds) {
+
+    public CreateCourseRequest(String name, List<UUID> majorIds, Instant endAt) {
+        this(name, majorIds, endAt, null, null, List.of());
+    }
 }

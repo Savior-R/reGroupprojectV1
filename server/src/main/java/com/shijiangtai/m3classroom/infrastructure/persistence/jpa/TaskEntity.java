@@ -67,6 +67,9 @@ public class TaskEntity {
     @Column(name = "deleted_by")
     private UUID deletedBy;
 
+    @Column(name = "source_training_template_id")
+    private UUID sourceTrainingTemplateId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -223,6 +226,14 @@ public class TaskEntity {
 
     public void setDeletedBy(UUID deletedBy) {
         this.deletedBy = deletedBy;
+    }
+
+    public UUID getSourceTrainingTemplateId() {
+        return sourceTrainingTemplateId;
+    }
+
+    public void setSourceTrainingTemplateId(UUID sourceTrainingTemplateId) {
+        this.sourceTrainingTemplateId = sourceTrainingTemplateId;
     }
 
     public Instant getCreatedAt() {

@@ -53,6 +53,8 @@ public class SessionTextStoreAdapter implements SessionTextStore {
         entity.setModelVersion(text.modelVersion());
         entity.setPromptVersion(text.promptVersion());
         entity.setStatus(text.status());
+        entity.setDialogueId(text.dialogueId());
+        entity.setTurn(text.turn());
         return entity;
     }
 
@@ -71,6 +73,8 @@ public class SessionTextStoreAdapter implements SessionTextStore {
                 entity.getConfidence(),
                 entity.getModelVersion(),
                 entity.getPromptVersion(),
-                entity.getStatus());
+                entity.getStatus(),
+                entity.getDialogueId(),
+                entity.getTurn());
     }
 }

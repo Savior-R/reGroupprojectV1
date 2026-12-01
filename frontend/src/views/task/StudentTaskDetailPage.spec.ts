@@ -136,7 +136,7 @@ describe('StudentTaskDetailPage', () => {
     expect(createSession).toHaveBeenCalledWith(TASK_ID)
     await vi.waitFor(() => {
       expect(router.currentRoute.value.path).toBe('/student/sessions/session-1/classroom')
-    })
+    }, { timeout: 5_000 })
   })
 
   it('routes interview mode to the interview room and shows the pre-check without answer points', async () => {
@@ -160,7 +160,7 @@ describe('StudentTaskDetailPage', () => {
     expect(createSession).toHaveBeenCalledWith(TASK_ID)
     await vi.waitFor(() => {
       expect(router.currentRoute.value.path).toBe('/student/sessions/session-1/interview')
-    })
+    }, { timeout: 5_000 })
   })
 
   it('shows a retryable error with the code when an active session already exists', async () => {

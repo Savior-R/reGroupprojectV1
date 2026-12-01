@@ -32,6 +32,7 @@ describe('VirtualStudentCard', () => {
           name: '小明',
           avatar: null,
           state: 'hand_raised',
+          hand_raise_reason: 'question',
           ...PRIVILEGED_FIELDS,
         } as never,
       },
@@ -39,6 +40,7 @@ describe('VirtualStudentCard', () => {
 
     expect(wrapper.text()).toContain('小明')
     expect(wrapper.text()).toContain('举手')
+    expect(wrapper.text()).toContain('想问问题')
 
     const html = wrapper.html()
     for (const leaked of ['好胜', '敏感', '喜欢被表扬', '0.91', '0.77', '0.63', '0.8', '0.2']) {

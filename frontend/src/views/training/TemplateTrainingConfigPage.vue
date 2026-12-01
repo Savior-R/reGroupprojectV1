@@ -1,13 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElMessage,
-  ElTag,
-} from 'element-plus'
+import { ElMessage } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { ApiError } from '../../types/api'
 import {
   copyTemplateFromPublication,
@@ -105,142 +103,144 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="config-page">
-    <div class="config-page__top">
-      <ElButton text @click="back">← 返回训练</ElButton>
-      <div class="config-page__actions">
-        <ElButton
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">TRAINING TEMPLATE / 教师模板</p>
+        <h1 class="page-title">{{ detail?.name ?? '训练配置' }}</h1>
+        <p class="page-lead">
+          {{ detail ? `${detail.topic} · ${detail.course_name}` : '确认训练内容与虚拟学生后开始。' }}
+        </p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn btn--secondary" @click="back">
+          <AppIcon name="arrow-left" />返回训练
+        </button>
+        <button
           v-if="detail && !detail.copied"
-          :loading="copying"
+          type="button"
+          class="btn btn--secondary"
+          :disabled="copying"
           @click="copyToMine"
         >
-          复制到我的模板
-        </ElButton>
-        <ElButton type="primary" :loading="starting" :disabled="!detail" @click="start">
-          开始训练
-        </ElButton>
+          <AppIcon name="layers" />{{ copying ? '复制中…' : '复制到我的模板' }}
+        </button>
       </div>
+    </header>
+
+    <ErrorState v-if="errorMessage" title="模板加载失败" :message="errorMessage" @retry="load" />
+    <LoadingState v-else-if="loading" text="正在加载模板配置…" />
+    <EmptyState v-else-if="!detail" description="未找到教师模板" icon="layers" />
+
+    <div v-else class="training-config-layout">
+      <div class="training-config-main">
+        <section class="config-card">
+          <div class="config-card__head">
+            <div>
+              <h2>模板信息</h2>
+              <p>来自教师发布的模板；模板训练沿用配置，只调整虚拟学生。</p>
+            </div>
+            <div class="row" style="gap: 8px; align-items: center">
+              <span v-if="detail.copied" class="badge badge--success">已复制</span>
+              <span class="badge badge--success">{{ levelLabel(detail.training_level) }}</span>
+            </div>
+          </div>
+          <div class="config-card__body">
+            <div class="template-summary">
+              <span class="template-summary__mark">{{ detail.name.slice(0, 1) }}</span>
+              <div class="template-summary__main">
+                <h3>{{ detail.name }}</h3>
+                <p>{{ detail.course_name }} · {{ levelLabel(detail.training_level) }} · {{ formatDuration(detail.recommended_duration_ms) }}</p>
+              </div>
+              <div class="template-summary__side">
+                <span class="chip chip--muted">三路录制</span>
+                <span class="chip chip--muted">可调整学生</span>
+              </div>
+            </div>
+            <div class="config-meta">
+              <div><span>课程</span><strong>{{ detail.course_name }}</strong></div>
+              <div>
+                <span>建议 / 最长</span>
+                <strong>{{ formatDuration(detail.recommended_duration_ms) }} / {{ formatDuration(detail.max_duration_ms) }}</strong>
+              </div>
+              <div><span>训练维度</span><strong>{{ detail.dimensions.map(dimensionLabel).join(' / ') }}</strong></div>
+              <div><span>录制</span><strong>摄像头 / 屏幕 / 麦克风</strong></div>
+            </div>
+            <div class="config-note">
+              <AppIcon name="info" />
+              <span>时长与权重由教师模板固定，不可在本次训练中修改；参考材料与权重对学生不可见。虚拟学生可在下方调整。</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="config-card">
+          <div class="config-card__head">
+            <div>
+              <h2>虚拟学生</h2>
+              <p>人数 1—30；本次训练可调整参数，不影响教师模板本身。</p>
+            </div>
+            <span class="badge">{{ students.length }} 名</span>
+          </div>
+          <div class="config-card__body">
+            <VirtualStudentEditor v-model="students" />
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <section class="start-card">
+          <div class="start-card__head">
+            <p class="eyebrow eyebrow--plain">READY TO START</p>
+            <h2>开始训练</h2>
+            <p>{{ detail.name }}</p>
+          </div>
+          <dl class="start-list">
+            <div class="start-row"><dt>来源</dt><dd>教师模板 · {{ detail.course_name }}</dd></div>
+            <div class="start-row"><dt>档位</dt><dd>{{ levelLabel(detail.training_level) }}</dd></div>
+            <div class="start-row"><dt>时长</dt><dd>{{ formatDuration(detail.recommended_duration_ms) }}</dd></div>
+            <div class="start-row"><dt>虚拟学生</dt><dd>{{ students.length }} 名</dd></div>
+            <div class="start-row"><dt>录制</dt><dd>三路录制</dd></div>
+            <div class="start-row"><dt>保留</dt><dd>训练记录 1 个月</dd></div>
+          </dl>
+          <div class="start-checks">
+            <div class="check-item"><AppIcon name="check-circle" /><span>摄像头 / 麦克风已就绪</span></div>
+            <div class="check-item"><AppIcon name="check-circle" /><span>已了解录制与保留规则</span></div>
+            <div class="check-item"><AppIcon name="check-circle" /><span>虚拟学生参数可调整</span></div>
+          </div>
+          <div class="start-card__foot">
+            <button
+              type="button"
+              class="btn btn--primary btn--lg btn--block"
+              :disabled="starting"
+              @click="start"
+            >
+              <AppIcon name="play" />{{ starting ? '正在创建课堂…' : '开始训练' }}
+            </button>
+            <p>点击后会请求设备权限，并开始三路录制</p>
+          </div>
+        </section>
+      </aside>
     </div>
-
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-    </ElAlert>
-
-    <p v-if="loading" class="state">加载中…</p>
-
-    <template v-else-if="detail">
-      <ElCard shadow="never" class="summary-card">
-        <div class="summary-card__header">
-          <div>
-            <h1>{{ detail.name }}</h1>
-            <p>{{ detail.topic }} · {{ detail.course_name }}</p>
-          </div>
-          <div class="summary-card__tags">
-            <ElTag v-if="detail.copied" type="success" effect="plain">已复制</ElTag>
-            <ElTag effect="dark">训练 · {{ levelLabel(detail.training_level) }}</ElTag>
-          </div>
-        </div>
-        <div class="summary-grid">
-          <div><span>课程</span><strong>{{ detail.course_name }}</strong></div>
-          <div>
-            <span>时长</span>
-            <strong>
-              推荐 {{ formatDuration(detail.recommended_duration_ms) }} / 最长
-              {{ formatDuration(detail.max_duration_ms) }}
-            </strong>
-          </div>
-          <div><span>档位</span><strong>{{ levelLabel(detail.training_level) }}</strong></div>
-          <div>
-            <span>训练维度</span>
-            <strong>{{ detail.dimensions.map(dimensionLabel).join(' / ') }}</strong>
-          </div>
-        </div>
-        <p class="fixed-note">
-          时长与权重由教师模板固定，不可在本次训练中修改；参考材料与权重对学生不可见。
-          虚拟学生可在下方调整。
-        </p>
-      </ElCard>
-
-      <ElCard shadow="never">
-        <template #header>
-          <h2>虚拟学生（可调整，1—30 人）</h2>
-        </template>
-        <VirtualStudentEditor v-model="students" />
-      </ElCard>
-    </template>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/training-config.css"></style>
+
 <style scoped>
-.config-page {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 24px;
+.training-config-layout {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 24px;
+  align-items: start;
 }
 
-.config-page__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+.config-card {
+  margin-bottom: 16px;
 }
 
-.config-page__actions {
-  display: flex;
-  gap: 8px;
-}
-
-.state {
-  color: var(--m1-text-secondary);
-}
-
-.summary-card__header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.summary-card__header h1 {
-  margin: 0 0 6px;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-}
-
-.summary-card__header p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-}
-
-.summary-card__tags {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-
-.summary-grid {
-  margin-top: 16px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-}
-
-.summary-grid div {
-  display: grid;
-  gap: 4px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.summary-grid strong {
-  color: var(--m1-text-primary);
-  font-size: 14px;
-}
-
-.fixed-note {
-  margin: 16px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+@media (max-width: 1180px) {
+  .training-config-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

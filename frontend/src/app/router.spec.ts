@@ -23,6 +23,8 @@ describe('router', () => {
   it('registers the student task, classroom, interview and review routes', () => {
     const paths = router.getRoutes().map((route) => route.path)
 
+    expect(paths).toContain('/student')
+    expect(router.resolve('/student').name).toBe('student-home')
     expect(paths).toContain('/student/tasks')
     expect(paths).toContain('/student/tasks/:taskId')
     expect(paths).toContain('/student/sessions/:sessionId/classroom')
@@ -57,5 +59,37 @@ describe('router', () => {
     expect(resolved.name).toBe('student-review')
     expect(resolved.params.sessionId).toBe('session-1')
     expect(resolved.query.t).toBe('5000')
+  })
+
+  it('registers the 2026-11-29 contract routes', () => {
+    const paths = router.getRoutes().map((route) => route.path)
+
+    expect(paths).toContain('/courses/new')
+    expect(paths).toContain('/admin/courses/:courseId')
+    expect(paths).toContain('/teacher/courses/:courseId/students')
+    expect(paths).toContain('/student/results/courses/:courseId')
+    expect(paths).toContain('/courses/:courseId/students')
+  })
+
+  it('resolves /courses/new as the create page, not the detail page', () => {
+    const resolved = router.resolve('/courses/new')
+
+    expect(resolved.name).toBe('course-create')
+    expect(resolved.params.courseId).toBeUndefined()
+  })
+
+  it('redirects the legacy course-students path to the canonical teacher path', () => {
+    const legacy = router.getRoutes().find((route) => route.path === '/courses/:courseId/students')
+    const resolved = router.resolve('/courses/course-1/students')
+
+    expect(legacy?.redirect).toBeTypeOf('function')
+    expect(resolved.params.courseId).toBe('course-1')
+  })
+
+  it('resolves the student course-result path', () => {
+    const resolved = router.resolve('/student/results/courses/course-1')
+
+    expect(resolved.name).toBe('student-course-results')
+    expect(resolved.params.courseId).toBe('course-1')
   })
 })

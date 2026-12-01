@@ -49,8 +49,9 @@ export const routes: RouteRecordRaw[] = [
   // ------------------------------------------------ 学生任务与课堂（M3）
   {
     path: '/student',
-    redirect: '/student/tasks',
-    meta: { requiresAuth: true, roles: ['student'] },
+    name: 'student-home',
+    component: () => import('../views/student/StudentHomePage.vue'),
+    meta: { requiresAuth: true, roles: ['student'], layout: 'app', title: '学习工作台' },
   },
   {
     path: '/student/tasks',
@@ -87,6 +88,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'student-results',
     component: () => import('../views/grading/StudentResultsPage.vue'),
     meta: { requiresAuth: true, roles: ['student'], layout: 'app', title: '我的成绩' },
+  },
+  {
+    path: '/student/results/courses/:courseId',
+    name: 'student-course-results',
+    component: () => import('../views/grading/StudentCourseResultsPage.vue'),
+    meta: { requiresAuth: true, roles: ['student'], layout: 'app', title: '课程成绩' },
   },
   {
     path: '/student/results/:submissionId',
@@ -235,6 +242,18 @@ export const routes: RouteRecordRaw[] = [
       requiresSchool: true,
       layout: 'app',
       title: '教师管理',
+    },
+  },
+  {
+    path: '/admin/courses/:courseId',
+    name: 'admin-course-detail',
+    component: () => import('../views/course/AdminCourseDetailPage.vue'),
+    meta: {
+      requiresAuth: true,
+      adminOnly: true,
+      requiresSchool: true,
+      layout: 'app',
+      title: '课程详情',
     },
   },
   {

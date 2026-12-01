@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElMessageBox, ElTag } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import ImmersiveLayout from '../../layouts/ImmersiveLayout.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 import ReplayPage from './ReplayPage.vue'
 import { getRecordings, submitSession } from '../../api/replay'
 import { getSession } from '../../api/sessions'
@@ -10,6 +11,7 @@ import { ApiError } from '../../types/api'
 import type { RecordingStreamView, StreamType } from '../../types/recording'
 import type { SessionMode, SessionStatus, SessionView } from '../../types/session'
 import { messageOf } from '../../utils/message'
+import { formatClock } from '../../utils/replayFormat'
 
 /**
  * Review / submit page (05B §7.3, 09 §6.6/§10.4).
@@ -153,6 +155,13 @@ const taskPath = computed(() =>
 const title = computed(() =>
   session.value ? `${MODE_LABELS[session.value.mode]}回看` : '回看与提交',
 )
+
+const subtitle = computed(() => {
+  if (!session.value) {
+    return ''
+  }
+  return `${MODE_LABELS[session.value.mode]} · 第 ${session.value.attempt_no} 次尝试`
+})
 
 const statusLabel = computed(() =>
   session.value ? SESSION_STATUS_LABELS[session.value.status] : '',
@@ -392,144 +401,149 @@ onBeforeUnmount(() => {
 <template>
   <ImmersiveLayout
     :title="title"
+    :subtitle="subtitle"
     :back-to="taskPath"
+    :exit-label="'返回任务'"
     :exit-confirm="false"
     @exit="leaveToTask"
   >
     <template #status>
-      <ElTag v-if="session" type="info" data-testid="review-status">
+      <span v-if="session" class="badge" :class="submitted ? 'badge--success' : 'badge--warning'" data-testid="review-status">
         {{ statusLabel }}
-      </ElTag>
+      </span>
+      <span v-if="session" class="stage-meta__item mono">总时长 {{ session.duration_ms ? formatClock(session.duration_ms) : '—' }}</span>
     </template>
 
     <div class="review-page">
-      <p v-if="loadingSession" class="review-page__state" data-testid="review-loading">
+      <p v-if="loadingSession" class="field-hint review-page__state" data-testid="review-loading">
         加载会话中…
       </p>
 
-      <ElAlert
-        v-else-if="loadError"
-        class="review-page__state"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="review-load-error"
-      >
-        <template #title>{{ loadError }}</template>
-      </ElAlert>
+      <div v-else-if="loadError" class="alert alert--danger review-page__state" role="alert" data-testid="review-load-error">
+        <AppIcon name="alert-triangle" />
+        <div><div class="alert__title">{{ loadError }}</div></div>
+      </div>
 
-      <template v-else-if="session">
-        <ElAlert
-          v-if="recordingsError"
-          class="review-page__state"
-          type="error"
-          :closable="false"
-          show-icon
-          data-testid="recordings-error"
-        >
-          <template #title>{{ recordingsError }}</template>
-          <ElButton size="small" data-testid="recordings-retry" @click="retryRecordings">
-            重试
-          </ElButton>
-        </ElAlert>
+      <div v-else-if="session" class="stage-main">
+        <div class="review-workspace">
+          <div v-if="recordingsError" class="alert alert--danger review-page__inline-alert" role="alert" data-testid="recordings-error">
+            <AppIcon name="alert-triangle" />
+            <div>
+              <div class="alert__title">{{ recordingsError }}</div>
+              <button type="button" class="btn btn--secondary btn--sm" data-testid="recordings-retry" @click="retryRecordings">重试</button>
+            </div>
+          </div>
 
-        <ElAlert
-          v-if="anyFailed"
-          class="review-page__state"
-          type="error"
-          :closable="false"
-          show-icon
-          data-testid="recording-failed"
-        >
-          <template #title>录制上传失败，本次无法提交，请选择重做。</template>
-        </ElAlert>
+          <div v-if="anyFailed" class="alert alert--danger review-page__inline-alert" role="alert" data-testid="recording-failed">
+            <AppIcon name="alert-triangle" />
+            <div><div class="alert__title">录制上传失败，本次无法提交，请选择重做。</div></div>
+          </div>
 
-        <ElAlert
-          v-if="uploadStalled"
-          class="review-page__state"
-          type="warning"
-          :closable="false"
-          show-icon
-          data-testid="upload-stalled"
-        >
-          <template #title>录制可能已中断，请重做。</template>
-          <ElButton size="small" data-testid="upload-stalled-retry" @click="retryRecordings">
-            重新检查
-          </ElButton>
-        </ElAlert>
+          <div v-if="uploadStalled" class="alert alert--warning review-page__inline-alert" role="alert" data-testid="upload-stalled">
+            <AppIcon name="alert-triangle" />
+            <div>
+              <div class="alert__title">录制可能已中断，请重做。</div>
+              <button type="button" class="btn btn--secondary btn--sm" data-testid="upload-stalled-retry" @click="retryRecordings">重新检查</button>
+            </div>
+          </div>
 
-        <ElAlert
-          v-if="submitError"
-          class="review-page__state"
-          type="error"
-          :closable="false"
-          show-icon
-          data-testid="submit-error"
-        >
-          <template #title>{{ submitError }}</template>
-        </ElAlert>
+          <div v-if="submitError" class="alert alert--danger review-page__inline-alert" role="alert" data-testid="submit-error">
+            <AppIcon name="alert-triangle" />
+            <div><div class="alert__title">{{ submitError }}</div></div>
+          </div>
 
-        <section v-if="!submitted" class="review-page__progress" data-testid="review-streams">
-          <h2 class="review-page__section-title">录制上传进度</h2>
-          <ul class="review-page__stream-list">
-            <li
-              v-for="row in streamRows"
-              :key="row.type"
-              class="review-page__stream"
-              :class="`review-page__stream--${row.status}`"
-              :data-testid="`stream-progress-${row.type}`"
-            >
-              <span class="review-page__stream-name">{{ row.name }}</span>
-              <span class="review-page__stream-status">{{ row.statusLabel }}</span>
-              <span v-if="row.row" class="review-page__stream-meta">
-                {{ row.row.parts_uploaded }} 片 / {{ formatBytes(row.row.bytes_uploaded) }}
-              </span>
-            </li>
-          </ul>
-          <p
-            v-if="!allUploaded && !anyFailed"
-            class="review-page__hint"
-            data-testid="upload-pending"
-          >
-            正在等待录制上传完成…
-          </p>
-        </section>
+          <ReplayPage
+            v-if="replayVisible"
+            ref="replayPageRef"
+            :session-id="sessionId"
+            :initial-time-ms="initialTimeMs"
+          />
 
-        <ReplayPage
-          v-if="replayVisible"
-          ref="replayPageRef"
-          :session-id="sessionId"
-          :initial-time-ms="initialTimeMs"
-        />
+          <section v-else class="stage-panel review-page__waiting">
+            <div class="card-body">
+              <p class="eyebrow">UPLOADING / 录制上传</p>
+              <h2>正在等待录制上传完成</h2>
+              <p class="field-hint">三路录制全部上传后会自动出现回放；请保持页面打开。</p>
+              <p v-if="!allUploaded && !anyFailed" class="review-page__upload-hint" data-testid="upload-pending">
+                正在等待录制上传完成…
+              </p>
+            </div>
+          </section>
 
-        <div v-if="submitted" class="review-page__readonly" data-testid="review-submitted">
-          <ElTag type="success">已提交</ElTag>
-          <span class="review-page__readonly-text">
-            回放为只读，提交件可在课程结束前查看。
-          </span>
-          <ElButton type="primary" plain size="small" @click="router.push('/student/results')">
-            查看成绩
-          </ElButton>
+          <section v-if="submitted" class="submit-card review-page__readonly" data-testid="review-submitted">
+            <div class="submit-card__body">
+              <span class="badge badge--success">已提交</span>
+              <p class="submit-note">回放为只读，提交件可在课程结束前查看。</p>
+              <button type="button" class="btn btn--primary btn--sm" @click="router.push('/student/results')">
+                查看成绩
+              </button>
+            </div>
+          </section>
         </div>
 
-        <footer v-else class="review-page__actions">
-          <ElButton
-            type="primary"
-            data-testid="submit-session"
-            :loading="submitting"
-            :disabled="!canSubmit"
-            @click="submit"
-          >
-            提交
-          </ElButton>
-          <ElButton data-testid="redo-session" :disabled="submitting" @click="leaveToTask">
-            重做
-          </ElButton>
-        </footer>
-      </template>
+        <aside class="stage-aside">
+          <div class="aside-scroll">
+            <section class="submit-card" data-testid="review-streams">
+              <div class="submit-card__head">
+                <strong>{{ submitted ? '已提交' : '提交本次试讲' }}</strong>
+                <span class="badge" :class="canSubmit ? 'badge--success' : 'badge--outline'">
+                  {{ submitted ? '只读' : canSubmit ? '可提交' : '等待上传' }}
+                </span>
+              </div>
+              <div class="submit-card__body">
+                <div class="stream-list">
+                  <div
+                    v-for="row in streamRows"
+                    :key="row.type"
+                    class="stream-item"
+                    :data-testid="`stream-progress-${row.type}`"
+                  >
+                    <AppIcon :name="row.status === 'uploaded' ? 'check-circle' : row.status === 'failed' ? 'alert-triangle' : 'upload'" />
+                    <div class="stream-item__main">
+                      <strong>{{ row.name }}</strong>
+                      <span>
+                        {{ row.statusLabel }}
+                        <template v-if="row.row"> · {{ row.row.parts_uploaded }} 片 / {{ formatBytes(row.row.bytes_uploaded) }}</template>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <p class="submit-note">
+                  {{ submitted ? '回放为只读，不能重做；提交件可在课程结束前查看。' : allUploaded ? '录制已完成上传，可以提交；提交后回放只读，本次进入 AI 评测队列。' : '录制上传完成后可提交；提交后回放只读，本次进入 AI 评测队列。' }}
+                </p>
+              </div>
+              <div class="submit-card__foot">
+                <button
+                  v-if="!submitted"
+                  type="button"
+                  class="btn btn--primary btn--block"
+                  data-testid="submit-session"
+                  :disabled="!canSubmit"
+                  :aria-busy="submitting"
+                  @click="submit"
+                >
+                  <AppIcon name="check" />{{ submitting ? '提交中…' : '提交本次试讲' }}
+                </button>
+                <button
+                  v-if="!submitted"
+                  type="button"
+                  class="btn btn--ghost btn--sm btn--block review-page__redo"
+                  data-testid="redo-session"
+                  :disabled="submitting"
+                  @click="leaveToTask"
+                >
+                  重做本次试讲
+                </button>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
     </div>
   </ImmersiveLayout>
 </template>
+
+<style src="../../styles/pages/review.css"></style>
 
 <style scoped>
 .review-page {
@@ -537,103 +551,45 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
 }
 
 .review-page__state {
-  margin: 0;
+  margin: 12px;
 }
 
-.review-page__progress {
-  flex: none;
-}
-
-.review-page__section-title {
-  margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.review-page__stream-list {
+.review-workspace {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.review-page__inline-alert {
+  flex: none;
   margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
-.review-page__stream {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.1);
-  font-size: 12px;
+.review-page__waiting {
+  flex: 1;
 }
 
-.review-page__stream--uploaded {
-  border-color: rgba(74, 222, 128, 0.5);
-}
-
-.review-page__stream--failed,
-.review-page__stream--deleted {
-  border-color: rgba(248, 113, 113, 0.55);
-}
-
-.review-page__stream-name {
-  color: #cbd5e1;
-}
-
-.review-page__stream-status {
-  color: #93c5fd;
-}
-
-.review-page__stream--uploaded .review-page__stream-status {
-  color: #4ade80;
-}
-
-.review-page__stream--failed .review-page__stream-status {
-  color: #f87171;
-}
-
-.review-page__stream-meta {
-  color: #94a3b8;
-}
-
-.review-page__hint {
-  margin: 8px 0 0;
-  color: #94a3b8;
-  font-size: 12px;
+.review-page__upload-hint {
+  margin-top: 10px;
+  color: var(--stage-amber);
+  font-size: 10px;
 }
 
 .review-page__readonly {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  border-radius: 10px;
-  background: rgba(22, 101, 52, 0.16);
-  font-size: 13px;
-}
-
-.review-page__readonly-text {
-  color: #bbf7d0;
-}
-
-.review-page__actions {
-  display: flex;
   flex: none;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.86);
+}
+
+.review-page__redo {
+  margin-top: 7px;
+}
+
+.aside-scroll {
+  flex: 1;
+  overflow-y: auto;
 }
 </style>

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import ImmersiveLayout from '../../layouts/ImmersiveLayout.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 import CameraPreview from '../../components/classroom/CameraPreview.vue'
 import ClassroomControls from '../../components/classroom/ClassroomControls.vue'
 import DialoguePanel from '../../components/classroom/DialoguePanel.vue'
@@ -21,6 +22,7 @@ import type { ClassroomState } from '../../utils/classroomReducer'
 import { acquireMedia, createRecorder, STREAM_MIME } from '../../utils/media'
 import type { AcquiredMedia } from '../../utils/media'
 import { messageOf } from '../../utils/message'
+import { formatClock } from '../../utils/replayFormat'
 import { PcmCapture } from '../../utils/pcmCapture'
 import { PerceptionClient } from '../../utils/perceptionClient'
 import type { PerceptionMessage } from '../../utils/perceptionClient'
@@ -101,6 +103,8 @@ let sessionPreparing = false
 let cancelRequested = false
 let endCommandPending = false
 let finishStarted = false
+/** Normal end: uploads continue after the stage unmounts; ReviewPage polls them. */
+let handoffUploads = false
 let endWatchdog: ReturnType<typeof setTimeout> | null = null
 let uploadsPromise: Promise<boolean> | null = null
 let connectionWaiter: ((connected: boolean) => void) | null = null
@@ -136,9 +140,47 @@ const answerId = computed(() => {
 })
 
 const dialogueActive = computed(() => classroom.value.dialogue !== null)
+
+const suggestedConfidence = computed(
+  () => classroom.value.classroom.questionSuggestedConfidence,
+)
+const showIntentHint = computed(
+  () => suggestedConfidence.value !== null && !dialogueActive.value,
+)
+const showIntentDebug = import.meta.env.DEV
+const intentDebug = computed(() => classroom.value.lastIntentClassification)
 const controlsFailed = computed(
   () => failure.value !== null || loadError.value !== '' || resumeLostMode.value,
 )
+
+const asideTab = ref<'students' | 'dialogue'>('students')
+const selectedStudentName = computed(() => selectedStudent.value?.name ?? '')
+const maxSessionMs = computed(() => {
+  const seconds = Number(classroom.value.publicConfig.max_seconds ?? 0)
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0
+})
+const elapsedLabel = computed(() => formatClock(classroom.value.elapsedMs))
+const maxLabel = computed(() => (maxSessionMs.value > 0 ? formatClock(maxSessionMs.value) : '--:--'))
+const modeLabel = computed(() => {
+  switch (session.value?.mode) {
+    case 'interview':
+      return '结构化面试'
+    case 'scenario':
+      return '情景试讲'
+    default:
+      return '自由试讲'
+  }
+})
+const stageSubtitle = computed(() => modeLabel.value)
+const captionLabel = computed(() => {
+  if (ending.value) {
+    return '正在结束试讲 · 上传录制中'
+  }
+  if (classroom.value.status === 'in_progress') {
+    return `正在讲解 · ${classroom.value.classroom.macroState || '课堂进行中'}`
+  }
+  return '等待课堂开始'
+})
 
 function isTerminal(status: SessionStatus): boolean {
   return status === 'ended'
@@ -354,7 +396,7 @@ function ensureFinish(): void {
   endCommandPending = false
   endError.value = null
   ending.value = true
-  void finishAfterUploads(stopAllUploaders())
+  finishAndOpenReview(stopAllUploaders())
 }
 
 function startPerception(): void {
@@ -591,24 +633,13 @@ function stopAllUploaders(): Promise<boolean> {
   return uploadsPromise
 }
 
-async function finishAfterUploads(stopPromise: Promise<boolean>): Promise<void> {
-  const uploaded = await stopPromise
-  if (disposed) {
-    return
-  }
-  if (!uploaded) {
-    if (!failure.value) {
-      media.value?.stop()
-    }
-    ending.value = false
-    return
-  }
+function finishAndOpenReview(stopPromise: Promise<boolean>): void {
+  // Start the final upload but do not wait for it here: ReviewPage polls the
+  // server and shows per-stream progress while the uploader keeps running.
+  handoffUploads = true
   media.value?.stop()
-  if (failure.value) {
-    ending.value = false
-    return
-  }
-  await router.push(reviewPath.value)
+  void stopPromise.catch(() => undefined)
+  void router.push(reviewPath.value)
 }
 
 async function endSession(): Promise<void> {
@@ -837,6 +868,7 @@ async function init(): Promise<void> {
 }
 
 onMounted(() => {
+  handoffUploads = false
   void init()
 })
 
@@ -849,8 +881,10 @@ onBeforeUnmount(() => {
   settleConnectionWait(false)
   ws?.close()
   media.value?.stop()
-  for (const uploader of uploaders.values()) {
-    void uploader.abort()
+  if (!handoffUploads) {
+    for (const uploader of uploaders.values()) {
+      void uploader.abort()
+    }
   }
 })
 </script>
@@ -858,6 +892,8 @@ onBeforeUnmount(() => {
 <template>
   <ImmersiveLayout
     :title="title"
+    :subtitle="stageSubtitle"
+    :exit-label="'结束试讲'"
     :exit-confirm="false"
     @back="handleBack"
     @exit="confirmExit"
@@ -865,115 +901,108 @@ onBeforeUnmount(() => {
     <template #status>
       <WsStatus :status="wsStatus" />
       <RecordingStatus :streams="progress" />
+      <span class="stage-meta__item mono">{{ elapsedLabel }} / {{ maxLabel }}</span>
     </template>
 
     <div class="classroom-page">
-      <ElAlert
-        v-if="loadError"
-        class="classroom-page__alert"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="classroom-load-error"
+      <div
+        v-if="loadError || failure || endError || (classroom.lastError && !endError)"
+        class="classroom-page__alerts"
       >
-        <template #title>{{ loadError }}</template>
-      </ElAlert>
+        <div v-if="loadError" class="alert alert--danger" role="alert" data-testid="classroom-load-error">
+          <AppIcon name="alert-triangle" />
+          <div><div class="alert__title">{{ loadError }}</div></div>
+        </div>
 
-      <ElAlert
-        v-if="failure"
-        class="classroom-page__alert"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="classroom-failure"
-      >
-        <template #title>录制或会话失败</template>
-        <p class="classroom-page__failure-message">{{ failure }}</p>
-      </ElAlert>
+        <div v-if="failure" class="alert alert--danger" role="alert" data-testid="classroom-failure">
+          <AppIcon name="alert-triangle" />
+          <div>
+            <div class="alert__title">录制或会话失败</div>
+            <span>{{ failure }}</span>
+          </div>
+        </div>
 
-      <ElAlert
-        v-if="endError"
-        class="classroom-page__alert"
-        type="warning"
-        :closable="false"
-        show-icon
-        data-testid="classroom-end-error"
-      >
-        <template #title>结束试讲未完成</template>
-        <p class="classroom-page__failure-message">{{ endError }}</p>
-      </ElAlert>
+        <div v-if="endError" class="alert alert--warning" role="alert" data-testid="classroom-end-error">
+          <AppIcon name="alert-triangle" />
+          <div>
+            <div class="alert__title">结束试讲未完成</div>
+            <span>{{ endError }}</span>
+          </div>
+        </div>
 
-      <ElAlert
-        v-if="classroom.lastError && !endError"
-        class="classroom-page__alert"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="classroom-command-error"
-      >
-        <template #title>指令失败（{{ classroom.lastError.code }}）</template>
-        <p class="classroom-page__failure-message">{{ classroom.lastError.message }}</p>
-      </ElAlert>
-
-      <section
-        v-if="gateVisible"
-        class="classroom-page__gate"
-        data-testid="classroom-gate"
-      >
-        <h2 class="classroom-page__gate-title">开始录制</h2>
-        <p class="classroom-page__gate-text">
-          本次试讲需要录制摄像头、屏幕共享和麦克风三路媒体。点击“开始录制”后，
-          浏览器会请求设备与共享屏幕权限，请选择要共享的窗口或屏幕。
-        </p>
-        <p class="classroom-page__gate-text">
-          录制一旦开始，请勿刷新或关闭页面，否则本次录制将丢失。
-        </p>
-        <ElButton
-          type="primary"
-          data-testid="start-recording"
-          :loading="roomStarting"
-          @click="startRoom"
+        <div
+          v-if="classroom.lastError && !endError"
+          class="alert alert--danger"
+          role="alert"
+          data-testid="classroom-command-error"
         >
-          开始录制
-        </ElButton>
+          <AppIcon name="alert-triangle" />
+          <div>
+            <div class="alert__title">指令失败（{{ classroom.lastError.code }}）</div>
+            <span>{{ classroom.lastError.message }}</span>
+          </div>
+        </div>
+      </div>
+
+      <section v-if="gateVisible" class="stage-gate" data-testid="classroom-gate">
+        <div class="stage-gate__panel stage-panel">
+          <div class="stage-gate__body">
+            <p class="eyebrow">READY / 开始录制</p>
+            <h1>准备进入课堂</h1>
+            <p>
+              本次试讲需要录制摄像头、屏幕共享和麦克风三路媒体。点击“开始录制”后，
+              浏览器会请求设备与共享屏幕权限，请选择要共享的窗口或屏幕。
+            </p>
+            <p>录制一旦开始，请勿刷新或关闭页面，否则本次录制将丢失。</p>
+            <div class="stage-gate__checks">
+              <span class="check-item"><AppIcon name="check-circle" />摄像头 + 麦克风</span>
+              <span class="check-item"><AppIcon name="check-circle" />屏幕共享</span>
+              <span class="check-item"><AppIcon name="check-circle" />三路录制</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn--primary btn--lg"
+              data-testid="start-recording"
+              :aria-busy="roomStarting"
+              :disabled="roomStarting"
+              @click="startRoom"
+            >
+              <AppIcon name="play" />{{ roomStarting ? '正在准备…' : '开始录制' }}
+            </button>
+          </div>
+        </div>
       </section>
 
-      <template v-else>
-        <div class="classroom-page__body">
-          <section class="classroom-page__stage" aria-label="共享屏幕">
-            <ScreenShare :stream="media?.screen ?? null" />
-            <CameraPreview :stream="media?.camera ?? null" />
+      <div v-else class="stage-main">
+        <div class="stage-workspace">
+          <section class="stage-panel stage-panel--stage" aria-label="共享屏幕">
+            <div class="room-screen">
+              <ScreenShare :stream="media?.screen ?? null" />
+              <span class="room-screen__label"><AppIcon name="monitor" />共享窗口 · 课件</span>
+              <div class="camera-pip">
+                <CameraPreview :stream="media?.camera ?? null" label="摄像头 · 预览" />
+              </div>
+            </div>
+            <div class="stage-caption">
+              <AppIcon name="mic" /><strong>{{ captionLabel }}</strong>
+              <span> · 课堂仍在进行，结束前请保持录制</span>
+            </div>
             <p v-if="ending" class="classroom-page__ending" data-testid="classroom-ending">
-              正在结束试讲，等待录制上传完成…
+              正在进入回看与提交…
             </p>
           </section>
 
-          <aside class="classroom-page__sidebar">
-            <VirtualStudentGrid
-              :students="students"
-              :selected-id="selectedStudentId"
-              :disabled="controlsFailed || classroom.status !== 'in_progress'"
-              @select="selectStudent"
-            />
-            <DialoguePanel
-              :session-id="sessionId"
-              :students="classroom.students"
-              :live-text="liveAsrText"
-              :refresh-token="dialogueRefreshToken"
-            />
-          </aside>
-        </div>
-
-        <footer class="classroom-page__controls">
           <ClassroomControls
             :status="classroom.status"
             :dialogue-active="dialogueActive"
             :answer-id="answerId"
             :selected-student-id="selectedStudentId"
+            :selected-student-name="selectedStudentName"
             :macro-state="classroom.classroom.macroState"
             :qa-phase="classroom.classroom.qaPhase"
             :failed="controlsFailed"
             :ending="ending"
+            :recording-active="recordersActive"
             @ask-class="askClass"
             @ask-student-question="askStudentQuestion"
             @call-on="callOn"
@@ -983,11 +1012,87 @@ onBeforeUnmount(() => {
             @end-qa="endQa"
             @end-session="endSession"
           />
-        </footer>
-      </template>
+        </div>
+
+        <aside class="stage-aside">
+          <section class="stage-panel classroom-aside-panel">
+            <div class="stage-tabs" role="tablist" aria-label="课堂侧栏">
+              <button
+                type="button"
+                class="stage-tab"
+                :class="{ 'is-active': asideTab === 'students' }"
+                role="tab"
+                :aria-selected="asideTab === 'students'"
+                @click="asideTab = 'students'"
+              >
+                虚拟学生 <span class="count">{{ students.length }}</span>
+              </button>
+              <button
+                type="button"
+                class="stage-tab"
+                :class="{ 'is-active': asideTab === 'dialogue' }"
+                role="tab"
+                :aria-selected="asideTab === 'dialogue'"
+                @click="asideTab = 'dialogue'"
+              >
+                课堂对话
+              </button>
+            </div>
+
+            <div class="stage-aside__body">
+              <VirtualStudentGrid
+                v-if="asideTab === 'students'"
+                :students="students"
+                :selected-id="selectedStudentId"
+                :disabled="controlsFailed || classroom.status !== 'in_progress'"
+                @select="selectStudent"
+              />
+              <DialoguePanel
+                v-else
+                :session-id="sessionId"
+                :students="classroom.students"
+                :live-text="liveAsrText"
+                :refresh-token="dialogueRefreshToken"
+              />
+
+              <div v-if="showIntentHint" class="alert alert--warning classroom-page__intent-hint" data-testid="intent-suggested-hint">
+                <AppIcon name="alert-triangle" />
+                <div>
+                  <div class="alert__title">
+                    识别到可能的提问（置信度 {{ Math.round((suggestedConfidence ?? 0) * 100) }}%）
+                  </div>
+                  <span>请点击底部「提问」按钮确认；系统不会自动执行。</span>
+                </div>
+              </div>
+
+              <section v-if="showIntentDebug && intentDebug" class="card classroom-page__intent-debug">
+                <div class="card-body">
+                  <h3>意图调试（dev）</h3>
+                  <p>
+                    规则 / 模型主意图：
+                    <strong>{{ intentDebug.primaryIntent ?? '—' }}</strong>
+                    <span v-if="intentDebug.confidence !== null">
+                      （{{ Math.round(intentDebug.confidence * 100) }}%）
+                    </span>
+                  </p>
+                  <ul v-if="intentDebug.intents.length">
+                    <li v-for="hit in intentDebug.intents" :key="hit.label">
+                      {{ hit.label }} · {{ Math.round(hit.confidence * 100) }}%
+                    </li>
+                  </ul>
+                  <p v-if="intentDebug.modelVersion">模型：{{ intentDebug.modelVersion }}</p>
+                  <p v-if="intentDebug.studentName">学生：{{ intentDebug.studentName }}</p>
+                </div>
+              </section>
+            </div>
+          </section>
+        </aside>
+      </div>
     </div>
   </ImmersiveLayout>
 </template>
+
+<style src="../../styles/pages/classroom.css"></style>
 
 <style scoped>
 .classroom-page {
@@ -995,79 +1100,107 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
 }
 
-.classroom-page__alert {
-  flex: none;
-}
-
-.classroom-page__failure-message {
-  margin: 4px 0 0;
-}
-
-.classroom-page__gate {
-  display: flex;
-  max-width: 640px;
-  margin: auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 28px;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-radius: 16px;
-  background: rgba(15, 23, 42, 0.86);
-}
-
-.classroom-page__gate-title {
-  margin: 0;
-  font-size: 20px;
-}
-
-.classroom-page__gate-text {
-  margin: 0;
-  color: #cbd5e1;
-  line-height: 1.6;
-}
-
-.classroom-page__body {
+.classroom-page__alerts {
   display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 10px 12px 0;
+}
+
+.classroom-aside-panel {
+  display: flex;
   min-height: 0;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 12px;
-}
-
-.classroom-page__stage {
-  position: relative;
-  min-height: 0;
+  flex-direction: column;
 }
 
 .classroom-page__ending {
   position: absolute;
   left: 50%;
-  bottom: 18px;
+  bottom: 48px;
+  z-index: 3;
   margin: 0;
   padding: 6px 14px;
   transform: translateX(-50%);
-  border-radius: 999px;
-  background: rgba(2, 6, 23, 0.8);
-  color: #cbd5e1;
-  font-size: 13px;
+  border-radius: var(--r-pill);
+  background: rgba(7, 16, 14, 0.86);
+  color: var(--stage-muted);
+  font-size: 10.5px;
 }
 
-.classroom-page__sidebar {
+.class-gate,
+.stage-gate {
   display: flex;
   min-height: 0;
-  flex-direction: column;
-}
-
-.classroom-page__sidebar > * {
   flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
 }
 
-.classroom-page__controls {
-  flex: none;
+.stage-gate__panel {
+  width: min(620px, 100%);
+}
+
+.stage-gate__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 30px;
+}
+
+.stage-gate__body h1 {
+  margin: 0;
+  color: var(--stage-text);
+  font-size: 28px;
+}
+
+.stage-gate__body p {
+  margin: 0;
+  color: var(--stage-muted);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.stage-gate__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 4px 0 8px;
+}
+
+.classroom-page__intent-hint {
+  margin-top: 10px;
+  padding: 10px 12px;
+}
+
+.classroom-page__intent-hint :deep(span) {
+  font-size: 9.5px;
+}
+
+.classroom-page__intent-debug {
+  margin-top: 10px;
+  background: var(--stage-1);
+  border-color: var(--stage-line);
+}
+
+.classroom-page__intent-debug h3 {
+  margin: 0 0 6px;
+  color: var(--stage-text);
+  font-size: 11px;
+}
+
+.classroom-page__intent-debug p,
+.classroom-page__intent-debug ul {
+  margin: 4px 0;
+  color: var(--stage-muted);
+  font-size: 9.5px;
+}
+
+.classroom-page__intent-debug ul {
+  padding-left: 16px;
 }
 </style>

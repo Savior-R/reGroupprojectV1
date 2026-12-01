@@ -153,6 +153,8 @@ export interface TaskWritePayload {
   scenario?: TaskScenario | null
   virtual_students?: TeacherVirtualStudent[]
   question_config?: TaskQuestionConfig | null
+  /** M6 teacher-template prefill source; create-only, no foreign key. */
+  source_training_template_id?: string | null
 }
 
 export interface TeacherTaskQuery {

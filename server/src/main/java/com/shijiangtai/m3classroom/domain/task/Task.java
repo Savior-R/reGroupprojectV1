@@ -8,6 +8,7 @@ import com.shijiangtai.shared.domain.TaskId;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 public final class Task {
     private final TaskId id;
@@ -23,6 +24,7 @@ public final class Task {
     private Instant closedAt;
     private Instant deletedAt;
     private AccountId deletedBy;
+    private final UUID sourceTrainingTemplateId;
     private Instant updatedAt;
 
     private Task(
@@ -38,6 +40,7 @@ public final class Task {
             Instant closedAt,
             Instant deletedAt,
             AccountId deletedBy,
+            UUID sourceTrainingTemplateId,
             Instant createdAt,
             Instant updatedAt) {
         this.id = id;
@@ -52,6 +55,7 @@ public final class Task {
         this.closedAt = closedAt;
         this.deletedAt = deletedAt;
         this.deletedBy = deletedBy;
+        this.sourceTrainingTemplateId = sourceTrainingTemplateId;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -62,13 +66,23 @@ public final class Task {
      */
     public static Task create(
             TaskId id, CourseId courseId, AccountId createdBy, TaskDraft draft, Instant now) {
+        return create(id, courseId, createdBy, draft, null, now);
+    }
+
+    public static Task create(
+            TaskId id,
+            CourseId courseId,
+            AccountId createdBy,
+            TaskDraft draft,
+            UUID sourceTrainingTemplateId,
+            Instant now) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(courseId, "courseId");
         Objects.requireNonNull(createdBy, "createdBy");
         Objects.requireNonNull(draft, "draft");
         Objects.requireNonNull(now, "now");
         return new Task(id, courseId, createdBy, draft, TaskStatus.PUBLISHED,
-                null, null, 1, null, null, null, null, now, now);
+                null, null, 1, null, null, null, null, sourceTrainingTemplateId, now, now);
     }
 
     public static Task rehydrate(
@@ -86,6 +100,27 @@ public final class Task {
             AccountId deletedBy,
             Instant createdAt,
             Instant updatedAt) {
+        return rehydrate(id, courseId, createdBy, draft, status, referenceMaterial, snapshot,
+                configVersion, publishedAt, closedAt, deletedAt, deletedBy, null,
+                createdAt, updatedAt);
+    }
+
+    public static Task rehydrate(
+            TaskId id,
+            CourseId courseId,
+            AccountId createdBy,
+            TaskDraft draft,
+            TaskStatus status,
+            ReferenceMaterial referenceMaterial,
+            TaskSnapshot snapshot,
+            int configVersion,
+            Instant publishedAt,
+            Instant closedAt,
+            Instant deletedAt,
+            AccountId deletedBy,
+            UUID sourceTrainingTemplateId,
+            Instant createdAt,
+            Instant updatedAt) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(courseId, "courseId");
         Objects.requireNonNull(createdBy, "createdBy");
@@ -94,7 +129,8 @@ public final class Task {
         Objects.requireNonNull(createdAt, "createdAt");
         Objects.requireNonNull(updatedAt, "updatedAt");
         return new Task(id, courseId, createdBy, draft, status, referenceMaterial, snapshot,
-                configVersion, publishedAt, closedAt, deletedAt, deletedBy, createdAt, updatedAt);
+                configVersion, publishedAt, closedAt, deletedAt, deletedBy,
+                sourceTrainingTemplateId, createdAt, updatedAt);
     }
 
     /**
@@ -251,6 +287,10 @@ public final class Task {
 
     public AccountId deletedBy() {
         return deletedBy;
+    }
+
+    public UUID sourceTrainingTemplateId() {
+        return sourceTrainingTemplateId;
     }
 
     public Instant createdAt() {

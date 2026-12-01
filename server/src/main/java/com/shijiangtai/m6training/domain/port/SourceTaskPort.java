@@ -1,5 +1,7 @@
 package com.shijiangtai.m6training.domain.port;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +13,9 @@ public interface SourceTaskPort {
 
     Optional<SourceTask> findTask(UUID taskId);
 
+    /** Tasks created from this teacher template (05C §3.4 source traceability). */
+    List<LinkedTask> findLinkedTasks(UUID templateId);
+
     record SourceTask(
             UUID id,
             UUID courseId,
@@ -19,5 +24,15 @@ public interface SourceTaskPort {
             String status,
             int configVersion,
             String configSnapshotJson) {
+    }
+
+    record LinkedTask(
+            UUID taskId,
+            UUID courseId,
+            String courseName,
+            String topic,
+            String status,
+            Instant publishedAt,
+            Instant createdAt) {
     }
 }

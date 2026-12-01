@@ -7,10 +7,8 @@ import { formatClock } from '../../utils/replayFormat'
  * Replay event timeline (05B §7.3, 09 §10.4).
  *
  * Events are grouped by the four review filters (teacher / student /
- * discipline / interview). Clicking a row emits its session-relative `at_ms`;
- * the player is responsible for applying per-stream offsets.
+ * discipline / interview). Clicking a row emits its session-relative `at_ms`.
  */
-
 const props = defineProps<{
   events: ReplayEvent[]
 }>()
@@ -32,6 +30,13 @@ const FILTERS: ReadonlyArray<{ key: EventFilter; label: string }> = [
 
 const TYPE_LABELS: Record<string, string> = {
   'teacher.called_on': '点名',
+  'teacher.ask_class': '向全班提问',
+  'teacher.ask_student_question': '让学生提问',
+  'teacher.remind': '提醒纪律',
+  'teacher.manage_student': '课堂管理',
+  'teacher.mark_answer': '评价回答',
+  'teacher.end_dialogue': '结束对话',
+  'teacher.end_qa': '结束问答',
   'teacher.marked': '评价回答',
   'teacher.management_action': '课堂管理',
   'teacher.reply': '教师回应',
@@ -57,6 +62,10 @@ const TYPE_LABELS: Record<string, string> = {
 }
 
 const activeFilter = ref<EventFilter>('all')
+const selectedId = ref<string | null>(null)
+
+/** Record-only classifier debug rows; they do not belong to the review timeline. */
+const DEBUG_EVENT_TYPES = new Set(['teacher.intent_classified'])
 
 function categoryOf(type: string): EventCategory | null {
   if (type.startsWith('teacher.')) {
@@ -71,7 +80,6 @@ function categoryOf(type: string): EventCategory | null {
   if (type.startsWith('interview.')) {
     return 'interview'
   }
-  // Classroom management events belong to the teacher's activity.
   if (type === 'classroom.discipline_level_changed' || type === 'classroom.hand_window_timeout') {
     return 'discipline'
   }
@@ -82,53 +90,122 @@ function categoryOf(type: string): EventCategory | null {
 }
 
 const visibleEvents = computed(() =>
-  props.events.filter(
-    (event) => activeFilter.value === 'all' || categoryOf(event.type) === activeFilter.value,
-  ),
+  props.events
+    .filter((event) => !DEBUG_EVENT_TYPES.has(event.type))
+    .filter(
+      (event) => activeFilter.value === 'all' || categoryOf(event.type) === activeFilter.value,
+    ),
 )
+
+interface TimelineGroup {
+  key: string
+  dialogueId: string | null
+  events: ReplayEvent[]
+}
+
+function dialogueIdOf(event: ReplayEvent): string | null {
+  const value = event.payload?.dialogue_id
+  return typeof value === 'string' ? value : null
+}
+
+const visibleGroups = computed<TimelineGroup[]>(() => {
+  const groups: TimelineGroup[] = []
+  for (const event of visibleEvents.value) {
+    const dialogueId = dialogueIdOf(event)
+    const last = groups[groups.length - 1]
+    if (dialogueId && last?.dialogueId === dialogueId) {
+      last.events.push(event)
+      continue
+    }
+    groups.push({
+      key: `${dialogueId ?? 'event'}-${groups.length}-${event.event_id}`,
+      dialogueId,
+      events: [event],
+    })
+  }
+  return groups
+})
 
 function typeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type
 }
+
+function summary(event: ReplayEvent): string {
+  const message = event.payload?.message
+  if (typeof message === 'string' && message.trim()) {
+    return message
+  }
+  return ''
+}
+
+function dotClass(event: ReplayEvent): string {
+  const category = categoryOf(event.type)
+  if (category === 'teacher') {
+    return 'event__dot event__dot--teacher'
+  }
+  if (category === 'student') {
+    return 'event__dot event__dot--student'
+  }
+  if (category === 'discipline') {
+    return 'event__dot event__dot--discipline'
+  }
+  return 'event__dot'
+}
+
+function choose(event: ReplayEvent): void {
+  selectedId.value = event.event_id
+  emit('seek', event.at_ms)
+}
 </script>
 
 <template>
-  <section class="event-timeline" aria-label="事件时间线" data-testid="event-timeline">
-    <header class="event-timeline__header">
-      <h2 class="event-timeline__title">事件流</h2>
-      <div class="event-timeline__filters" role="group" aria-label="事件筛选">
-        <button
-          v-for="filter in FILTERS"
-          :key="filter.key"
-          type="button"
-          class="event-timeline__filter"
-          :class="{ 'event-timeline__filter--active': activeFilter === filter.key }"
-          :data-testid="`event-filter-${filter.key}`"
-          :aria-pressed="activeFilter === filter.key"
-          @click="activeFilter = filter.key"
-        >
-          {{ filter.label }}
-        </button>
-      </div>
-    </header>
+  <section class="event-card event-timeline" aria-label="事件时间线" data-testid="event-timeline">
+    <div class="event-card__head">
+      <strong>课堂事件</strong>
+      <span class="badge">{{ visibleEvents.length }} 条</span>
+    </div>
+    <div class="event-filters" role="group" aria-label="事件筛选">
+      <button
+        v-for="filter in FILTERS"
+        :key="filter.key"
+        type="button"
+        class="event-filter"
+        :class="{ 'is-active': activeFilter === filter.key }"
+        :data-testid="`event-filter-${filter.key}`"
+        :aria-pressed="activeFilter === filter.key"
+        @click="activeFilter = filter.key"
+      >
+        {{ filter.label }}
+      </button>
+    </div>
 
-    <p v-if="visibleEvents.length === 0" class="event-timeline__empty" data-testid="event-empty">
+    <p v-if="visibleEvents.length === 0" class="event-timeline__empty field-hint" data-testid="event-empty">
       暂无事件
     </p>
-    <ol v-else class="event-timeline__list">
-      <li v-for="event in visibleEvents" :key="event.event_id">
+    <div v-else class="event-list">
+      <template v-for="group in visibleGroups" :key="group.key">
+        <div v-if="group.dialogueId" class="event-timeline__group-head">
+          对话 · #{{ group.dialogueId.slice(0, 8) }}
+        </div>
         <button
+          v-for="event in group.events"
+          :key="event.event_id"
           type="button"
-          class="event-timeline__item"
+          class="event event-timeline__item"
+          :class="{ 'is-active': selectedId === event.event_id }"
           :data-testid="`event-item-${event.event_id}`"
           :title="`跳转到 ${formatClock(event.at_ms)}`"
-          @click="emit('seek', event.at_ms)"
+          @click="choose(event)"
         >
-          <span class="event-timeline__time">{{ formatClock(event.at_ms) }}</span>
-          <span class="event-timeline__type">{{ typeLabel(event.type) }}</span>
+          <span class="event__time">{{ formatClock(event.at_ms) }}</span>
+          <span :class="dotClass(event)"></span>
+          <span class="event__text">
+            <strong>{{ typeLabel(event.type) }}</strong>
+            <template v-if="summary(event)"> · {{ summary(event) }}</template>
+          </span>
         </button>
-      </li>
-    </ol>
+      </template>
+    </div>
   </section>
 </template>
 
@@ -137,95 +214,37 @@ function typeLabel(type: string): string {
   display: flex;
   min-height: 0;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.78);
-}
-
-.event-timeline__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.event-timeline__title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.event-timeline__filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.event-timeline__filter {
-  padding: 3px 8px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 999px;
-  background: transparent;
-  color: #cbd5e1;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.event-timeline__filter--active {
-  border-color: rgba(96, 165, 250, 0.8);
-  background: rgba(59, 130, 246, 0.22);
-  color: #e5e7eb;
-}
-
-.event-timeline__list {
-  display: flex;
-  min-height: 0;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
+  flex: none;
 }
 
 .event-timeline__item {
-  display: flex;
   width: 100%;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: rgba(148, 163, 184, 0.08);
-  color: #e5e7eb;
-  font-size: 12px;
+  border: 0;
+  border-bottom: 1px solid var(--stage-line);
+  background: transparent;
   text-align: left;
   cursor: pointer;
 }
 
-.event-timeline__item:hover {
-  border-color: rgba(96, 165, 250, 0.55);
-  background: rgba(59, 130, 246, 0.16);
+.event-timeline__item:last-child {
+  border-bottom: 0;
 }
 
-.event-timeline__time {
-  flex: none;
-  color: #93c5fd;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+.event-timeline__item:hover .event__text {
+  color: var(--stage-text);
 }
 
-.event-timeline__type {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.event-timeline__item.is-active {
+  background: rgba(224, 164, 74, 0.08);
+}
+
+.event-timeline__group-head {
+  padding: 6px 12px 2px;
+  color: var(--stage-faint);
+  font-size: 8.5px;
 }
 
 .event-timeline__empty {
-  margin: 8px 0;
-  color: #94a3b8;
-  font-size: 12px;
+  margin: 10px 12px;
 }
 </style>

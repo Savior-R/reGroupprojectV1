@@ -1,24 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElEmpty,
-  ElInput,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElPagination,
-  ElRadioButton,
-  ElRadioGroup,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-  ElTag,
-} from 'element-plus'
+import { useRoute, useRouter } from 'vue-router'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { useAuthStore } from '../../stores/auth'
+import { getToken } from '../../api/auth'
+import { decodeJwt, rolesOf } from '../../api/jwt'
+import type { Role } from '../../api/jwt'
 import { ApiError } from '../../types/api'
 import {
   archiveCourse,
@@ -28,33 +19,168 @@ import {
   restoreCourse,
 } from '../../api/courses'
 import type { CourseCardView, CourseStatus } from '../../api/courses'
-import CourseCreateDrawer from './CourseCreateDrawer.vue'
+import { listCourseTasks } from '../../api/tasks'
+import type { TaskCardView } from '../../api/tasks'
+import { fetchAllStudentTasks } from '../grading/studentResults'
+import type { StudentTaskView } from '../../api/tasks'
 
 /**
- * 课程列表 / 发现（设计 03 §4.7）。
+ * Course list / discovery (03 §4.7, 09 §4.1), laid out from the V1.5
+ * prototype `courses.html`:
  *
- * - 学生：卡片，只看到本校、专业在课程范围内的启用课程，可加入 / 退出。
- * - 教师：表格，默认「我的课程」，可切换全校只读。
- * - 管理员：表格，含已归档，可归档 / 恢复，不可创建课程。
+ * - student: joined course cards + discovery cards; task progress is joined
+ *   from `GET /student/tasks`;
+ * - teacher: workspace cards / school-wide read-only table, create card and
+ *   pending-work sidebar;
+ * - admin: management table with archive / restore.
+ *
+ * `?role=` only changes the view when the signed-in account owns the role.
  */
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const isStudent = computed(() => auth.accountType === 'STUDENT')
-const isTeacher = computed(() => auth.accountType === 'TEACHER')
-const isAdmin = computed(() => auth.accountType === 'ADMIN')
+const VIEW_ROLES: Role[] = ['student', 'teacher', 'admin']
+
+const viewRole = computed<Role>(() => {
+  const requested = route.query.role
+  if (typeof requested === 'string' && VIEW_ROLES.includes(requested as Role)) {
+    const owned = rolesOf(decodeJwt(getToken()))
+    if (owned.includes(requested as Role)) {
+      return requested as Role
+    }
+  }
+  return auth.accountType.toLowerCase() as Role
+})
+
+const isStudent = computed(() => viewRole.value === 'student')
+const isTeacher = computed(() => viewRole.value === 'teacher')
+const isAdmin = computed(() => viewRole.value === 'admin')
+const ownedRoles = computed(() => rolesOf(decodeJwt(getToken())))
 
 const courses = ref<CourseCardView[]>([])
 const total = ref(0)
 const page = ref(1)
-const size = ref(20)
+const size = ref(12)
 const keyword = ref('')
+const majorFilter = ref('')
 const scope = ref<'mine' | 'all'>('mine')
 const status = ref<'' | CourseStatus | 'ended'>('')
 const loading = ref(false)
 const errorMessage = ref('')
-const createVisible = ref(false)
+const joiningId = ref('')
+
+const studentTasks = ref<StudentTaskView[]>([])
+const teacherTasks = ref<Map<string, TaskCardView[]>>(new Map())
+
+const majorOptions = computed(() => {
+  const map = new Map<string, string>()
+  for (const course of courses.value) {
+    for (const major of course.majors) {
+      map.set(major.id, major.name || major.id)
+    }
+  }
+  return [...map.entries()].map(([id, name]) => ({ id, name }))
+})
+
+const filteredCourses = computed(() => {
+  if (!majorFilter.value) {
+    return courses.value
+  }
+  return courses.value.filter((course) =>
+    course.majors.some((major) => major.id === majorFilter.value),
+  )
+})
+
+const filteredJoined = computed(() =>
+  filteredCourses.value.filter((course) => course.joined || !isStudent.value),
+)
+
+const filteredDiscover = computed(() =>
+  filteredCourses.value.filter((course) => !course.joined && isStudent.value),
+)
+
+const studentPendingCount = computed(() =>
+  studentTasks.value.filter((task) => task.assignment_status === 'assigned' && task.status === 'published').length,
+)
+
+const activeCount = computed(
+  () => courses.value.filter((course) => course.status !== 'archived' && !course.ended).length,
+)
+const archivedCount = computed(
+  () => courses.value.filter((course) => course.status === 'archived').length,
+)
+const studentTotal = computed(() =>
+  courses.value.reduce((sum, course) => sum + course.student_count, 0),
+)
+
+const pendingTasks = computed(() => {
+  if (!isTeacher.value) {
+    return []
+  }
+  return [...teacherTasks.value.entries()]
+    .flatMap(([courseId, tasks]) =>
+      tasks
+        .filter((task) => task.status === 'published' && task.submitted_count < task.assigned_count)
+        .map((task) => ({
+          courseId,
+          courseName: courses.value.find((course) => course.id === courseId)?.name ?? '课程',
+          task,
+          pending: Math.max(0, task.assigned_count - task.submitted_count),
+        })),
+    )
+    .sort((left, right) => right.pending - left.pending)
+    .slice(0, 4)
+})
+
+const teacherPendingCount = computed(() =>
+  teacherTasks.value.size === 0
+    ? 0
+    : [...teacherTasks.value.values()]
+        .flat()
+        .reduce((sum, task) => sum + Math.max(0, task.assigned_count - task.submitted_count), 0),
+)
+
+function studentTasksFor(courseId: string): StudentTaskView[] {
+  return studentTasks.value.filter((task) => task.course_id === courseId)
+}
+
+function teacherTasksFor(courseId: string): TaskCardView[] {
+  return teacherTasks.value.get(courseId) ?? []
+}
+
+function taskProgress(course: CourseCardView): { total: number; submitted: number; pending: number } {
+  if (isStudent.value) {
+    const tasks = studentTasksFor(course.id)
+    return {
+      total: tasks.length,
+      submitted: tasks.filter((task) => task.assignment_status === 'submitted').length,
+      pending: tasks.filter((task) => task.assignment_status === 'assigned').length,
+    }
+  }
+  const tasks = teacherTasksFor(course.id)
+  return {
+    total: tasks.length,
+    submitted: tasks.reduce((sum, task) => sum + task.submitted_count, 0),
+    pending: tasks.reduce((sum, task) => sum + Math.max(0, task.assigned_count - task.submitted_count), 0),
+  }
+}
+
+function progressPercent(course: CourseCardView): number {
+  const progress = taskProgress(course)
+  return progress.total > 0 ? Math.round((progress.submitted / progress.total) * 100) : 0
+}
+
+function nextTask(course: CourseCardView): StudentTaskView | null {
+  return studentTasksFor(course.id).find(
+    (task) => task.assignment_status === 'assigned' && task.status === 'published',
+  ) ?? null
+}
+
+function teacherNextTask(course: CourseCardView): TaskCardView | null {
+  return teacherTasksFor(course.id).find((task) => task.status === 'published') ?? null
+}
 
 function statusLabel(course: CourseCardView): string {
   if (course.status === 'archived') {
@@ -63,15 +189,15 @@ function statusLabel(course: CourseCardView): string {
   return course.ended ? '已结束' : '启用中'
 }
 
-function statusTagType(course: CourseCardView): 'success' | 'warning' | 'info' {
+function statusBadge(course: CourseCardView): string {
   if (course.status === 'archived') {
-    return 'info'
+    return 'badge badge--outline'
   }
-  return course.ended ? 'warning' : 'success'
+  return course.ended ? 'badge badge--warning' : 'badge badge--success'
 }
 
 function teacherNames(course: CourseCardView): string {
-  return course.teachers.map((teacher) => teacher.username || teacher.account_id).join('、') || '—'
+  return course.teachers.map((teacher) => teacher.username || teacher.account_id).join(' / ') || '—'
 }
 
 function majorNames(course: CourseCardView): string {
@@ -79,63 +205,60 @@ function majorNames(course: CourseCardView): string {
 }
 
 function formatDate(value: string | null): string {
-  return value ? new Date(value).toLocaleDateString() : '—'
+  return value ? new Date(value).toLocaleDateString('zh-CN') : '不设置'
 }
 
-async function load(): Promise<void> {
-  loading.value = true
-  errorMessage.value = ''
-  try {
-    const result = await listCourses({
-      keyword: keyword.value,
-      scope: isTeacher.value ? scope.value : undefined,
-      status: isAdmin.value && status.value ? status.value : undefined,
-      page: page.value,
-      size: size.value,
-    })
-    courses.value = result.items
-    total.value = result.total
-  } catch (error) {
-    errorMessage.value = error instanceof ApiError ? `${error.message}（${error.code}）` : '课程列表加载失败'
-  } finally {
-    loading.value = false
-  }
+function courseCoverClass(index: number): string {
+  return ['', 'course-card__cover--gold', 'course-card__cover--blue'][index % 3]
+}
+
+function courseCode(course: CourseCardView): string {
+  return course.code || 'COURSE'
+}
+
+function openCourse(course: CourseCardView): void {
+  void router.push(`/courses/${course.id}`)
+}
+
+function openTasks(course: CourseCardView): void {
+  void router.push(`/teacher/courses/${course.id}/tasks`)
+}
+
+function openStats(course: CourseCardView): void {
+  void router.push(`/teacher/courses/${course.id}/stats`)
+}
+
+function openAdminDetail(course: CourseCardView): void {
+  void router.push(`/admin/courses/${course.id}`)
 }
 
 async function join(course: CourseCardView): Promise<void> {
+  joiningId.value = course.id
   try {
     await joinCourse(course.id)
-    ElMessage.success('已加入课程')
     await load()
   } catch (error) {
-    ElMessage.error(error instanceof ApiError ? error.message : '加入课程失败')
+    window.alert(error instanceof ApiError ? error.message : '加入课程失败')
+  } finally {
+    joiningId.value = ''
   }
 }
 
 async function leave(course: CourseCardView): Promise<void> {
-  try {
-    await ElMessageBox.confirm(`确认退出课程「${course.name}」？`, '退出课程', { type: 'warning' })
-  } catch {
+  if (!window.confirm(`确认退出课程「${course.name}」？`)) {
     return
   }
   try {
     await leaveCourse(course.id)
-    ElMessage.success('已退出课程')
     await load()
   } catch (error) {
-    ElMessage.error(error instanceof ApiError ? error.message : '退出课程失败')
+    window.alert(error instanceof ApiError ? error.message : '退出课程失败')
   }
 }
 
 async function toggleArchive(course: CourseCardView): Promise<void> {
   const archiving = course.status !== 'archived'
-  try {
-    await ElMessageBox.confirm(
-      archiving ? `归档后学生不可见、不可加入，确认归档「${course.name}」？` : `确认恢复课程「${course.name}」？`,
-      archiving ? '归档课程' : '恢复课程',
-      { type: 'warning' },
-    )
-  } catch {
+  if (!window.confirm(archiving ? `确认归档「${course.name}」？` : `确认恢复「${course.name}」？`)) {
     return
   }
   try {
@@ -144,23 +267,63 @@ async function toggleArchive(course: CourseCardView): Promise<void> {
     } else {
       await restoreCourse(course.id)
     }
-    ElMessage.success(archiving ? '课程已归档' : '课程已恢复')
     await load()
   } catch (error) {
-    ElMessage.error(error instanceof ApiError ? error.message : '操作失败')
+    window.alert(error instanceof ApiError ? error.message : '操作失败')
   }
 }
 
-function openCourse(course: CourseCardView): void {
-  void router.push(`/courses/${course.id}`)
+function switchViewRole(role: Role): void {
+  void router.replace({ query: { ...route.query, role } })
 }
 
-function openMembers(course: CourseCardView): void {
-  void router.push(`/courses/${course.id}/students`)
+function setScope(next: 'mine' | 'all'): void {
+  if (scope.value === next) {
+    return
+  }
+  scope.value = next
+  page.value = 1
+  void load()
 }
 
-function openTasks(course: CourseCardView): void {
-  void router.push(`/teacher/courses/${course.id}/tasks`)
+async function load(): Promise<void> {
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const result = await listCourses({
+      keyword: keyword.value.trim() || undefined,
+      scope: isTeacher.value ? scope.value : undefined,
+      status: isAdmin.value && status.value ? status.value : undefined,
+      page: page.value,
+      size: size.value,
+    })
+    courses.value = result.items
+    total.value = result.total
+
+    if (isStudent.value) {
+      studentTasks.value = await fetchAllStudentTasks()
+    } else if (isTeacher.value) {
+      const pairs = await Promise.all(
+        result.items
+          .filter((course) => course.can_manage)
+          .map(async (course) => {
+            try {
+              const taskPage = await listCourseTasks(course.id, { size: 50 })
+              return [course.id, taskPage.items] as const
+            } catch {
+              return [course.id, [] as TaskCardView[]] as const
+            }
+          }),
+      )
+      teacherTasks.value = new Map(pairs)
+    }
+  } catch (error) {
+    errorMessage.value = error instanceof ApiError
+      ? `${error.message}（${error.code}）`
+      : '课程列表加载失败'
+  } finally {
+    loading.value = false
+  }
 }
 
 function onSearch(): void {
@@ -168,224 +331,548 @@ function onSearch(): void {
   void load()
 }
 
-function onPageChange(next: number): void {
+function changePage(next: number): void {
   page.value = next
   void load()
+  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
-function onCreated(): void {
-  createVisible.value = false
-  void load()
+function statusFilter(value: '' | CourseStatus | 'ended'): void {
+  status.value = value
+  onSearch()
 }
 
 onMounted(load)
 </script>
 
 <template>
-  <div class="course-page">
-    <ElCard class="course-page__card">
-      <template #header>
-        <div class="course-page__header">
-          <div>
-            <h1>课程</h1>
-            <p v-if="isTeacher" class="course-page__hint">
-              进入「任务 / 评分」可创建任务、查看学生提交并打分。
-            </p>
-          </div>
-          <ElButton v-if="isTeacher" type="primary" @click="createVisible = true">创建课程</ElButton>
+  <div class="courses-page">
+    <div v-if="ownedRoles.length > 1" class="role-bar">
+      <div class="role-bar__inner">
+        <span class="role-bar__label">视图</span>
+        <div class="segmented" role="tablist" aria-label="角色视图">
+          <button
+            v-for="role in ownedRoles"
+            :key="role"
+            type="button"
+            role="tab"
+            :aria-selected="viewRole === role"
+            @click="switchViewRole(role)"
+          >
+            {{ { student: '学生', teacher: '教师', admin: '管理员' }[role] }}
+          </button>
         </div>
-      </template>
+        <span class="role-bar__hint">同一个 <span class="mono">/courses</span> 路由的三种呈现；切换后顶部导航同步变化。</span>
+      </div>
+    </div>
 
-      <div class="course-filters">
-        <ElInput
-          v-model="keyword"
-          class="course-filters__keyword"
-          placeholder="按课程名称或教师姓名检索"
-          clearable
-          @keyup.enter="onSearch"
-          @clear="onSearch"
-        />
-        <ElRadioGroup v-if="isTeacher" v-model="scope" @change="onSearch">
-          <ElRadioButton value="mine">我的课程</ElRadioButton>
-          <ElRadioButton value="all">全校课程</ElRadioButton>
-        </ElRadioGroup>
-        <ElSelect v-if="isAdmin" v-model="status" class="course-filters__status" placeholder="全部状态" clearable @change="onSearch">
-          <ElOption label="启用中" value="active" />
-          <ElOption label="已结束" value="ended" />
-          <ElOption label="已归档" value="archived" />
-        </ElSelect>
-        <ElButton @click="onSearch">查询</ElButton>
+    <div class="page">
+      <header class="page-head">
+        <div class="page-head__main">
+          <p class="eyebrow">{{ isStudent ? 'COURSES / 课程' : isTeacher ? 'COURSES / TEACHER WORKSPACE' : 'COURSES / ADMINISTRATION' }}</p>
+          <h1 class="page-title">{{ isStudent ? '我的课程' : isTeacher ? '课程' : '课程管理' }}</h1>
+          <p class="page-lead">
+            <template v-if="isStudent">
+              本学期 {{ filteredJoined.length }} 门在学课程，{{ studentPendingCount }} 个任务待完成。进入课程可以查看任务、成绩与课程说明。
+            </template>
+            <template v-else-if="isTeacher">
+              {{ filteredCourses.length }} 门授课课程，{{ studentTotal }} 名学生，{{ teacherPendingCount }} 份提交待批。先处理待办，再进入课程。
+            </template>
+            <template v-else>
+              全校课程与归档状态。管理员不参与任务、评分、统计与评测业务，只维护课程元数据。
+            </template>
+          </p>
+        </div>
+        <div class="head-actions">
+          <template v-if="isStudent">
+            <router-link to="/student/training" class="btn btn--secondary">
+              <AppIcon name="sparkles" />去训练
+            </router-link>
+            <router-link to="/student/results" class="btn btn--secondary">
+              <AppIcon name="chart" />我的成绩
+            </router-link>
+          </template>
+          <template v-else-if="isTeacher">
+            <button type="button" class="btn btn--secondary" @click="setScope(scope === 'mine' ? 'all' : 'mine')">
+              <AppIcon name="users" />{{ scope === 'mine' ? '全校课程' : '我的课程' }}
+            </button>
+            <router-link to="/courses/new" class="btn btn--primary">
+              <AppIcon name="plus" />创建课程
+            </router-link>
+          </template>
+          <template v-else>
+            <button type="button" class="btn btn--secondary" @click="onSearch">
+              <AppIcon name="refresh" />刷新
+            </button>
+          </template>
+        </div>
+      </header>
+
+      <div v-if="isStudent" class="toolbar">
+        <label class="input-affix courses-search">
+          <AppIcon name="search" />
+          <input
+            v-model="keyword"
+            class="input"
+            type="search"
+            placeholder="搜索课程名称或教师"
+            aria-label="搜索课程"
+            @keyup.enter="onSearch"
+          >
+        </label>
+        <select v-if="majorOptions.length > 1" v-model="majorFilter" class="select courses-major" aria-label="专业筛选" @change="onSearch">
+          <option value="">全部专业</option>
+          <option v-for="major in majorOptions" :key="major.id" :value="major.id">{{ major.name }}</option>
+        </select>
+        <span class="toolbar__spacer"></span>
+        <span class="scope-note">共 {{ total }} 门课程</span>
       </div>
 
-      <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon :title="errorMessage" />
+      <div v-else-if="isTeacher" class="toolbar">
+        <div class="segmented" role="tablist" aria-label="课程范围">
+          <button type="button" role="tab" :aria-selected="scope === 'mine'" @click="setScope('mine')">我的课程</button>
+          <button type="button" role="tab" :aria-selected="scope === 'all'" @click="setScope('all')">全校课程</button>
+        </div>
+        <label class="input-affix courses-search">
+          <AppIcon name="search" />
+          <input
+            v-model="keyword"
+            class="input"
+            type="search"
+            placeholder="搜索课程 / 教师"
+            aria-label="搜索课程"
+            @keyup.enter="onSearch"
+          >
+        </label>
+        <span class="toolbar__spacer"></span>
+        <span class="scope-note">按最近任务排序</span>
+      </div>
 
-      <p v-else-if="loading" class="course-state">加载中…</p>
+      <div v-else class="toolbar">
+        <label class="input-affix courses-search">
+          <AppIcon name="search" />
+          <input
+            v-model="keyword"
+            class="input"
+            type="search"
+            placeholder="搜索课程 / 教师 / 专业"
+            aria-label="搜索课程"
+            @keyup.enter="onSearch"
+          >
+        </label>
+        <select v-model="status" class="select courses-major" aria-label="课程状态" @change="statusFilter(status)">
+          <option value="">全部状态</option>
+          <option value="active">启用中</option>
+          <option value="ended">已结束</option>
+          <option value="archived">已归档</option>
+        </select>
+        <span class="toolbar__spacer"></span>
+        <span class="scope-note">归档后学生不可见、不可加入；可恢复。</span>
+      </div>
 
-      <ElEmpty v-else-if="courses.length === 0" description="没有符合条件的课程" />
+      <LoadingState v-if="loading" text="正在加载课程…" />
+      <ErrorState
+        v-else-if="errorMessage"
+        title="课程列表加载失败"
+        :message="errorMessage"
+        @retry="load"
+      />
 
       <template v-else>
-        <!-- 学生：卡片 -->
-        <div v-if="isStudent" class="course-cards">
-          <ElCard v-for="course in courses" :key="course.id" shadow="hover" class="course-card">
-            <div class="course-card__header">
-              <h2 class="course-card__title">{{ course.name }}</h2>
-              <ElTag :type="statusTagType(course)" size="small">{{ statusLabel(course) }}</ElTag>
-            </div>
-            <p class="course-card__meta">专业：{{ majorNames(course) }}</p>
-            <p class="course-card__meta">老师组：{{ teacherNames(course) }}</p>
-            <p class="course-card__meta">学生人数：{{ course.student_count }} · 结束日期：{{ formatDate(course.end_at) }}</p>
-            <div class="course-card__actions">
-              <ElButton size="small" @click="openCourse(course)">查看详情</ElButton>
-              <ElButton
-                v-if="!course.joined && course.status === 'active' && !course.ended"
-                size="small"
-                type="primary"
-                @click="join(course)"
-              >
-                加入课程
-              </ElButton>
-              <ElButton
-                v-else-if="course.joined && course.status === 'active' && !course.ended"
-                size="small"
-                @click="leave(course)"
-              >
-                退出课程
-              </ElButton>
-            </div>
-          </ElCard>
-        </div>
-
-        <!-- 教师 / 管理员：表格 -->
-        <ElTable v-else :data="courses" row-key="id" stripe>
-          <ElTableColumn prop="name" label="课程" min-width="180" />
-          <ElTableColumn label="专业" min-width="160">
-            <template #default="{ row }">{{ majorNames(row as CourseCardView) }}</template>
-          </ElTableColumn>
-          <ElTableColumn label="老师组" min-width="160">
-            <template #default="{ row }">{{ teacherNames(row as CourseCardView) }}</template>
-          </ElTableColumn>
-          <ElTableColumn prop="student_count" label="学生数" width="90" />
-          <ElTableColumn label="结束日期" width="120">
-            <template #default="{ row }">{{ formatDate(row.end_at) }}</template>
-          </ElTableColumn>
-          <ElTableColumn label="状态" width="100">
-            <template #default="{ row }">
-              <ElTag :type="statusTagType(row as CourseCardView)" size="small">{{ statusLabel(row as CourseCardView) }}</ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="操作" width="320">
-            <template #default="{ row }">
-              <ElButton link type="primary" @click="openCourse(row as CourseCardView)">详情</ElButton>
-              <ElButton
-                v-if="row.can_manage && !isAdmin"
-                link
-                type="primary"
-                @click="openTasks(row as CourseCardView)"
-              >
-                任务 / 评分
-              </ElButton>
-              <ElButton v-if="row.can_manage" link type="primary" @click="openMembers(row as CourseCardView)">学生</ElButton>
-              <ElButton v-if="isAdmin" link type="warning" @click="toggleArchive(row as CourseCardView)">
-                {{ row.status === 'archived' ? '恢复' : '归档' }}
-              </ElButton>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-
-        <ElPagination
-          class="course-pagination"
-          layout="prev, pager, next, total"
-          :current-page="page"
-          :page-size="size"
-          :total="total"
-          @current-change="onPageChange"
+        <EmptyState
+          v-if="filteredJoined.length === 0 && filteredDiscover.length === 0"
+          description="没有符合条件的课程"
+          icon="book-open"
         />
-      </template>
-    </ElCard>
 
-    <CourseCreateDrawer v-model:visible="createVisible" @created="onCreated" />
+        <!-- Student -->
+        <template v-if="isStudent">
+          <div v-if="filteredJoined.length" class="course-grid">
+            <article
+              v-for="(course, index) in filteredJoined"
+              :key="course.id"
+              class="course-card"
+            >
+              <div class="course-card__cover" :class="courseCoverClass(index)">
+                <span class="course-card__code">{{ courseCode(course) }} · {{ formatDate(course.end_at) }}</span>
+                <div>
+                  <h2 class="course-card__title">{{ course.name }}</h2>
+                  <p class="course-card__teacher">{{ teacherNames(course) }} · {{ majorNames(course) }}</p>
+                </div>
+              </div>
+              <div class="course-card__body">
+                <div class="course-card__meta">
+                  <span><AppIcon name="users" />{{ course.student_count }} 名学生</span>
+                  <span><AppIcon name="clipboard" />{{ taskProgress(course).total }} 个任务</span>
+                  <span><AppIcon name="calendar" />{{ formatDate(course.end_at) }} 结课</span>
+                </div>
+                <div class="course-card__progress">
+                  <div class="course-card__progress-head">
+                    <span>课程进度</span>
+                    <span class="mono">{{ progressPercent(course) }}% · {{ taskProgress(course).submitted }} / {{ taskProgress(course).total }} 任务</span>
+                  </div>
+                </div>
+                <div class="course-card__next">
+                  <template v-if="nextTask(course)">
+                    <AppIcon name="clock" />
+                    <span>下一任务：{{ nextTask(course)!.topic }} · {{ nextTask(course)!.mode === 'interview' ? '结构化面试' : '试讲' }}<br><span class="faint">开始前请完成课前检查</span></span>
+                  </template>
+                  <template v-else-if="taskProgress(course).total === 0">
+                    <AppIcon name="info" />
+                    <span>暂无课程任务；教师发布后会出现在这里。</span>
+                  </template>
+                  <template v-else>
+                    <AppIcon name="check-circle" />
+                    <span>所有任务已提交；等待教师最终评分。</span>
+                  </template>
+                </div>
+                <div class="course-card__foot">
+                  <span class="badge" :class="taskProgress(course).total === 0 ? 'badge--outline' : taskProgress(course).pending > 0 ? 'badge--warning' : 'badge--success'">
+                    {{ taskProgress(course).total === 0 ? '暂无任务' : taskProgress(course).pending > 0 ? `${taskProgress(course).pending} 个待办` : '已完成' }}
+                  </span>
+                  <div class="row" style="gap: 6px">
+                    <button v-if="course.joined" type="button" class="btn btn--ghost btn--sm" @click="leave(course)">退出</button>
+                    <button type="button" class="btn btn--primary btn--sm" @click="openCourse(course)">
+                      进入课程 <AppIcon name="arrow-right" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div v-if="filteredJoined.length" class="list-foot">
+            <span class="list-foot__info">共 {{ filteredJoined.length }} 门在学课程</span>
+            <AppPagination
+              v-model:page="page"
+              :page-size="size"
+              :total="total"
+              label="课程分页"
+              @update:page="changePage"
+            />
+          </div>
+
+          <section v-if="filteredDiscover.length" class="course-section">
+            <div class="course-section__head">
+              <h2>发现课程</h2>
+              <span>仅显示本校、专业范围内且启用中的课程</span>
+            </div>
+            <article
+              v-for="course in filteredDiscover"
+              :key="course.id"
+              class="discover-card"
+            >
+              <span class="discover-card__icon"><AppIcon name="book-open" /></span>
+              <div>
+                <h3>{{ course.name }}</h3>
+                <p>{{ teacherNames(course) }} · {{ majorNames(course) }} · {{ course.student_count }} 名学生 · {{ formatDate(course.end_at) }} 结课</p>
+              </div>
+              <div class="discover-card__actions">
+                <button
+                  type="button"
+                  class="btn btn--secondary btn--sm"
+                  :disabled="joiningId === course.id"
+                  @click="join(course)"
+                >
+                  {{ joiningId === course.id ? '加入中…' : '加入课程' }}
+                </button>
+              </div>
+            </article>
+          </section>
+        </template>
+
+        <!-- Teacher -->
+        <template v-else-if="isTeacher">
+          <div class="stat-strip teacher-course-stat-strip">
+            <div class="stat"><div class="stat__label">授课课程</div><div class="stat__value">{{ filteredCourses.length }}</div><div class="stat__meta">本学期</div></div>
+            <div class="stat"><div class="stat__label">在课学生</div><div class="stat__value">{{ studentTotal }}</div><div class="stat__meta">当前列表合计</div></div>
+            <div class="stat"><div class="stat__label">待批提交</div><div class="stat__value stat__value--accent">{{ teacherPendingCount }}</div><div class="stat__meta">需要教师评分</div></div>
+            <div class="stat"><div class="stat__label">已发布任务</div><div class="stat__value">{{ [...teacherTasks.values()].flat().filter((task) => task.status === 'published').length }}</div><div class="stat__meta">当前列表合计</div></div>
+          </div>
+
+          <div class="grid grid--main-aside">
+            <div>
+              <div v-if="scope === 'mine' && filteredCourses.length" class="teacher-grid">
+                <article v-for="course in filteredCourses" :key="course.id" class="teacher-card">
+                  <div class="teacher-card__top">
+                    <div>
+                      <span class="teacher-card__code">{{ courseCode(course) }} · {{ formatDate(course.end_at) }}</span>
+                      <h3>{{ course.name }}</h3>
+                      <p class="teacher-card__meta">{{ majorNames(course) }} · {{ teacherNames(course) }}</p>
+                    </div>
+                    <span :class="statusBadge(course)">{{ statusLabel(course) }}</span>
+                  </div>
+                  <div class="teacher-card__stats">
+                    <div class="teacher-card__stat"><span>学生</span><strong>{{ course.student_count }}</strong></div>
+                    <div class="teacher-card__stat"><span>任务</span><strong>{{ taskProgress(course).total }}</strong></div>
+                    <div class="teacher-card__stat"><span>待批</span><strong class="accent">{{ taskProgress(course).pending }}</strong></div>
+                  </div>
+                  <div class="teacher-card__next">
+                    <template v-if="teacherNextTask(course)">
+                      <AppIcon name="clock" />{{ teacherNextTask(course)!.topic }} · {{ teacherNextTask(course)!.mode === 'interview' ? '结构化面试' : '试讲' }}
+                    </template>
+                    <template v-else>
+                      <AppIcon name="check-circle" />暂无已发布任务
+                    </template>
+                  </div>
+                  <div class="teacher-card__foot">
+                    <button type="button" class="btn btn--primary btn--sm" @click="openCourse(course)">进入课程</button>
+                    <button v-if="course.can_manage" type="button" class="btn btn--ghost btn--sm" @click="openTasks(course)">评分</button>
+                    <button v-if="course.can_manage" type="button" class="btn btn--ghost btn--sm" @click="openStats(course)">统计</button>
+                  </div>
+                </article>
+
+                <article class="teacher-card create-course-card" @click="router.push('/courses/new')">
+                  <span class="teacher-card__code">NEW COURSE</span>
+                  <h3>创建一门新课程</h3>
+                  <p class="teacher-card__meta">设置课程名称、专业范围、老师组与结束日期。</p>
+                  <button type="button" class="btn btn--secondary btn--sm create-course-card__button">
+                    <AppIcon name="plus" />创建课程
+                  </button>
+                </article>
+              </div>
+              <div v-if="scope === 'mine' && filteredCourses.length" class="list-foot">
+                <span class="list-foot__info">共 {{ filteredCourses.length }} 门授课课程</span>
+                <AppPagination
+                  v-model:page="page"
+                  :page-size="size"
+                  :total="total"
+                  label="授课课程分页"
+                  @update:page="changePage"
+                />
+              </div>
+
+              <div v-else class="card">
+                <div class="card-head">
+                  <div class="card-head__main">
+                    <h2 class="card-title">全校课程</h2>
+                    <p class="card-sub">只读视图；可查看课程与老师组，不显示名单与统计入口。</p>
+                  </div>
+                  <span class="badge">{{ total }} 门</span>
+                </div>
+                <div class="table-wrap">
+                  <table class="table">
+                    <thead>
+                      <tr><th>课程</th><th>专业</th><th>老师组</th><th class="num">学生</th><th>结束日期</th><th>状态</th><th class="actions">操作</th></tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="course in filteredCourses" :key="course.id">
+                        <td class="strong">{{ course.name }}</td>
+                        <td>{{ majorNames(course) }}</td>
+                        <td>{{ teacherNames(course) }}</td>
+                        <td class="num">{{ course.student_count }}</td>
+                        <td>{{ formatDate(course.end_at) }}</td>
+                        <td><span :class="statusBadge(course)">{{ statusLabel(course) }}</span></td>
+                        <td class="actions">
+                          <template v-if="course.can_manage">
+                            <button type="button" class="btn btn--ghost btn--xs" @click="openTasks(course)">任务</button>
+                            <button type="button" class="btn btn--ghost btn--xs" @click="openStats(course)">统计</button>
+                          </template>
+                          <button type="button" class="btn btn--ghost btn--xs" @click="openCourse(course)">查看</button>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="list-foot">
+                  <span class="list-foot__info">共 {{ total }} 门课程</span>
+                  <AppPagination
+                    v-model:page="page"
+                    :page-size="size"
+                    :total="total"
+                    label="全校课程分页"
+                    @update:page="changePage"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <aside class="aside-stack">
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-head__main">
+                    <h2 class="card-title">待办</h2>
+                    <p class="card-sub">按待批数量排序</p>
+                  </div>
+                  <span class="badge badge--accent">{{ teacherPendingCount }}</span>
+                </div>
+                <div class="card-body aside-tight">
+                  <div v-if="pendingTasks.length === 0" class="field-hint">当前没有待批提交。</div>
+                  <div v-else class="todo-list">
+                    <button
+                      v-for="item in pendingTasks"
+                      :key="item.task.task_id"
+                      type="button"
+                      class="todo"
+                      @click="router.push(`/teacher/courses/${item.courseId}/tasks/${item.task.task_id}/grading`)"
+                    >
+                      <span class="todo__dot"></span>
+                      <div>
+                        <strong>{{ item.task.topic }} · {{ item.pending }} 份待批</strong>
+                        <span>{{ item.courseName }} · {{ item.task.mode === 'interview' ? '结构化面试' : '试讲' }}</span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <section class="card">
+                <div class="card-head">
+                  <div class="card-head__main">
+                    <h2 class="card-title">快捷入口</h2>
+                  </div>
+                </div>
+                <div class="card-body quick-links">
+                  <router-link class="quick-link" to="/teacher/question-bank"><AppIcon name="message" />结构化题库</router-link>
+                  <router-link class="quick-link" to="/teacher/training/templates"><AppIcon name="layers" />训练模板</router-link>
+                  <router-link class="quick-link" to="/courses"><AppIcon name="clipboard" />课程任务</router-link>
+                  <router-link class="quick-link" to="/settings/security"><AppIcon name="settings" />账号安全</router-link>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </template>
+
+        <!-- Admin -->
+        <template v-else>
+          <div class="stat-strip admin-course-stat-strip">
+            <div class="stat"><div class="stat__label">课程总数</div><div class="stat__value">{{ total }}</div><div class="stat__meta">本学期</div></div>
+            <div class="stat"><div class="stat__label">启用中</div><div class="stat__value" style="color: var(--success)">{{ activeCount }}</div><div class="stat__meta">学生可见</div></div>
+            <div class="stat"><div class="stat__label">已归档</div><div class="stat__value">{{ archivedCount }}</div><div class="stat__meta">只读保留</div></div>
+            <div class="stat"><div class="stat__label">在课学生</div><div class="stat__value">{{ studentTotal }}</div><div class="stat__meta">当前列表合计</div></div>
+          </div>
+
+          <div class="card">
+            <div class="table-wrap">
+              <table class="table">
+                <thead>
+                  <tr><th>课程</th><th>专业</th><th>老师组</th><th class="num">学生</th><th>结束日期</th><th>状态</th><th class="actions">操作</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="course in filteredCourses" :key="course.id">
+                    <td>
+                      <div class="strong">{{ course.name }}</div>
+                      <div class="xs faint mono">{{ courseCode(course) }}</div>
+                    </td>
+                    <td>{{ majorNames(course) }}</td>
+                    <td>{{ teacherNames(course) }}</td>
+                    <td class="num">{{ course.student_count }}</td>
+                    <td>{{ formatDate(course.end_at) }}</td>
+                    <td><span :class="statusBadge(course)">{{ statusLabel(course) }}</span></td>
+                    <td class="actions">
+                      <button type="button" class="btn btn--ghost btn--xs" @click="openAdminDetail(course)">详情</button>
+                      <button type="button" class="btn btn--ghost btn--xs" @click="toggleArchive(course)">
+                        {{ course.status === 'archived' ? '恢复' : '归档' }}
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="list-foot">
+              <span class="list-foot__info">共 {{ total }} 门课程</span>
+              <AppPagination
+                v-model:page="page"
+                :page-size="size"
+                :total="total"
+                label="课程管理分页"
+                @update:page="changePage"
+              />
+            </div>
+          </div>
+        </template>
+      </template>
+    </div>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/courses.css"></style>
+
 <style scoped>
-.course-page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px;
+.courses-page {
+  min-height: 100%;
 }
 
-.course-page__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.course-page__hint {
-  margin: 4px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.course-page__header h1 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.course-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.course-filters__keyword {
+.courses-search {
+  flex: 1;
   max-width: 320px;
 }
 
-.course-filters__status {
-  width: 140px;
+.courses-major {
+  width: 170px;
 }
 
-.course-state {
-  padding: 24px 0;
-  text-align: center;
-  opacity: 0.7;
+.teacher-course-stat-strip,
+.admin-course-stat-strip {
+  margin-bottom: 22px;
 }
 
-.course-cards {
+.aside-tight {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.todo {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.todo:hover {
+  background: var(--brand-wash);
+}
+
+.create-course-card {
+  border-style: dashed;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.create-course-card__button {
+  margin-top: 18px;
+}
+
+.quick-links {
   display: grid;
-  gap: 16px;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
-.course-card__header {
+.quick-link {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-weight: 500;
+  text-decoration: none;
 }
 
-.course-card__title {
-  margin: 0;
-  font-size: 16px;
+.quick-link:hover {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+  color: var(--brand);
 }
 
-.course-card__meta {
-  margin: 8px 0 0;
-  font-size: 13px;
-  opacity: 0.8;
+.quick-link [data-icon] > svg {
+  width: 14px;
+  height: 14px;
 }
 
-.course-card__actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 16px;
+
+.course-card__cover .course-card__title {
+  margin-top: 14px;
 }
 
-.course-pagination {
-  margin-top: 16px;
-  justify-content: flex-end;
+@media (max-width: 1180px) {
+  .grid--main-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

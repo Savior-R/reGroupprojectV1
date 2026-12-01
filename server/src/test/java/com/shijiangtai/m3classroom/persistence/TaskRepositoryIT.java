@@ -74,6 +74,21 @@ class TaskRepositoryIT extends PostgresIntegrationTest {
     }
 
     @Test
+    void persistsSourceTrainingTemplateId() {
+        UUID templateId = UUID.randomUUID();
+        Task task = draftFreeTask(templateId);
+        taskRepository.save(task);
+
+        Task loaded = taskRepository.findById(task.id()).orElseThrow();
+        String stored = jdbc.queryForObject(
+                "select source_training_template_id::text from m3_classroom.tasks where id = ?",
+                String.class, task.id().value());
+
+        assertThat(loaded.sourceTrainingTemplateId()).isEqualTo(templateId);
+        assertThat(stored).isEqualTo(templateId.toString());
+    }
+
+    @Test
     void replacesVirtualStudentsOnUpdate() {
         Task task = draftFreeTask();
         taskRepository.save(task);
@@ -119,6 +134,10 @@ class TaskRepositoryIT extends PostgresIntegrationTest {
     }
 
     private Task draftFreeTask() {
+        return draftFreeTask(null);
+    }
+
+    private Task draftFreeTask(UUID sourceTrainingTemplateId) {
         Task task = Task.create(
                 new TaskId(UUID.randomUUID()),
                 new CourseId(DevDataConfig.COURSE_ID),
@@ -126,6 +145,7 @@ class TaskRepositoryIT extends PostgresIntegrationTest {
                 new TaskDraft(TaskMode.FREE, "荷塘月色", "部编版", 900, 1200,
                         RubricWeights.defaults(TaskMode.FREE), null,
                         List.of(virtualStudent()), null),
+                sourceTrainingTemplateId,
                 NOW);
         task.attachMaterial(new ReferenceMaterial(
                 UUID.randomUUID(), "荷塘月色.txt", "materials/key.txt", "text/plain",

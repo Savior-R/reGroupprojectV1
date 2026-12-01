@@ -1,0 +1,285 @@
+.create-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .create-main {
+      display: grid;
+      gap: 16px;
+    }
+
+    .form-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-1);
+    }
+
+    .form-card__head {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .form-card__num {
+      display: grid;
+      width: 28px;
+      height: 28px;
+      flex: none;
+      place-items: center;
+      border: 1px solid var(--line-strong);
+      border-radius: 50%;
+      background: var(--paper-0);
+      color: var(--accent);
+      font-family: var(--font-mono);
+      font-size: 10px;
+    }
+
+    .form-card__head h2 {
+      font-size: 20px;
+    }
+
+    .form-card__head p {
+      margin-top: 3px;
+      color: var(--text-3);
+      font-size: 10.5px;
+    }
+
+    .form-card__body {
+      padding: 22px 24px;
+    }
+
+    .chip-select {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 7px;
+    }
+
+    .select-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-pill);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    .select-chip:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+    }
+
+    .select-chip.is-selected {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+      color: var(--brand);
+    }
+
+    .select-chip [data-icon] svg {
+      width: 11px;
+      height: 11px;
+    }
+
+    .teacher-add-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .teacher-add-row .input {
+      flex: 1;
+    }
+
+    .teacher-list {
+      display: grid;
+      gap: 6px;
+      margin-top: 12px;
+    }
+
+    .teacher-row {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--paper-0);
+    }
+
+    .teacher-row__main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .teacher-row__main strong {
+      display: block;
+      color: var(--text);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .teacher-row__main span {
+      display: block;
+      margin-top: 1px;
+      color: var(--text-3);
+      font-size: 8.5px;
+    }
+
+    .course-cover-preview {
+      position: relative;
+      min-height: 120px;
+      overflow: hidden;
+      padding: 16px 18px;
+      border-radius: var(--r-md);
+      background:
+        radial-gradient(280px 150px at 85% 0%, rgba(255, 255, 255, 0.11), transparent 70%),
+        linear-gradient(135deg, #245c4f, #163f36);
+      color: #f4f7f2;
+    }
+
+    .course-cover-preview::after {
+      position: absolute;
+      right: -20px;
+      bottom: -40px;
+      width: 120px;
+      height: 120px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 50%;
+      box-shadow: 0 0 0 15px rgba(255, 255, 255, 0.03);
+      content: "";
+    }
+
+    .course-cover-preview span {
+      position: relative;
+      z-index: 1;
+      color: rgba(244, 247, 242, 0.55);
+      font-family: var(--font-mono);
+      font-size: 8px;
+      letter-spacing: 0.08em;
+    }
+
+    .course-cover-preview h3 {
+      position: relative;
+      z-index: 1;
+      margin-top: 14px;
+      color: #f4f7f2;
+      font-size: 23px;
+    }
+
+    .course-cover-preview p {
+      position: relative;
+      z-index: 1;
+      margin-top: 4px;
+      color: rgba(244, 247, 242, 0.6);
+      font-size: 9.5px;
+    }
+
+    /* Aside */
+    .summary-card {
+      position: sticky;
+      top: 30px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-2);
+    }
+
+    .summary-card::before {
+      display: block;
+      height: 4px;
+      background: linear-gradient(90deg, var(--brand), var(--gold));
+      content: "";
+    }
+
+    .summary-card__head {
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .summary-card__head .eyebrow {
+      color: var(--accent);
+    }
+
+    .summary-card__head h2 {
+      margin-top: 6px;
+      font-size: 22px;
+    }
+
+    .summary-card__head p {
+      margin-top: 3px;
+      color: var(--text-3);
+      font-size: 10px;
+    }
+
+    .summary-list {
+      display: grid;
+      padding: 6px 20px;
+    }
+
+    .summary-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 10.5px;
+    }
+
+    .summary-row:last-child {
+      border-bottom: 0;
+    }
+
+    .summary-row dt {
+      color: var(--text-3);
+    }
+
+    .summary-row dd {
+      margin: 0;
+      color: var(--text);
+      font-weight: 500;
+      text-align: right;
+    }
+
+    .summary-card__foot {
+      padding: 14px 20px 18px;
+      border-top: 1px solid var(--line);
+      background: var(--paper-0);
+    }
+
+    .summary-card__foot p {
+      margin-top: 8px;
+      color: var(--text-3);
+      font-size: 8.5px;
+      line-height: 1.55;
+      text-align: center;
+    }
+
+    @media (max-width: 1180px) {
+      .create-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .summary-card {
+        position: static;
+      }
+    }
+
+    @media (max-width: 760px) {
+      .form-card__head,
+      .form-card__body {
+        padding: 18px;
+      }
+    }

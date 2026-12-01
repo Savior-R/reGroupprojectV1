@@ -7,6 +7,7 @@ import com.shijiangtai.m6training.application.command.UpdateTrainingTemplateComm
 import com.shijiangtai.m6training.application.view.TaskTemplateConfigView;
 import com.shijiangtai.m6training.application.view.TrainingMaterialRefView;
 import com.shijiangtai.m6training.application.view.TrainingTemplateDetailView;
+import com.shijiangtai.m6training.application.view.TrainingTemplateLinkedTaskView;
 import com.shijiangtai.m6training.application.view.TrainingTemplateSummaryView;
 import com.shijiangtai.m6training.domain.TrainingConfigSnapshot;
 import com.shijiangtai.m6training.domain.TrainingDefaults;
@@ -27,6 +28,7 @@ import com.shijiangtai.m6training.domain.TrainingTemplateStatus;
 import com.shijiangtai.m6training.domain.TrainingVirtualStudent;
 import com.shijiangtai.m6training.domain.port.CourseDirectoryPort;
 import com.shijiangtai.m6training.domain.port.CourseDirectoryPort.CourseInfo;
+import com.shijiangtai.m6training.domain.port.SourceTaskPort;
 import com.shijiangtai.m6training.domain.port.TrainingMaterialObjectReader;
 import com.shijiangtai.shared.application.ClockProvider;
 import com.shijiangtai.shared.application.CurrentUser;
@@ -57,6 +59,7 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
     private final CourseDirectoryPort courseDirectoryPort;
     private final MaterialObjectStorage materialStorage;
     private final TrainingMaterialObjectReader materialObjectReader;
+    private final SourceTaskPort sourceTaskPort;
     private final M6Access access;
     private final IdGenerator idGenerator;
     private final ClockProvider clock;
@@ -70,6 +73,7 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
             CourseDirectoryPort courseDirectoryPort,
             MaterialObjectStorage materialStorage,
             TrainingMaterialObjectReader materialObjectReader,
+            SourceTaskPort sourceTaskPort,
             M6Access access,
             IdGenerator idGenerator,
             ClockProvider clock) {
@@ -81,6 +85,7 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
         this.courseDirectoryPort = courseDirectoryPort;
         this.materialStorage = materialStorage;
         this.materialObjectReader = materialObjectReader;
+        this.sourceTaskPort = sourceTaskPort;
         this.access = access;
         this.idGenerator = idGenerator;
         this.clock = clock;
@@ -479,6 +484,12 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
                 reference == null ? null : new TrainingMaterialRefView(
                         reference.filename(), reference.mime(), reference.size(),
                         reference.charCount()),
+                sourceTaskPort.findLinkedTasks(template.id()).stream()
+                        .map(linked -> new TrainingTemplateLinkedTaskView(
+                                linked.taskId(), linked.courseId(), linked.courseName(),
+                                linked.topic(), linked.status(), linked.publishedAt(),
+                                linked.createdAt()))
+                        .toList(),
                 publishedCount,
                 template.ownerRole() == TrainingOwnerRole.TEACHER && publishedCount > 0,
                 template.createdAt(),

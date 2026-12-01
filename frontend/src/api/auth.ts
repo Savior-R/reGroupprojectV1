@@ -31,9 +31,34 @@ export function setToken(token: string | null): void {
 
 export const authClient: AxiosInstance = axios.create({ baseURL: '/api/v1' })
 
+/**
+ * Endpoints that must not carry an existing Bearer token.
+ *
+ * Spring Security's resource-server filter tries to decode any Authorization
+ * header before the endpoint is dispatched. A stale / expired token therefore
+ * turns a correct login POST into 401 `invalid_token`, even though the login
+ * endpoint itself is public. Never attach the old token to these calls.
+ */
+const PUBLIC_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/login/email',
+  '/auth/register',
+  '/auth/email/code',
+  '/auth/oauth/wechat/qr',
+  '/auth/oauth/wechat/status',
+  '/auth/oauth/wechat/exchange',
+  '/auth/oauth/wechat/register',
+] as const
+
+export function isPublicAuthPath(url: string | undefined): boolean {
+  const path = (url ?? '').split('?')[0] ?? ''
+  return PUBLIC_AUTH_PATHS.some((publicPath) => path === publicPath)
+    || path.startsWith('/public/')
+}
+
 authClient.interceptors.request.use((config) => {
   const token = getToken()
-  if (token) {
+  if (token && !isPublicAuthPath(config.url)) {
     config.headers.set('Authorization', `Bearer ${token}`)
   }
   return config

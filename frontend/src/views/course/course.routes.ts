@@ -16,6 +16,12 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '课程' },
   },
   {
+    path: '/courses/new',
+    name: 'course-create',
+    component: () => import('./CourseCreatePage.vue'),
+    meta: { requiresAuth: true, roles: ['teacher'], layout: 'app', title: '创建课程' },
+  },
+  {
     path: '/courses/:courseId',
     name: 'course-detail',
     component: () => import('./CourseDetailPage.vue'),
@@ -28,9 +34,23 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '课程老师组' },
   },
   {
-    path: '/courses/:courseId/students',
-    name: 'course-students',
+    path: '/teacher/courses/:courseId/students',
+    name: 'teacher-course-students',
     component: () => import('./CourseStudentsPage.vue'),
-    meta: { requiresAuth: true, layout: 'app', title: '课程学生' },
+    meta: {
+      requiresAuth: true,
+      roles: ['teacher', 'admin'],
+      layout: 'app',
+      title: '课程学生',
+    },
+  },
+  {
+    // 设计 09 §4.1 的规范路径是 /teacher/courses/:id/students；
+    // 旧路径保留重定向，避免已有链接与书签失效。
+    path: '/courses/:courseId/students',
+    redirect: (to) => ({
+      name: 'teacher-course-students',
+      params: { courseId: to.params.courseId },
+    }),
   },
 ]

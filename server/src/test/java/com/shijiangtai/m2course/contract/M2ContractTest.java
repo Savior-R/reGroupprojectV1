@@ -53,6 +53,7 @@ class M2ContractTest {
         M2_ERROR_CODES.put("RESOURCE_NOT_FOUND", 404);
         M2_ERROR_CODES.put("DUPLICATE_RESOURCE", 409);
         M2_ERROR_CODES.put("COURSE_NAME_TAKEN", 409);
+        M2_ERROR_CODES.put("COURSE_CODE_TAKEN", 409);
         M2_ERROR_CODES.put("ALREADY_JOINED", 409);
         M2_ERROR_CODES.put("COURSE_ARCHIVED", 422);
         M2_ERROR_CODES.put("COURSE_ENDED", 422);
@@ -102,7 +103,9 @@ class M2ContractTest {
     void courseEndpointsMatchContract() {
         assertThat(endpointsOf(CourseController.class)).isEqualTo(Map.of(
                 "/api/v1/courses", Set.of("GET", "POST"),
+                "/api/v1/courses/teacher-candidates", Set.of("GET"),
                 "/api/v1/courses/{courseId}", Set.of("GET", "PATCH"),
+                "/api/v1/courses/{courseId}/audit-logs", Set.of("GET"),
                 "/api/v1/courses/{courseId}/archive", Set.of("POST"),
                 "/api/v1/courses/{courseId}/restore", Set.of("POST")));
     }

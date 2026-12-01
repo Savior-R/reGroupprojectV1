@@ -520,6 +520,7 @@ public final class SessionActor {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("student_id", handRaise.studentId());
             payload.put("hand_raise_id", handRaise.handRaiseId());
+            payload.put("reason", "question");
             append(STUDENT_HAND_RAISED, payload, now);
             appendStudentEvents(students.applyHandRaised(
                     handRaise.studentId(), now, random), now);
@@ -950,7 +951,8 @@ public final class SessionActor {
         persistText(new SessionText(
                 textId, session.id(), speakerType, speakerRef, "asr",
                 "candidate".equals(speakerType) ? "answer" : "utterance",
-                text, startMs, endMs, atMs, confidence, null, null, "final"));
+                text, startMs, endMs, atMs, confidence, null, null, "final",
+                dialogueIdOrNull(), turnOrNull()));
         if ("teacher".equals(speakerType)) {
             handleTeacherUtterance(textId, text, startMs, endMs, now);
         }
@@ -1390,6 +1392,14 @@ public final class SessionActor {
         persistence.saveText(text);
     }
 
+    private UUID dialogueIdOrNull() {
+        return dialogue == null ? null : dialogue.dialogueId();
+    }
+
+    private Integer turnOrNull() {
+        return dialogue == null ? null : dialogue.round();
+    }
+
     /** Single live push path to the attached WS event sink; no-op before the handler attaches. */
     private void push(SessionEvent event) {
         Consumer<SessionEvent> sink = eventSink;
@@ -1473,7 +1483,7 @@ public final class SessionActor {
         UUID speakerRef = questionId instanceof UUID id ? id : null;
         persistText(new SessionText(
                 ids.nextId(), session.id(), "examiner", speakerRef, "manual", "question",
-                value, null, null, atMs(now), null, null, null, "final"));
+                value, null, null, atMs(now), null, null, null, "final", null, null));
     }
 
     private List<SessionEvent> emitStudentQuestion(VirtualStudentRuntime student, Instant now) {
@@ -1484,7 +1494,8 @@ public final class SessionActor {
                 textId, session.id(), "student", student.id(), "llm", "question",
                 response.text(), null, null, atMs(now),
                 BigDecimal.valueOf(response.confidence()),
-                response.modelVersion(), response.promptVersion(), "final"));
+                response.modelVersion(), response.promptVersion(), "final",
+                dialogueIdOrNull(), turnOrNull()));
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("student_id", student.id());
@@ -1517,7 +1528,8 @@ public final class SessionActor {
                 textId, session.id(), "student", student.id(), "llm", "answer",
                 response.text(), null, null, atMs(now),
                 BigDecimal.valueOf(response.confidence()),
-                response.modelVersion(), response.promptVersion(), "final"));
+                response.modelVersion(), response.promptVersion(), "final",
+                dialogueIdOrNull(), turnOrNull()));
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("student_id", student.id());
@@ -1559,7 +1571,8 @@ public final class SessionActor {
                 textId, session.id(), "student", student.id(), "llm", "follow_up",
                 response.text(), null, null, atMs(now),
                 BigDecimal.valueOf(response.confidence()),
-                response.modelVersion(), response.promptVersion(), "final"));
+                response.modelVersion(), response.promptVersion(), "final",
+                dialogueIdOrNull(), turnOrNull()));
         if (applyAttention) {
             students.applyFollowUp(student.id());
         }

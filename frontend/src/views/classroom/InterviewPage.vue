@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import ImmersiveLayout from '../../layouts/ImmersiveLayout.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 import CameraPreview from '../../components/classroom/CameraPreview.vue'
 import DialoguePanel from '../../components/classroom/DialoguePanel.vue'
 import InterviewTimer from '../../components/classroom/InterviewTimer.vue'
@@ -20,6 +21,7 @@ import type { ClassroomState } from '../../utils/classroomReducer'
 import { acquireMedia, createRecorder, STREAM_MIME } from '../../utils/media'
 import type { AcquiredMedia } from '../../utils/media'
 import { messageOf } from '../../utils/message'
+import { formatClock } from '../../utils/replayFormat'
 import { PcmCapture } from '../../utils/pcmCapture'
 import { PerceptionClient } from '../../utils/perceptionClient'
 import type { PerceptionMessage } from '../../utils/perceptionClient'
@@ -94,6 +96,8 @@ let sessionPreparing = false
 let cancelRequested = false
 let endCommandPending = false
 let finishStarted = false
+/** Normal end: uploads continue after the stage unmounts; ReviewPage polls them. */
+let handoffUploads = false
 let endWatchdog: ReturnType<typeof setTimeout> | null = null
 let uploadsPromise: Promise<boolean> | null = null
 let connectionWaiter: ((connected: boolean) => void) | null = null
@@ -112,6 +116,27 @@ const controlsFailed = computed(
 const baseDisabled = computed(
   () => controlsFailed.value || ending.value || room.value.status !== 'in_progress',
 )
+
+const questionDots = computed(() => {
+  const total = question.value?.total ?? 0
+  return Array.from({ length: Math.max(0, total) }, (_, index) => index + 1)
+})
+const flowItems = computed(() => {
+  const current = question.value
+  if (!current) {
+    return []
+  }
+  return Array.from({ length: current.total }, (_, index) => {
+    const order = index + 1
+    return {
+      order,
+      label: `题目 ${order}`,
+      active: order === current.order,
+      done: order < current.order,
+    }
+  })
+})
+const remainingLabel = computed(() => formatClock(remainingMs.value ?? 0))
 /** The last question (order === total) has no successor. */
 const nextDisabled = computed(() => {
   const current = question.value
@@ -330,7 +355,7 @@ function ensureFinish(): void {
   endCommandPending = false
   endError.value = null
   ending.value = true
-  void finishAfterUploads(stopAllUploaders())
+  finishAndOpenReview(stopAllUploaders())
 }
 
 function startPerception(): void {
@@ -551,24 +576,13 @@ function stopAllUploaders(): Promise<boolean> {
   return uploadsPromise
 }
 
-async function finishAfterUploads(stopPromise: Promise<boolean>): Promise<void> {
-  const uploaded = await stopPromise
-  if (disposed) {
-    return
-  }
-  if (!uploaded) {
-    if (!failure.value) {
-      media.value?.stop()
-    }
-    ending.value = false
-    return
-  }
+function finishAndOpenReview(stopPromise: Promise<boolean>): void {
+  // Start the final upload but do not wait for it here: ReviewPage polls the
+  // server and shows per-stream progress while the uploader keeps running.
+  handoffUploads = true
   media.value?.stop()
-  if (failure.value) {
-    ending.value = false
-    return
-  }
-  await router.push(reviewPath.value)
+  void stopPromise.catch(() => undefined)
+  void router.push(reviewPath.value)
 }
 
 async function endInterview(): Promise<void> {
@@ -746,6 +760,7 @@ async function init(): Promise<void> {
 }
 
 onMounted(() => {
+  handoffUploads = false
   void init()
 })
 
@@ -758,8 +773,10 @@ onBeforeUnmount(() => {
   settleConnectionWait(false)
   ws?.close()
   media.value?.stop()
-  for (const uploader of uploaders.values()) {
-    void uploader.abort()
+  if (!handoffUploads) {
+    for (const uploader of uploaders.values()) {
+      void uploader.abort()
+    }
   }
 })
 </script>
@@ -767,131 +784,193 @@ onBeforeUnmount(() => {
 <template>
   <ImmersiveLayout
     :title="title"
+    :subtitle="''"
+    :exit-label="'结束面试'"
     :exit-confirm="false"
     @back="handleBack"
     @exit="confirmExit"
   >
     <template #status>
+      <span class="stage-meta__item">
+        第 {{ question?.order ?? '—' }} / {{ question?.total ?? '—' }} 题
+      </span>
       <WsStatus :status="wsStatus" />
       <RecordingStatus :streams="progress" :stream-types="STREAM_ORDER" />
+      <span class="stage-meta__item mono">{{ remainingLabel }}</span>
     </template>
 
     <div class="interview-page">
-      <ElAlert
-        v-if="loadError"
-        class="interview-page__alert"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="interview-load-error"
+      <div
+        v-if="loadError || failure || endError || (room.lastError && !endError)"
+        class="interview-page__alerts"
       >
-        <template #title>{{ loadError }}</template>
-      </ElAlert>
-
-      <ElAlert
-        v-if="failure"
-        class="interview-page__alert"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="interview-failure"
-      >
-        <template #title>录制或会话失败</template>
-        <p class="interview-page__failure-message">{{ failure }}</p>
-      </ElAlert>
-
-      <ElAlert
-        v-if="endError"
-        class="interview-page__alert"
-        type="warning"
-        :closable="false"
-        show-icon
-        data-testid="interview-end-error"
-      >
-        <template #title>结束面试未完成</template>
-        <p class="interview-page__failure-message">{{ endError }}</p>
-      </ElAlert>
-
-      <ElAlert
-        v-if="room.lastError && !endError"
-        class="interview-page__alert"
-        type="error"
-        :closable="false"
-        show-icon
-        data-testid="interview-command-error"
-      >
-        <template #title>指令失败（{{ room.lastError.code }}）</template>
-        <p class="interview-page__failure-message">{{ room.lastError.message }}</p>
-      </ElAlert>
-
-      <section
-        v-if="gateVisible"
-        class="interview-page__gate"
-        data-testid="interview-gate"
-      >
-        <h2 class="interview-page__gate-title">开始面试</h2>
-        <p class="interview-page__gate-text">
-          本次面试需要录制摄像头和麦克风两路媒体。点击“开始面试”后，
-          浏览器会请求摄像头与麦克风权限，请允许后进入面试。
-        </p>
-        <p class="interview-page__gate-text">
-          录制一旦开始，请勿刷新或关闭页面，否则本次录制将丢失。
-        </p>
-        <ElButton
-          type="primary"
-          data-testid="start-interview"
-          :loading="roomStarting"
-          @click="startRoom"
+        <div v-if="loadError" class="alert alert--danger" role="alert" data-testid="interview-load-error">
+          <AppIcon name="alert-triangle" />
+          <div><div class="alert__title">{{ loadError }}</div></div>
+        </div>
+        <div v-if="failure" class="alert alert--danger" role="alert" data-testid="interview-failure">
+          <AppIcon name="alert-triangle" />
+          <div><div class="alert__title">录制或会话失败</div><span>{{ failure }}</span></div>
+        </div>
+        <div v-if="endError" class="alert alert--warning" role="alert" data-testid="interview-end-error">
+          <AppIcon name="alert-triangle" />
+          <div><div class="alert__title">结束面试未完成</div><span>{{ endError }}</span></div>
+        </div>
+        <div
+          v-if="room.lastError && !endError"
+          class="alert alert--danger"
+          role="alert"
+          data-testid="interview-command-error"
         >
-          开始面试
-        </ElButton>
+          <AppIcon name="alert-triangle" />
+          <div>
+            <div class="alert__title">指令失败（{{ room.lastError.code }}）</div>
+            <span>{{ room.lastError.message }}</span>
+          </div>
+        </div>
+      </div>
+
+      <section v-if="gateVisible" class="stage-gate" data-testid="interview-gate">
+        <div class="stage-gate__panel stage-panel">
+          <div class="stage-gate__body">
+            <p class="eyebrow">READY / 开始面试</p>
+            <h1>准备进入面试</h1>
+            <p>本次面试需要录制摄像头和麦克风两路媒体。点击“开始面试”后，浏览器会请求摄像头与麦克风权限，请允许后进入面试。</p>
+            <p>录制一旦开始，请勿刷新或关闭页面，否则本次录制将丢失。</p>
+            <div class="stage-gate__checks">
+              <span class="check-item"><AppIcon name="check-circle" />摄像头</span>
+              <span class="check-item"><AppIcon name="check-circle" />麦克风</span>
+              <span class="check-item"><AppIcon name="check-circle" />两路录制</span>
+            </div>
+            <button
+              type="button"
+              class="btn btn--primary btn--lg"
+              data-testid="start-interview"
+              :aria-busy="roomStarting"
+              :disabled="roomStarting"
+              @click="startRoom"
+            >
+              <AppIcon name="play" />{{ roomStarting ? '正在准备…' : '开始面试' }}
+            </button>
+          </div>
+        </div>
       </section>
 
-      <template v-else>
-        <div class="interview-page__body">
-          <section class="interview-page__stage" aria-label="面试题目">
-            <QuestionPanel :question="question" />
-            <CameraPreview :stream="media?.camera ?? null" />
-            <p v-if="ending" class="interview-page__ending" data-testid="interview-ending">
-              正在结束面试，等待录制上传完成…
+      <div v-else class="stage-main stage-main--interview">
+        <div class="interview-workspace">
+          <section class="interview-camera" aria-label="面试摄像头主画面">
+            <CameraPreview :stream="media?.camera ?? null" label="摄像头 · 主画面" />
+            <span class="interview-camera__label"><AppIcon name="camera" />摄像头 · 主画面</span>
+            <span v-if="recordersActive" class="interview-camera__rec">REC</span>
+            <span class="interview-camera__hint">请正视摄像头，保持上半身可见</span>
+          </section>
+
+          <section class="interview-transcript">
+            <div class="interview-transcript__head">
+              <span>实时转写 · 仅本人可见</span>
+              <span v-if="liveAsrText" class="interview-transcript__live">识别中</span>
+              <span v-else class="interview-transcript__live">等待发言</span>
+            </div>
+            <p class="interview-transcript__text">
+              {{ liveAsrText || '开始作答后，实时转写会显示在这里；只有本人与课程老师组可见。' }}
             </p>
           </section>
 
-          <aside class="interview-page__sidebar">
-            <InterviewTimer :remaining-ms="remainingMs" />
+          <footer class="stage-dock interview-dock" role="toolbar" aria-label="面试控制">
+            <div class="stage-dock__group">
+              <span class="device-pill device-pill--ok"><AppIcon name="mic" /><span class="mic-level" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></span>
+              <span class="device-pill device-pill--ok"><AppIcon name="camera" />摄像头正常</span>
+              <span class="device-pill device-pill--ok"><AppIcon name="wifi" />网络稳定</span>
+            </div>
+            <span class="stage-dock__selected">
+              剩余 <strong>{{ remainingLabel }}</strong>
+            </span>
+            <div class="stage-dock__status">
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                data-testid="next-question"
+                :disabled="nextDisabled"
+                @click="nextQuestion"
+              >
+                <AppIcon name="skip-forward" />下一题
+              </button>
+              <button
+                type="button"
+                class="btn btn--danger btn--sm"
+                data-testid="end-interview"
+                :disabled="baseDisabled"
+                @click="endInterview"
+              >
+                {{ ending ? '结束中…' : '结束面试' }}
+              </button>
+            </div>
+          </footer>
+        </div>
+
+        <aside class="stage-aside interview-aside-scroll">
+          <section class="question-card">
+            <div class="question-card__head">
+              <strong>{{ question ? `第 ${question.order} 题` : '面试题目' }}</strong>
+              <div class="question-dots">
+                <span
+                  v-for="dot in questionDots"
+                  :key="dot"
+                  class="question-dot"
+                  :class="{ 'is-active': dot === question?.order }"
+                ></span>
+              </div>
+            </div>
+            <QuestionPanel :question="question" />
+            <div class="question-card__foot">
+              <InterviewTimer :remaining-ms="remainingMs" />
+              <div class="device-strip">
+                <span><AppIcon name="check-circle" />摄像头</span>
+                <span><AppIcon name="check-circle" />麦克风</span>
+                <span><AppIcon name="check-circle" />网络</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="interview-flow">
+            <div class="interview-flow__head">
+              <span>面试流程</span>
+              <span>{{ question?.total ?? 0 }} 题</span>
+            </div>
+            <div class="interview-flow__list">
+              <div
+                v-for="item in flowItems"
+                :key="item.order"
+                class="interview-flow__item"
+                :class="{ 'is-active': item.active, 'is-done': item.done }"
+              >
+                <span class="interview-flow__num">{{ item.order }}</span>
+                <span>{{ item.label }} · {{ item.active ? '作答中' : item.done ? '已完成' : '待开始' }}</span>
+              </div>
+              <div v-if="flowItems.length === 0" class="field-hint">等待题目加载…</div>
+            </div>
+          </section>
+
+          <section class="stage-panel interview-dialogue-panel">
             <DialoguePanel
               :session-id="sessionId"
               :students="room.students"
               :live-text="liveAsrText"
               :refresh-token="dialogueRefreshToken"
             />
-          </aside>
-        </div>
+          </section>
 
-        <footer class="interview-page__controls" role="toolbar" aria-label="面试控制">
-          <button
-            type="button"
-            class="interview-page__button"
-            data-testid="next-question"
-            :disabled="nextDisabled"
-            @click="nextQuestion"
-          >
-            下一题
-          </button>
-          <button
-            type="button"
-            class="interview-page__button interview-page__button--danger"
-            data-testid="end-interview"
-            :disabled="baseDisabled"
-            @click="endInterview"
-          >
-            {{ ending ? '结束中…' : '结束面试' }}
-          </button>
-        </footer>
-      </template>
+          <p v-if="ending" class="interview-page__ending" data-testid="interview-ending">
+            正在进入回看与提交…
+          </p>
+        </aside>
+      </div>
     </div>
   </ImmersiveLayout>
 </template>
+
+<style src="../../styles/pages/interview.css"></style>
+<style src="../../styles/pages/classroom.css"></style>
 
 <style scoped>
 .interview-page {
@@ -899,118 +978,71 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
 }
 
-.interview-page__alert {
-  flex: none;
-}
-
-.interview-page__failure-message {
-  margin: 4px 0 0;
-}
-
-.interview-page__gate {
-  display: flex;
-  max-width: 600px;
-  margin: auto;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 28px;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-radius: 16px;
-  background: rgba(15, 23, 42, 0.86);
-}
-
-.interview-page__gate-title {
-  margin: 0;
-  font-size: 20px;
-}
-
-.interview-page__gate-text {
-  margin: 0;
-  color: #cbd5e1;
-  line-height: 1.6;
-}
-
-.interview-page__body {
+.interview-page__alerts {
   display: grid;
-  min-height: 0;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) 200px;
-  gap: 12px;
+  flex: none;
+  gap: 8px;
+  padding: 10px 12px 0;
 }
 
-.interview-page__stage {
-  position: relative;
-  display: flex;
-  min-height: 0;
+.interview-aside-scroll {
+  overflow-y: auto;
+}
+
+.interview-dialogue-panel {
+  padding: 12px 14px;
 }
 
 .interview-page__ending {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
   margin: 0;
-  padding: 6px 14px;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: rgba(2, 6, 23, 0.8);
-  color: #cbd5e1;
-  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: var(--r-pill);
+  background: rgba(7, 16, 14, 0.86);
+  color: var(--stage-muted);
+  font-size: 10.5px;
+  text-align: center;
 }
 
-.interview-page__sidebar {
+.stage-gate {
   display: flex;
   min-height: 0;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.interview-page__controls {
-  display: flex;
-  flex: none;
+  flex: 1;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.86);
+  justify-content: center;
+  padding: 24px;
 }
 
-.interview-page__button {
-  padding: 6px 14px;
-  border: 1px solid rgba(148, 163, 184, 0.3);
-  border-radius: 8px;
-  background: rgba(148, 163, 184, 0.12);
-  color: #e5e7eb;
-  font-size: 13px;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
+.stage-gate__panel {
+  width: min(620px, 100%);
 }
 
-.interview-page__button:hover:not(:disabled) {
-  border-color: rgba(96, 165, 250, 0.7);
-  background: rgba(59, 130, 246, 0.18);
+.stage-gate__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 30px;
 }
 
-.interview-page__button:disabled {
-  cursor: default;
-  opacity: 0.45;
+.stage-gate__body h1 {
+  margin: 0;
+  color: var(--stage-text);
+  font-size: 28px;
 }
 
-.interview-page__button--danger {
-  margin-left: auto;
-  border-color: rgba(248, 113, 113, 0.55);
-  background: rgba(185, 28, 28, 0.24);
+.stage-gate__body p {
+  margin: 0;
+  color: var(--stage-muted);
+  font-size: 11.5px;
+  line-height: 1.7;
 }
 
-.interview-page__button--danger:hover:not(:disabled) {
-  border-color: rgba(248, 113, 113, 0.9);
-  background: rgba(185, 28, 28, 0.38);
+.stage-gate__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin: 4px 0 8px;
 }
 </style>

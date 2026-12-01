@@ -16,6 +16,8 @@ import java.util.Collection;
  */
 public final class CoursePolicy {
     public static final int MAX_NAME_LENGTH = 150;
+    public static final int MAX_CODE_LENGTH = 50;
+    public static final int MAX_DESCRIPTION_LENGTH = 500;
 
     private CoursePolicy() {
     }
@@ -29,6 +31,30 @@ public final class CoursePolicy {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "课程名称不能超过 150 个字符");
         }
         return name;
+    }
+
+    /** Optional course code; blank becomes null. */
+    public static String normalizeCode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String code = raw.trim();
+        if (code.length() > MAX_CODE_LENGTH) {
+            throw new DomainException(ErrorCode.VALIDATION_ERROR, "课程编码不能超过 50 个字符");
+        }
+        return code;
+    }
+
+    /** Optional course description; blank becomes null. */
+    public static String normalizeDescription(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String description = raw.trim();
+        if (description.length() > MAX_DESCRIPTION_LENGTH) {
+            throw new DomainException(ErrorCode.VALIDATION_ERROR, "课程简介不能超过 500 个字符");
+        }
+        return description;
     }
 
     public static void requireMajorSelection(Collection<MajorId> majorIds) {

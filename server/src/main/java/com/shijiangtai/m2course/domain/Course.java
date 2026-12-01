@@ -27,6 +27,8 @@ public final class Course {
     private final Set<MajorId> majorIds;
     private final List<CourseTeacher> teachers;
     private String name;
+    private String code;
+    private String description;
     private CourseStatus status;
     private Instant endAt;
     private Instant archivedAt;
@@ -37,6 +39,8 @@ public final class Course {
             SchoolId schoolId,
             AccountId createdBy,
             String name,
+            String code,
+            String description,
             CourseStatus status,
             Instant endAt,
             Instant archivedAt,
@@ -48,6 +52,8 @@ public final class Course {
         this.schoolId = Objects.requireNonNull(schoolId, "schoolId");
         this.createdBy = Objects.requireNonNull(createdBy, "createdBy");
         this.name = Objects.requireNonNull(name, "name");
+        this.code = code;
+        this.description = description;
         this.status = Objects.requireNonNull(status, "status");
         this.endAt = endAt;
         this.archivedAt = archivedAt;
@@ -66,11 +72,26 @@ public final class Course {
             Collection<MajorId> majorIds,
             Instant endAt,
             Instant now) {
+        return create(id, schoolId, creator, name, null, null, majorIds, endAt, now);
+    }
+
+    public static Course create(
+            CourseId id,
+            SchoolId schoolId,
+            AccountId creator,
+            String name,
+            String code,
+            String description,
+            Collection<MajorId> majorIds,
+            Instant endAt,
+            Instant now) {
         Course course = new Course(
                 id,
                 schoolId,
                 creator,
                 CoursePolicy.normalizeName(name),
+                CoursePolicy.normalizeCode(code),
+                CoursePolicy.normalizeDescription(description),
                 CourseStatus.ACTIVE,
                 endAt,
                 null,
@@ -95,14 +116,44 @@ public final class Course {
             Instant updatedAt,
             Collection<MajorId> majorIds,
             Collection<CourseTeacher> teachers) {
+        return restore(id, schoolId, createdBy, name, null, null, status, endAt, archivedAt,
+                createdAt, updatedAt, majorIds, teachers);
+    }
+
+    public static Course restore(
+            CourseId id,
+            SchoolId schoolId,
+            AccountId createdBy,
+            String name,
+            String code,
+            String description,
+            CourseStatus status,
+            Instant endAt,
+            Instant archivedAt,
+            Instant createdAt,
+            Instant updatedAt,
+            Collection<MajorId> majorIds,
+            Collection<CourseTeacher> teachers) {
         return new Course(
-                id, schoolId, createdBy, name, status, endAt, archivedAt,
+                id, schoolId, createdBy, name, code, description, status, endAt, archivedAt,
                 createdAt, updatedAt, majorIds, teachers);
     }
 
     public void rename(String newName, Instant now) {
         CoursePolicy.requireEditable(this, now);
         this.name = CoursePolicy.normalizeName(newName);
+        this.updatedAt = now;
+    }
+
+    public void changeCode(String newCode, Instant now) {
+        CoursePolicy.requireEditable(this, now);
+        this.code = CoursePolicy.normalizeCode(newCode);
+        this.updatedAt = now;
+    }
+
+    public void changeDescription(String newDescription, Instant now) {
+        CoursePolicy.requireEditable(this, now);
+        this.description = CoursePolicy.normalizeDescription(newDescription);
         this.updatedAt = now;
     }
 
@@ -217,6 +268,14 @@ public final class Course {
 
     public String name() {
         return name;
+    }
+
+    public String code() {
+        return code;
+    }
+
+    public String description() {
+        return description;
     }
 
     public CourseStatus status() {

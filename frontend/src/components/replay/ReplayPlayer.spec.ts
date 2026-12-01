@@ -138,6 +138,7 @@ describe('ReplayPlayer', () => {
           event('e2', 'student.answer', 6000),
           event('e3', 'discipline.event', 7000),
           event('e4', 'interview.question_shown', 8000),
+          event('e5', 'teacher.intent_classified', 9000),
         ],
       },
     })
@@ -170,6 +171,8 @@ describe('ReplayPlayer', () => {
 
     await wrapper.get('[data-testid="event-filter-all"]').trigger('click')
     expect(wrapper.find('[data-testid="event-item-e1"]').exists()).toBe(true)
+    // Classifier debug rows stay out of the review timeline.
+    expect(wrapper.find('[data-testid="event-item-e5"]').exists()).toBe(false)
     wrapper.unmount()
   })
 

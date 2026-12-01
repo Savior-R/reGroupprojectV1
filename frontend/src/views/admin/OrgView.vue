@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import type { UploadRequestOptions } from 'element-plus'
 import {
   apiMessage,
   createClass,
@@ -17,10 +16,14 @@ import {
   updateMajor,
 } from '../../api/auth'
 import type { ClassView, ImportErrorRow, MajorView, SchoolView } from '../../api/auth'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
 
 /**
  * 学校与组织（FR-M1-04 / 03 §3.9 /admin/org）：
- * 专业 / 班级维护，停用不删除；M1-F-02 按原型 V1.5——新增与编辑均在独立弹窗完成，
+ * 专业 / 班级维护，停用不删除；新增与编辑均在独立弹窗完成，
  * 列表提供分页与空态，导入失败按行展示。
  */
 
@@ -29,7 +32,6 @@ const majors = ref<MajorView[]>([])
 const classes = ref<ClassView[]>([])
 const selectedMajor = ref<string>('')
 
-// 分页（前端分页，数据量小；接口全量返回）
 const majorPage = ref(1)
 const classPage = ref(1)
 const pageSize = 8
@@ -40,7 +42,10 @@ const pagedClasses = computed(() =>
   classes.value.slice((classPage.value - 1) * pageSize, classPage.value * pageSize),
 )
 
-// 弹窗状态：新增 / 编辑共用
+const activeMajorCount = computed(() => majors.value.filter((major) => major.active).length)
+const activeClassCount = computed(() => classes.value.filter((item) => item.active).length)
+const inactiveMajorCount = computed(() => majors.value.length - activeMajorCount.value)
+
 const majorDialogVisible = ref(false)
 const majorDialogTitle = ref('新增专业')
 const editingMajorId = ref<string | null>(null)
@@ -51,15 +56,21 @@ const classDialogTitle = ref('新增班级')
 const editingClassId = ref<string | null>(null)
 const classForm = reactive({ majorId: '', grade: '', name: '', active: true })
 
-// 导入失败明细
 const importErrors = ref<ImportErrorRow[]>([])
 const importErrorVisible = ref(false)
 const importErrorTitle = ref('')
+const lastImport = ref<{ type: 'major' | 'class'; total: number; created: number; updated: number } | null>(null)
+
+const majorFileInput = ref<HTMLInputElement | null>(null)
+const classFileInput = ref<HTMLInputElement | null>(null)
+const importMenuVisible = ref(false)
 
 async function reload(): Promise<void> {
   school.value = await currentSchool().catch(() => null)
   majors.value = await listAdminMajors().catch(() => [])
   classes.value = await listAdminClasses(selectedMajor.value || undefined).catch(() => [])
+  majorPage.value = 1
+  classPage.value = 1
 }
 
 function openMajorDialog(major?: MajorView): void {
@@ -103,13 +114,13 @@ async function toggleMajor(major: MajorView): Promise<void> {
   }
 }
 
-function openClassDialog(classItem?: ClassView): void {
-  editingClassId.value = classItem?.id ?? null
-  classDialogTitle.value = classItem ? '编辑班级' : '新增班级'
-  classForm.majorId = classItem?.major_id ?? selectedMajor.value ?? ''
-  classForm.grade = classItem?.grade ?? ''
-  classForm.name = classItem?.name ?? ''
-  classForm.active = classItem?.active ?? true
+function openClassDialog(item?: ClassView): void {
+  editingClassId.value = item?.id ?? null
+  classDialogTitle.value = item ? '编辑班级' : '新增班级'
+  classForm.majorId = item?.major_id ?? selectedMajor.value ?? ''
+  classForm.grade = item?.grade ?? ''
+  classForm.name = item?.name ?? ''
+  classForm.active = item?.active ?? true
   classDialogVisible.value = true
 }
 
@@ -143,15 +154,18 @@ async function filterByMajor(): Promise<void> {
   classes.value = await listAdminClasses(selectedMajor.value || undefined)
 }
 
-async function handleImport(
-  type: 'major' | 'class',
-  options: UploadRequestOptions,
-): Promise<void> {
+async function handleImport(type: 'major' | 'class', file: File): Promise<void> {
   try {
     const result =
       type === 'major'
-        ? await importMajors(options.file as File)
-        : await importClasses(options.file as File)
+        ? await importMajors(file)
+        : await importClasses(file)
+    lastImport.value = {
+      type,
+      total: result.total,
+      created: result.created,
+      updated: result.updated,
+    }
     ElMessage.success(
       `导入完成：共 ${result.total} 行，新增 ${result.created}，更新 ${result.updated}`,
     )
@@ -168,8 +182,37 @@ async function handleImport(
   }
 }
 
-const uploadMajor = (options: UploadRequestOptions): Promise<void> => handleImport('major', options)
-const uploadClass = (options: UploadRequestOptions): Promise<void> => handleImport('class', options)
+function onMajorFile(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) {
+    void handleImport('major', file)
+  }
+}
+
+function onClassFile(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file) {
+    void handleImport('class', file)
+  }
+}
+
+function openImportMenu(): void {
+  importMenuVisible.value = true
+}
+
+function triggerMajorImport(): void {
+  importMenuVisible.value = false
+  majorFileInput.value?.click()
+}
+
+function triggerClassImport(): void {
+  importMenuVisible.value = false
+  classFileInput.value?.click()
+}
 
 async function downloadTemplate(type: 'major' | 'class'): Promise<void> {
   try {
@@ -183,242 +226,408 @@ onMounted(reload)
 </script>
 
 <template>
-  <div class="org-page">
-    <h2>学校与组织</h2>
-    <p class="tip">
-      当前学校：{{ school?.name ?? '未创建' }}；专业与班级停用后不再出现在注册选项，已有学生关系保留。
-      新增与编辑均在弹窗内完成。
-    </p>
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">ORGANIZATION / 学校与组织</p>
+        <h1 class="page-title">学校与组织</h1>
+        <p class="page-lead">
+          当前学校：{{ school?.name ?? '未创建' }}。专业与班级停用后不再出现在注册选项，已有学生关系保留。
+        </p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn btn--secondary" @click="downloadTemplate('major')">
+          <AppIcon name="download" />下载模板
+        </button>
+        <button type="button" class="btn btn--primary" @click="openImportMenu">
+          <AppIcon name="upload" />导入组织
+        </button>
+      </div>
+    </header>
 
-    <el-row :gutter="16">
-      <el-col :span="11">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <span>专业（{{ majors.length }}）</span>
-              <div class="header-actions">
-                <el-button link type="primary" size="small" @click="downloadTemplate('major')">
-                  下载模板
-                </el-button>
-                <el-upload
-                  :show-file-list="false"
-                  accept=".csv,.xlsx,.xls"
-                  :http-request="uploadMajor"
-                >
-                  <el-button size="small" plain>导入 CSV / Excel</el-button>
-                </el-upload>
-                <el-button type="primary" size="small" @click="openMajorDialog()">新增专业</el-button>
-              </div>
+    <div class="stat-strip org-stat-strip">
+      <div class="stat">
+        <div class="stat__label">专业</div>
+        <div class="stat__value">{{ majors.length }}</div>
+        <div class="stat__meta">启用 {{ activeMajorCount }} · 停用 {{ inactiveMajorCount }}</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">班级</div>
+        <div class="stat__value">{{ classes.length }}</div>
+        <div class="stat__meta">启用 {{ activeClassCount }}</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">专业筛选</div>
+        <div class="stat__value">{{ selectedMajor ? 1 : majors.length }}</div>
+        <div class="stat__meta">{{ selectedMajor ? '当前查看单个专业' : '全部专业' }}</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">最近导入</div>
+        <div class="stat__value">{{ lastImport ? lastImport.total : '—' }}</div>
+        <div class="stat__meta">{{ lastImport ? (lastImport.type === 'major' ? '专业导入' : '班级导入') : '暂无本次导入' }}</div>
+      </div>
+    </div>
+
+    <div class="org-layout">
+      <div class="org-main">
+        <section class="org-card">
+          <div class="org-card__head">
+            <div>
+              <h2>专业</h2>
+              <p>停用后不再出现在注册选项；已有课程/教师关系保留。</p>
             </div>
-          </template>
-          <el-table :data="pagedMajors" size="small" class="table" empty-text="暂无专业，点击「新增专业」创建">
-            <el-table-column prop="name" label="专业" />
-            <el-table-column label="状态" width="80">
-              <template #default="{ row }">
-                <el-tag :type="row.active ? 'success' : 'info'" size="small">
-                  {{ row.active ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="130">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="openMajorDialog(row)">编辑</el-button>
-                <el-button link type="primary" @click="toggleMajor(row)">
-                  {{ row.active ? '停用' : '启用' }}
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <el-pagination
-            v-model:current-page="majorPage"
-            :page-size="pageSize"
-            :total="majors.length"
-            layout="prev, pager, next"
-            small
-            class="pager"
-          />
-        </el-card>
-      </el-col>
-
-      <el-col :span="13">
-        <el-card>
-          <template #header>
-            <div class="card-header">
-              <span>班级（{{ classes.length }}）</span>
-              <div class="header-actions">
-                <el-button link type="primary" size="small" @click="downloadTemplate('class')">
-                  下载模板
-                </el-button>
-                <el-upload
-                  :show-file-list="false"
-                  accept=".csv,.xlsx,.xls"
-                  :http-request="uploadClass"
-                >
-                  <el-button size="small" plain>导入 CSV / Excel</el-button>
-                </el-upload>
-                <el-button type="primary" size="small" @click="openClassDialog()">新增班级</el-button>
-              </div>
+            <div class="org-card__actions">
+              <button type="button" class="btn btn--ghost btn--sm" @click="downloadTemplate('major')">下载模板</button>
+              <button type="button" class="btn btn--secondary btn--sm" @click="triggerMajorImport">
+                <AppIcon name="upload" />导入
+              </button>
+              <button type="button" class="btn btn--primary btn--sm" @click="openMajorDialog()">
+                <AppIcon name="plus" />新增专业
+              </button>
             </div>
-          </template>
-
-          <div class="row filter">
-            <el-select
-              v-model="selectedMajor"
-              placeholder="按专业筛选"
-              clearable
-              class="select"
-              @change="filterByMajor"
-            >
-              <el-option
-                v-for="major in majors"
-                :key="major.id"
-                :label="major.name"
-                :value="major.id"
-              />
-            </el-select>
           </div>
+          <EmptyState v-if="majors.length === 0" description="暂无专业，点击「新增专业」创建" icon="book" />
+          <template v-else>
+            <div class="table-wrap">
+              <table class="table table--compact">
+                <thead>
+                  <tr><th>专业</th><th>状态</th><th class="actions">操作</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="major in pagedMajors" :key="major.id" :class="{ 'row-muted': !major.active }">
+                    <td>
+                      <div class="org-name">
+                        <span class="org-name__mark">{{ major.name.slice(0, 1) }}</span>
+                        <strong>{{ major.name }}</strong>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="badge" :class="major.active ? 'badge--success' : ''">
+                        {{ major.active ? '启用' : '停用' }}
+                      </span>
+                    </td>
+                    <td class="actions">
+                      <button type="button" class="btn btn--ghost btn--xs" @click="openMajorDialog(major)">编辑</button>
+                      <button type="button" class="btn btn--ghost btn--xs" @click="toggleMajor(major)">
+                        {{ major.active ? '停用' : '启用' }}
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="list-foot">
+              <span class="list-foot__info">共 {{ majors.length }} 个专业 · 显示 {{ pagedMajors.length }}</span>
+              <AppPagination v-model:page="majorPage" :page-size="pageSize" :total="majors.length" label="专业分页" />
+            </div>
+          </template>
+        </section>
 
-          <el-table :data="pagedClasses" size="small" class="table" empty-text="暂无班级，点击「新增班级」创建">
-            <el-table-column prop="major_name" label="专业" />
-            <el-table-column prop="grade" label="年级" width="80" />
-            <el-table-column prop="name" label="班名" />
-            <el-table-column label="状态" width="80">
-              <template #default="{ row }">
-                <el-tag :type="row.active ? 'success' : 'info'" size="small">
-                  {{ row.active ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="70">
-              <template #default="{ row }">
-                <el-button link type="primary" @click="openClassDialog(row)">编辑</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <el-pagination
-            v-model:current-page="classPage"
-            :page-size="pageSize"
-            :total="classes.length"
-            layout="prev, pager, next"
-            small
-            class="pager"
-          />
-        </el-card>
-      </el-col>
-    </el-row>
+        <section class="org-card">
+          <div class="org-card__head">
+            <div>
+              <h2>班级</h2>
+              <p>班级必须属于专业与年级；学生注册时按学校 / 专业 / 年级匹配。</p>
+            </div>
+            <div class="org-card__actions">
+              <button type="button" class="btn btn--ghost btn--sm" @click="downloadTemplate('class')">下载模板</button>
+              <button type="button" class="btn btn--secondary btn--sm" @click="triggerClassImport">
+                <AppIcon name="upload" />导入
+              </button>
+              <button type="button" class="btn btn--primary btn--sm" @click="openClassDialog()">
+                <AppIcon name="plus" />新增班级
+              </button>
+            </div>
+          </div>
+          <div class="org-filter">
+            <select v-model="selectedMajor" class="select" aria-label="按专业筛选班级" @change="filterByMajor">
+              <option value="">全部专业</option>
+              <option v-for="major in majors" :key="major.id" :value="major.id">{{ major.name }}</option>
+            </select>
+          </div>
+          <EmptyState v-if="classes.length === 0" description="暂无班级，点击「新增班级」创建" icon="grid" />
+          <template v-else>
+            <div class="table-wrap">
+              <table class="table table--compact">
+                <thead>
+                  <tr><th>班级</th><th>专业</th><th class="num">年级</th><th>状态</th><th class="actions">操作</th></tr>
+                </thead>
+                <tbody>
+                  <tr v-for="item in pagedClasses" :key="item.id" :class="{ 'row-muted': !item.active }">
+                    <td class="strong">{{ item.name }}</td>
+                    <td>{{ item.major_name ?? '—' }}</td>
+                    <td class="num">{{ item.grade }}</td>
+                    <td>
+                      <span class="badge" :class="item.active ? 'badge--success' : ''">
+                        {{ item.active ? '启用' : '停用' }}
+                      </span>
+                    </td>
+                    <td class="actions">
+                      <button type="button" class="btn btn--ghost btn--xs" @click="openClassDialog(item)">编辑</button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="list-foot">
+              <span class="list-foot__info">共 {{ classes.length }} 个班级 · 显示 {{ pagedClasses.length }}</span>
+              <AppPagination v-model:page="classPage" :page-size="pageSize" :total="classes.length" label="班级分页" />
+            </div>
+          </template>
+        </section>
+      </div>
 
-    <!-- 专业新增 / 编辑弹窗 -->
-    <el-dialog v-model="majorDialogVisible" :title="majorDialogTitle" width="420px">
-      <el-form label-width="72px">
-        <el-form-item label="专业名称">
-          <el-input v-model="majorForm.name" maxlength="100" placeholder="如：汉语言文学" />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-switch v-model="majorForm.active" active-text="启用" inactive-text="停用" />
-        </el-form-item>
-      </el-form>
+      <aside class="side-stack">
+        <section class="side-card">
+          <div class="school-mark">
+            <span class="school-mark__seal">{{ (school?.name ?? '学校').slice(0, 2) }}</span>
+            <div class="school-mark__main">
+              <strong>{{ school?.name ?? '未创建学校' }}</strong>
+              <span>管理员账号 · 学校组织数据</span>
+            </div>
+          </div>
+          <dl class="school-meta">
+            <div class="school-meta__row"><dt>学校 ID</dt><dd class="mono">{{ school?.school_id ?? '—' }}</dd></div>
+            <div class="school-meta__row"><dt>专业</dt><dd>{{ majors.length }} 个</dd></div>
+            <div class="school-meta__row"><dt>班级</dt><dd>{{ classes.length }} 个</dd></div>
+            <div class="school-meta__row"><dt>启用专业</dt><dd>{{ activeMajorCount }} 个</dd></div>
+          </dl>
+        </section>
+
+        <section class="side-card">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h2 class="card-title">导入组织</h2>
+              <p class="card-sub">CSV / XLSX · 整批校验</p>
+            </div>
+          </div>
+          <div class="import-zone" @click="openImportMenu">
+            <AppIcon name="upload" />
+            <strong>选择导入类型</strong>
+            <span>专业 / 班级 · CSV / Excel，≤ 10 MB</span>
+          </div>
+          <div class="import-history">
+            <div v-if="lastImport" class="import-item">
+              <AppIcon name="check-circle" />
+              <div class="import-item__main">
+                <strong>{{ lastImport.type === 'major' ? '专业导入' : '班级导入' }}</strong>
+                <span>共 {{ lastImport.total }} 条 · 新增 {{ lastImport.created }} · 更新 {{ lastImport.updated }}</span>
+              </div>
+            </div>
+            <div v-else class="import-item">
+              <AppIcon name="info" />
+              <div class="import-item__main">
+                <strong>尚未导入</strong>
+                <span>选择文件后在这里显示本次结果</span>
+              </div>
+            </div>
+            <div class="import-actions">
+              <button type="button" class="btn btn--ghost btn--xs" @click="triggerMajorImport">导入专业</button>
+              <button type="button" class="btn btn--ghost btn--xs" @click="triggerClassImport">导入班级</button>
+            </div>
+            <button
+              v-if="importErrors.length > 0"
+              type="button"
+              class="btn btn--ghost btn--sm btn--block"
+              @click="importErrorVisible = true"
+            >
+              查看上次导入错误
+            </button>
+          </div>
+        </section>
+
+        <section class="side-card">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h2 class="card-title">操作提示</h2>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="org-tips">
+              <span>· 停用专业 / 班级不会删除历史关系。</span>
+              <span>· 导入整批校验，任意一行失败则整批不写入。</span>
+              <span>· 只维护组织数据；管理员不参与任务与评测。</span>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <input ref="majorFileInput" type="file" accept=".csv,.xlsx,.xls" hidden @change="onMajorFile">
+    <input ref="classFileInput" type="file" accept=".csv,.xlsx,.xls" hidden @change="onClassFile">
+
+    <AppModal v-model="importMenuVisible" title="导入组织" subtitle="选择导入专业或班级，整批校验">
+      <div class="import-menu">
+        <button type="button" class="import-menu__item" @click="triggerMajorImport">
+          <AppIcon name="book" />
+          <strong>导入专业</strong>
+          <span>使用专业模板，上传 CSV / Excel</span>
+        </button>
+        <button type="button" class="import-menu__item" @click="triggerClassImport">
+          <AppIcon name="grid" />
+          <strong>导入班级</strong>
+          <span>使用班级模板，上传 CSV / Excel</span>
+        </button>
+      </div>
+    </AppModal>
+
+    <AppModal v-model="majorDialogVisible" :title="majorDialogTitle" subtitle="专业名称在本校范围内唯一">
+      <div class="form-grid">
+        <label class="field span-2">
+          <span class="label">专业名称 <span class="req">*</span></span>
+          <input v-model="majorForm.name" class="input" maxlength="100" placeholder="例如：汉语言文学（师范）">
+        </label>
+        <label class="field span-2">
+          <span class="label">状态</span>
+          <select v-model="majorForm.active" class="select">
+            <option :value="true">启用</option>
+            <option :value="false">停用</option>
+          </select>
+        </label>
+      </div>
+      <div class="alert alert--info org-modal-alert">
+        <AppIcon name="info" />
+        <div>停用专业后，它不再出现在注册选项；已有学生、课程与教师关系保留。</div>
+      </div>
       <template #footer>
-        <el-button @click="majorDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveMajor">保存</el-button>
+        <button type="button" class="btn btn--secondary" @click="majorDialogVisible = false">取消</button>
+        <button type="button" class="btn btn--primary" @click="saveMajor">
+          <AppIcon name="check" />保存专业
+        </button>
       </template>
-    </el-dialog>
+    </AppModal>
 
-    <!-- 班级新增 / 编辑弹窗 -->
-    <el-dialog v-model="classDialogVisible" :title="classDialogTitle" width="460px">
-      <el-form label-width="72px">
-        <el-form-item label="专业">
-          <el-select v-model="classForm.majorId" placeholder="选择专业" class="dialog-select">
-            <el-option
+    <AppModal v-model="classDialogVisible" :title="classDialogTitle" subtitle="班级必须属于启用中的专业与年级">
+      <div class="form-grid">
+        <label class="field span-2">
+          <span class="label">班级名称 <span class="req">*</span></span>
+          <input v-model="classForm.name" class="input" maxlength="100" placeholder="例如：语文2401">
+        </label>
+        <label class="field span-2">
+          <span class="label">所属专业 <span class="req">*</span></span>
+          <select v-model="classForm.majorId" class="select">
+            <option value="">请选择专业</option>
+            <option
               v-for="major in majors.filter((item) => item.active || item.id === classForm.majorId)"
               :key="major.id"
-              :label="major.name"
               :value="major.id"
-            />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="年级">
-          <el-input v-model="classForm.grade" placeholder="如：2024" />
-        </el-form-item>
-        <el-form-item label="班名">
-          <el-input v-model="classForm.name" maxlength="100" placeholder="如：语文2401" />
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-switch v-model="classForm.active" active-text="启用" inactive-text="停用" />
-        </el-form-item>
-      </el-form>
+            >
+              {{ major.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="label">年级 <span class="req">*</span></span>
+          <input v-model="classForm.grade" class="input" placeholder="例如：2024">
+        </label>
+        <label class="field">
+          <span class="label">状态</span>
+          <select v-model="classForm.active" class="select">
+            <option :value="true">启用</option>
+            <option :value="false">停用</option>
+          </select>
+        </label>
+      </div>
+      <div class="alert alert--info org-modal-alert">
+        <AppIcon name="info" />
+        <div>班级停用后不再出现在注册与选课匹配中；已有学生关系保留。</div>
+      </div>
       <template #footer>
-        <el-button @click="classDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveClass">保存</el-button>
+        <button type="button" class="btn btn--secondary" @click="classDialogVisible = false">取消</button>
+        <button type="button" class="btn btn--primary" @click="saveClass">
+          <AppIcon name="check" />保存班级
+        </button>
       </template>
-    </el-dialog>
+    </AppModal>
 
-    <!-- 导入失败明细 -->
-    <el-dialog v-model="importErrorVisible" :title="importErrorTitle" width="560px">
-      <p class="tip">整批未写入。修正以下行后重新上传即可。</p>
-      <el-table :data="importErrors" size="small" max-height="320">
-        <el-table-column prop="row" label="行号" width="70" />
-        <el-table-column prop="column" label="列" width="110" />
-        <el-table-column prop="message" label="问题" />
-      </el-table>
-    </el-dialog>
+    <AppModal v-model="importErrorVisible" :title="importErrorTitle" subtitle="整批未写入 · 修正后重新上传">
+      <div class="table-wrap">
+        <table class="table table--compact">
+          <thead><tr><th>行号</th><th>列</th><th>问题</th></tr></thead>
+          <tbody>
+            <tr v-for="(row, index) in importErrors" :key="`${row.row}-${index}`">
+              <td class="mono">{{ row.row }}</td>
+              <td>{{ row.column }}</td>
+              <td>{{ row.message }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn--primary" @click="importErrorVisible = false">关闭</button>
+      </template>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/admin-org.css"></style>
+
 <style scoped>
-.org-page {
-  padding: 24px;
+.org-stat-strip {
+  margin-bottom: 22px;
 }
 
-h2 {
-  margin: 0 0 4px;
-  color: var(--el-text-color-primary);
+.org-filter {
+  padding: 12px 18px 0;
 }
 
-.tip {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  margin-bottom: 16px;
+.org-filter .select {
+  width: 200px;
 }
 
-.row {
+.org-modal-alert {
+  margin-top: 14px;
+}
+
+.org-tips {
+  display: grid;
+  gap: 7px;
+  color: var(--text-3);
+  font-size: 9.5px;
+  line-height: 1.6;
+}
+
+.import-actions {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 12px;
+  gap: 4px;
+  margin-top: 8px;
 }
 
-.table {
-  width: 100%;
+.import-menu {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.select {
-  width: 180px;
+.import-menu__item {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
 }
 
-.dialog-select {
-  width: 100%;
+.import-menu__item:hover {
+  border-color: var(--brand);
+  background: var(--brand-wash);
 }
 
-.filter {
-  margin-bottom: 12px;
+.import-menu__item [data-icon] > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--brand);
 }
 
-.pager {
-  margin-top: 12px;
-  justify-content: flex-end;
+.import-menu__item strong {
+  font-size: 12px;
 }
 
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+.import-menu__item span {
+  color: var(--text-3);
+  font-size: 9.5px;
 }
 </style>

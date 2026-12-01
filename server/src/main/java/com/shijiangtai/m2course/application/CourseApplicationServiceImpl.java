@@ -4,12 +4,14 @@ import com.shijiangtai.m2course.application.command.CourseQuery;
 import com.shijiangtai.m2course.application.command.CourseSearchCriteria;
 import com.shijiangtai.m2course.application.command.CreateCourseCommand;
 import com.shijiangtai.m2course.application.command.UpdateCourseCommand;
+import com.shijiangtai.m2course.application.port.CourseAuditLogRepository;
 import com.shijiangtai.m2course.application.port.CourseEventPublisher;
 import com.shijiangtai.m2course.application.port.CourseMemberRepository;
 import com.shijiangtai.m2course.application.port.CourseRepository;
 import com.shijiangtai.m2course.application.port.M1DirectoryPort;
 import com.shijiangtai.m2course.application.port.M1DirectoryPort.AccountSnapshot;
 import com.shijiangtai.m2course.application.port.M1DirectoryPort.MajorSnapshot;
+import com.shijiangtai.m2course.application.view.CourseAuditLogView;
 import com.shijiangtai.m2course.application.view.CourseCardView;
 import com.shijiangtai.m2course.application.view.CourseDetailView;
 import com.shijiangtai.m2course.application.view.MajorBrief;
@@ -30,6 +32,7 @@ import com.shijiangtai.shared.domain.DomainException;
 import com.shijiangtai.shared.domain.ErrorCode;
 import com.shijiangtai.shared.domain.PageResult;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -56,6 +59,7 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
     private final CourseEventPublisher eventPublisher;
     private final ClockProvider clock;
     private final IdGenerator idGenerator;
+    private final CourseAuditLogRepository auditLogRepository;
 
     public CourseApplicationServiceImpl(
             CourseRepository courseRepository,
@@ -63,13 +67,31 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
             M1DirectoryPort directory,
             CourseEventPublisher eventPublisher,
             ClockProvider clock,
-            IdGenerator idGenerator) {
+            IdGenerator idGenerator,
+            CourseAuditLogRepository auditLogRepository) {
         this.courseRepository = courseRepository;
         this.memberRepository = memberRepository;
         this.directory = directory;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.idGenerator = idGenerator;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TeacherBrief> teacherCandidates(
+            CurrentUser user, Collection<MajorId> majorIds) {
+        if (user.type() != AccountType.TEACHER && user.type() != AccountType.ADMIN) {
+            throw new DomainException(ErrorCode.ROLE_NOT_ALLOWED, "仅教师或管理员可查看教师候选");
+        }
+        if (majorIds == null || majorIds.isEmpty()) {
+            return List.of();
+        }
+        Set<MajorId> unique = new LinkedHashSet<>(majorIds);
+        return directory.findTeachersByMajors(user.schoolId(), unique).stream()
+                .map(account -> new TeacherBrief(account.id().value(), account.username()))
+                .toList();
     }
 
     @Override
@@ -87,21 +109,34 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         if (courseRepository.existsNameInSchool(user.schoolId(), name)) {
             throw new DomainException(ErrorCode.COURSE_NAME_TAKEN, "课程名称在本校已存在");
         }
+        String code = CoursePolicy.normalizeCode(command.code());
+        if (code != null && courseRepository.existsCodeInSchool(user.schoolId(), code)) {
+            throw new DomainException(ErrorCode.COURSE_CODE_TAKEN, "课程编码在本校已存在");
+        }
 
         Course course = Course.create(
                 new CourseId(idGenerator.nextId()),
                 user.schoolId(),
                 user.accountId(),
                 name,
+                code,
+                CoursePolicy.normalizeDescription(command.description()),
                 majorIds,
                 command.endAt(),
                 now);
+        addInitialTeachers(course, command.teacherIds(), user, now);
         try {
             courseRepository.save(course);
         } catch (DataIntegrityViolationException exception) {
-            // 并发建课绕过 existsNameInSchool 预检时，由唯一约束兜底转为 409。
+            // 并发建课绕过预检时，由唯一约束兜底转为 409。
+            if (code != null) {
+                throw new DomainException(ErrorCode.COURSE_CODE_TAKEN, "课程编码在本校已存在");
+            }
             throw new DomainException(ErrorCode.COURSE_NAME_TAKEN, "课程名称在本校已存在");
         }
+        auditLogRepository.record(
+                course.id(), user.accountId(), "COURSE_CREATED",
+                "创建课程「" + course.name() + "」", now);
         return toDetail(user, course, now);
     }
 
@@ -120,13 +155,45 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
             }
             course.rename(name, now);
         }
+        if (command.code().present()) {
+            String code = CoursePolicy.normalizeCode(command.code().value());
+            if (code != null && !code.equals(course.code())
+                    && courseRepository.existsCodeInSchool(course.schoolId(), code)) {
+                throw new DomainException(ErrorCode.COURSE_CODE_TAKEN, "课程编码在本校已存在");
+            }
+            course.changeCode(code, now);
+        }
+        if (command.description().present()) {
+            course.changeDescription(command.description().value(), now);
+        }
         if (command.endAt().present()) {
             course.changeEndAt(command.endAt().value(), now);
         }
         try {
             courseRepository.save(course);
         } catch (DataIntegrityViolationException exception) {
+            if (command.code().present()) {
+                throw new DomainException(ErrorCode.COURSE_CODE_TAKEN, "课程编码在本校已存在");
+            }
             throw new DomainException(ErrorCode.COURSE_NAME_TAKEN, "课程名称在本校已存在");
+        }
+        List<String> changed = new ArrayList<>();
+        if (command.name().present()) {
+            changed.add("名称");
+        }
+        if (command.code().present()) {
+            changed.add("编码");
+        }
+        if (command.description().present()) {
+            changed.add("简介");
+        }
+        if (command.endAt().present()) {
+            changed.add("结束日期");
+        }
+        if (!changed.isEmpty()) {
+            auditLogRepository.record(
+                    course.id(), user.accountId(), "COURSE_UPDATED",
+                    "修改课程" + String.join(" / ", changed), now);
         }
         return toDetail(user, course, now);
     }
@@ -140,8 +207,12 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         if (course.isArchived()) {
             return;
         }
-        course.archive(clock.now());
+        Instant now = clock.now();
+        course.archive(now);
         courseRepository.save(course);
+        auditLogRepository.record(
+                course.id(), user.accountId(), "COURSE_ARCHIVED",
+                "归档课程「" + course.name() + "」", now);
         eventPublisher.publishAfterCommit(new CourseArchivedEvent(course.id()));
     }
 
@@ -154,8 +225,21 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         if (!course.isArchived()) {
             return;
         }
-        course.restoreToActive(clock.now());
+        Instant now = clock.now();
+        course.restoreToActive(now);
         courseRepository.save(course);
+        auditLogRepository.record(
+                course.id(), user.accountId(), "COURSE_RESTORED",
+                "恢复课程「" + course.name() + "」", now);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CourseAuditLogView> auditLogs(
+            CurrentUser user, CourseId courseId, int limit) {
+        Course course = loadCourse(courseId);
+        CoursePolicy.requireMembersReadRight(user, course);
+        return auditLogRepository.findRecent(courseId, limit);
     }
 
     @Override
@@ -249,6 +333,36 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         }
     }
 
+    /** Adds the optional initial teacher group selected on the create page. */
+    private void addInitialTeachers(
+            Course course, List<AccountId> teacherIds, CurrentUser user, Instant now) {
+        if (teacherIds == null || teacherIds.isEmpty()) {
+            return;
+        }
+        Set<AccountId> unique = new LinkedHashSet<>(teacherIds);
+        unique.remove(user.accountId());
+        for (AccountId teacherId : unique) {
+            if (teacherId == null) {
+                continue;
+            }
+            AccountSnapshot account = directory.findAccount(teacherId)
+                    .orElseThrow(() -> new DomainException(
+                            ErrorCode.RESOURCE_NOT_FOUND, "教师账号不存在"));
+            if (account.type() != AccountType.TEACHER) {
+                throw new DomainException(ErrorCode.VALIDATION_ERROR, "该账号不是教师");
+            }
+            if (account.schoolId() == null || !account.schoolId().equals(user.schoolId())) {
+                throw new DomainException(ErrorCode.CROSS_SCHOOL_ACCESS, "不能添加其他学校的教师");
+            }
+            Set<MajorId> teacherMajors = Set.copyOf(directory.activeMajorIds(teacherId));
+            if (!course.coversAnyMajor(teacherMajors)) {
+                throw new DomainException(
+                        ErrorCode.COURSE_MAJOR_MISMATCH, "该教师专业与课程专业范围无交集");
+            }
+            course.addTeacher(teacherId, now);
+        }
+    }
+
     private Course loadCourse(CourseId courseId) {
         return courseRepository.findById(courseId)
                 .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "课程不存在"));
@@ -275,6 +389,8 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         return new CourseCardView(
                 course.id().value(),
                 course.name(),
+                course.code(),
+                course.description(),
                 course.status().name().toLowerCase(java.util.Locale.ROOT),
                 course.isEnded(now),
                 course.endAt(),
@@ -305,6 +421,8 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         return new CourseDetailView(
                 course.id().value(),
                 course.name(),
+                course.code(),
+                course.description(),
                 course.schoolId().value(),
                 course.createdBy().value(),
                 course.status().name().toLowerCase(java.util.Locale.ROOT),

@@ -1,6 +1,7 @@
 package com.shijiangtai.m2course.application;
 
 import com.shijiangtai.m2course.application.command.MemberQuery;
+import com.shijiangtai.m2course.application.port.CourseAuditLogRepository;
 import com.shijiangtai.m2course.application.port.CourseEventPublisher;
 import com.shijiangtai.m2course.application.port.CourseMemberRepository;
 import com.shijiangtai.m2course.application.port.CourseRepository;
@@ -53,18 +54,21 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
     private final M1DirectoryPort directory;
     private final CourseEventPublisher eventPublisher;
     private final ClockProvider clock;
+    private final CourseAuditLogRepository auditLogRepository;
 
     public CourseMembershipServiceImpl(
             CourseRepository courseRepository,
             CourseMemberRepository memberRepository,
             M1DirectoryPort directory,
             CourseEventPublisher eventPublisher,
-            ClockProvider clock) {
+            ClockProvider clock,
+            CourseAuditLogRepository auditLogRepository) {
         this.courseRepository = courseRepository;
         this.memberRepository = memberRepository;
         this.directory = directory;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+        this.auditLogRepository = auditLogRepository;
     }
 
     @Override
@@ -113,6 +117,9 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
             // 并发加入绕过预检时由部分唯一索引兜底转为 409。
             throw new DomainException(ErrorCode.DUPLICATE_RESOURCE, "该教师已在课程老师组");
         }
+        auditLogRepository.record(
+                course.id(), user.accountId(), "TEACHER_ADDED",
+                "老师组新增 " + account.username(), now);
     }
 
     @Override
@@ -122,8 +129,13 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         Course course = loadCourseForUpdate(courseId);
         CoursePolicy.requireManageRight(user, course);
         CoursePolicy.requireOpenForMembership(course, now);
+        String name = directory.findAccount(teacherId)
+                .map(AccountSnapshot::username).orElse(teacherId.value().toString());
         course.removeTeacher(teacherId, now);
         courseRepository.save(course);
+        auditLogRepository.record(
+                course.id(), user.accountId(), "TEACHER_REMOVED",
+                "老师组移出 " + name, now);
         eventPublisher.publishAfterCommit(new CourseTeacherRemovedEvent(course.id(), teacherId));
     }
 

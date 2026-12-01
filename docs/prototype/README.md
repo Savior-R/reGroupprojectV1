@@ -162,13 +162,58 @@ python3 -m http.server 4173 --directory docs/prototype
 
 ## 7. 未覆盖 / 待确认
 
-- [ ] 学生工作台是否作为正式路由；
+- [x] 学生工作台是否作为正式路由；2026-11-29 已落地 `/student`（`StudentHomePage.vue`）；
 - [ ] 老师组独立页面（课程详情内已展示成员）；
 - [ ] 训练记录列表 / 详情 / 回看选中页面的完整页面（当前在训练页右侧展示最近记录）；
 - [ ] 移动端 / 平板（按 09 §13 不做）；
 - [ ] 真实图表库（ECharts）与雷达 / 柱状图落地方案；
 - [ ] 无障碍审计与键盘全流程走查（原型已有 focus-visible / reduced-motion / 语义标签，但未做正式审计）；
 - [ ] 原型中的静态数据与 09 / 02 的 DTO 字段逐项对齐（尤其报告、评分、训练记录）。
+
+## 7.1 实现状态（2026-11-29）
+
+> 由架构 owner 统一核对；详细变更与验证见 [2026-11-29 前端路由契约与原型对齐](../team/evidence/2026-11-29-frontend-route-contract-and-prototype.md) 与 [2026-11-29 全站前端按原型重建](../team/evidence/2026-11-29-frontend-prototype-rebuild.md)。
+> `✅` 已按原型落地；`◐` 主体已落地、仍有已知差距；`⬜` 未落地。
+>
+> **2026-11-29 全站重建**：`tokens.css` / `site.css` 已原样导入前端，页面级原型 CSS 抽取到 `frontend/src/styles/pages/`；AppShell、登录 / 注册、学生工作台、任务、课前检查、课程、教师任务 / 评分、题库、训练、成绩、报告、管理员与 403/404 均按本原型重做。现有 API 不足的静态演示字段使用真实字段回退，未伪造数据、未改后端契约。
+
+| 原型页 | 路由 / 组件 | 状态 |
+|---|---|---|
+| `login.html` | `/login` · `LoginView.vue` | ✅ |
+| `register.html` | `/register` · `RegisterView.vue` | ✅ |
+| `security.html` | `/settings/security` · `SecurityView.vue` | ✅ |
+| `errors.html` | `/403`、`/404` · 错误页 | ✅ |
+| `student-home.html` | `/student` · `StudentHomePage.vue` | ✅ 下一件事 / 课程进度 / 最近反馈 / 能力画像 / 快捷入口 |
+| `courses.html` | `/courses` · `CourseListPage.vue` | ✅ |
+| `course-detail.html` | `/courses/:id` · `CourseDetailPage.vue`（含当前任务 / 我的成绩 / 课程任务） | ✅ |
+| `student-tasks.html` | `/student/tasks` · `StudentTasksPage.vue` | ✅ |
+| `student-task-detail.html` | `/student/tasks/:id` · `StudentTaskDetailPage.vue`（含设备 / 共享窗口检查） | ✅ |
+| `classroom.html` | `/student/sessions/:id/classroom` · `ClassroomPage.vue` | ✅ |
+| `interview.html` | `/student/sessions/:id/interview` · `InterviewPage.vue` | ✅ |
+| `review.html` | `/student/sessions/:id/review` · `ReviewPage.vue` | ✅ |
+| `report.html` | `/evaluations/:id/report`、`/submissions/:id/report` · 报告组件 | ✅ |
+| `student-results.html` | `/student/results` · `StudentResultsPage.vue`（按课程聚合） | ✅ |
+| `student-course-results.html` | `/student/results/courses/:courseId` · `StudentCourseResultsPage.vue` | ✅ |
+| `student-training.html` | `/student/training` · `TrainingHomePage.vue` | ✅ |
+| `training-config.html` | `/student/training/config` · `TrainingConfigPage.vue` | ✅ |
+| `student-template-editor.html` | `/student/training/my-templates/new`、`/:templateId/edit` | ✅ |
+| `teacher-tasks.html` | `/teacher/courses/:id/tasks` · `TeacherTaskListPage.vue` | ✅ |
+| `task-editor.html` | `/teacher/courses/:id/tasks/new`、`/:taskId` · `TeacherTaskEditorPage.vue` | ✅ 布局 B / sticky 摘要 / 训练模板引用窗口 |
+| `grading.html` | `/teacher/courses/:id/tasks/:taskId/grading` | ✅ |
+| `stats.html` | `/teacher/courses/:id/tasks/:taskId/stats` | ✅ |
+| `question-bank.html` | `/teacher/question-bank` · `QuestionBankPage.vue` | ✅ |
+| `teacher-training.html` | `/teacher/training/templates` | ✅ |
+| `teacher-template-detail.html` | `/teacher/training/templates/:templateId` | ✅ 发布记录 + 关联任务 |
+| `teacher-template-editor.html` | `/teacher/training/templates/new` | ✅ |
+| `admin-org.html` | `/admin/org` · `OrgView.vue` | ✅ |
+| `admin-teachers.html` | `/admin/teachers` · `TeachersView.vue` | ✅ |
+| `teacher-course-create.html` | `/courses/new` · `CourseCreatePage.vue` | ✅ 课程名称 / 编码 / 简介、专业范围、建课老师组、预览与确认 |
+| `question-categories.html` | `/teacher/question-bank/categories` | ✅ |
+| `teacher-course-students.html` | `/teacher/courses/:id/students` | ✅ 含学生成绩抽屉 |
+| `admin-course-detail.html` | `/admin/courses/:id` · `AdminCourseDetailPage.vue` | ✅ 概览 / 学生 / 老师组 / 元数据变更 |
+| `student-training.html#records` | `/student/training/records` | ✅ 独立记录页 |
+
+- 正式验收仍需 E2E-01—06 与无障碍审计；原型静态数据的字段对齐见 09 / 02 / 07。
 
 ## 8. 归属与评审
 

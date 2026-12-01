@@ -1,0 +1,237 @@
+.tasks-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .tasks-main {
+      display: grid;
+      gap: 16px;
+    }
+
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .filters .input {
+      max-width: 260px;
+    }
+
+    .filters .select {
+      width: 140px;
+    }
+
+    .filters__spacer {
+      flex: 1;
+    }
+
+    .task-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .task-cell strong {
+      color: var(--text);
+      font-family: var(--font-serif);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .task-cell span {
+      color: var(--text-3);
+      font-size: 9px;
+      font-family: var(--font-mono);
+    }
+
+    .task-mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-2);
+      font-size: 10.5px;
+      white-space: nowrap;
+    }
+
+    .task-mode [data-icon] svg {
+      width: 13px;
+      height: 13px;
+      color: var(--accent);
+    }
+
+    .submit-progress {
+      min-width: 110px;
+    }
+
+    .submit-progress__head {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+    }
+
+    .submit-progress .progress {
+      height: 4px;
+    }
+
+    .avg-score {
+      color: var(--brand);
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .avg-score--muted {
+      color: var(--text-3);
+      font-family: var(--font-sans);
+      font-size: 10px;
+      font-weight: 400;
+    }
+
+    /* Aside */
+    .side-stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    .side-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-1);
+    }
+
+    .side-card .card-head,
+    .side-card .card-body {
+      padding: 16px 18px;
+    }
+
+    .course-meta {
+      display: grid;
+      gap: 0;
+    }
+
+    .course-meta__row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 10.5px;
+    }
+
+    .course-meta__row:last-child {
+      border-bottom: 0;
+    }
+
+    .course-meta__row dt {
+      color: var(--text-3);
+    }
+
+    .course-meta__row dd {
+      margin: 0;
+      color: var(--text);
+      font-weight: 500;
+      text-align: right;
+    }
+
+    .recent-list {
+      display: grid;
+      gap: 0;
+    }
+
+    .recent {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 9px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .recent:last-child {
+      border-bottom: 0;
+    }
+
+    .recent__main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .recent__main strong {
+      display: block;
+      overflow: hidden;
+      color: var(--text);
+      font-size: 10.5px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .recent__main span {
+      display: block;
+      margin-top: 1px;
+      color: var(--text-3);
+      font-size: 9px;
+    }
+
+    .quick-links {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .quick-link {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      color: var(--text-2);
+      font-size: 10px;
+    }
+
+    .quick-link:hover {
+      border-color: var(--brand);
+      background: var(--brand-wash);
+      color: var(--brand);
+    }
+
+    .quick-link [data-icon] svg {
+      width: 13px;
+      height: 13px;
+    }
+
+    @media (max-width: 1180px) {
+      .tasks-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .side-stack {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 860px) {
+      .side-stack {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .table .actions .action-danger {
+      color: var(--danger);
+    }
+
+    .table .actions .action-danger:hover {
+      color: var(--danger-700);
+    }

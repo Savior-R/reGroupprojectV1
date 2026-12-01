@@ -125,7 +125,8 @@ class ReplayContractTest {
 
         assertThat(json.propertyNames()).containsExactlyInAnyOrder(
                 "id", "speaker_type", "speaker_ref", "source", "kind", "text",
-                "start_ms", "end_ms", "at_ms", "confidence", "status");
+                "start_ms", "end_ms", "at_ms", "confidence", "status",
+                "dialogue_id", "turn");
         assertThat(json.get("id").asString()).isEqualTo(TEXT_ID.toString());
         assertThat(json.get("speaker_type").asString()).isEqualTo("teacher");
         assertThat(json.get("speaker_ref").asString()).isEqualTo(SPEAKER_ID.toString());
@@ -153,11 +154,14 @@ class ReplayContractTest {
         json.propertyNames().forEach(keys::add);
         assertThat(keys).containsExactlyInAnyOrder(
                 "id", "speaker_type", "speaker_ref", "source", "kind", "text",
-                "start_ms", "end_ms", "at_ms", "confidence", "status");
+                "start_ms", "end_ms", "at_ms", "confidence", "status",
+                "dialogue_id", "turn");
         assertThat(json.get("speaker_ref").isNull()).isTrue();
         assertThat(json.get("start_ms").isNull()).isTrue();
         assertThat(json.get("end_ms").isNull()).isTrue();
         assertThat(json.get("confidence").isNull()).isTrue();
+        assertThat(json.get("dialogue_id").isNull()).isTrue();
+        assertThat(json.get("turn").isNull()).isTrue();
     }
 
     private JsonNode tree(Object value) {

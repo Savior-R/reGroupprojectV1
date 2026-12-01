@@ -45,7 +45,8 @@ public class TaskRequestMapper {
                         ? List.of()
                         : request.virtualStudents().stream().map(this::toSpec).toList(),
                 request.questionConfig() == null
-                        ? null : toQuestionConfig(request.questionConfig()));
+                        ? null : toQuestionConfig(request.questionConfig()),
+                request.sourceTrainingTemplateId());
     }
 
     public UpdateTaskCommand toCommand(JsonNode body) {

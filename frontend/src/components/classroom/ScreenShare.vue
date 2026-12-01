@@ -2,18 +2,15 @@
 import { onMounted, ref, watch } from 'vue'
 
 /**
- * Shared-screen main stage (09 §6.5). The page owns the acquired stream; this
- * component only attaches it to a muted, inline, autoplaying `<video>`.
+ * Shared-screen main stage (09 §6.5). The parent positions it inside
+ * `.room-screen`; this component only attaches the screen stream.
  */
-
 const props = withDefaults(
   defineProps<{
     stream?: MediaStream | null
-    label?: string
   }>(),
   {
     stream: null,
-    label: '共享屏幕',
   },
 )
 
@@ -58,23 +55,20 @@ onMounted(attach)
       data-testid="screen-video"
     />
     <span v-if="!stream" class="screen-share__placeholder">等待屏幕共享…</span>
-    <span v-else class="screen-share__label">{{ label }}</span>
   </div>
 </template>
 
 <style scoped>
 .screen-share {
-  position: relative;
+  position: absolute;
+  inset: 0;
   display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 12px;
-  background: #020617;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(224, 164, 74, 0.08), transparent 55%),
+    var(--stage-0);
 }
 
 .screen-share__video {
@@ -85,18 +79,7 @@ onMounted(attach)
 
 .screen-share__placeholder {
   position: absolute;
-  color: #94a3b8;
-  font-size: 14px;
-}
-
-.screen-share__label {
-  position: absolute;
-  left: 12px;
-  top: 10px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(2, 6, 23, 0.65);
-  color: #cbd5e1;
-  font-size: 12px;
+  color: var(--stage-muted);
+  font-size: 11px;
 }
 </style>

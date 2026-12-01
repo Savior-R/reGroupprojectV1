@@ -1,7 +1,7 @@
 # 02 API 与实时协议
 
 > 上位文档：[需求规格说明书](../requirements/需求规格说明书.md)、[00 总体设计](00-总体设计.md)、[01 数据模型与迁移](01-数据模型与迁移.md)
-> 版本：V2.0（对话与教师意图事件）　状态：第一版契约冻结　更新日期：2026-11-21
+> 版本：V2.1（M2 课程元数据 / 教候 / 审计）　状态：第一版契约冻结　更新日期：2026-11-29
 > 范围：M1—M7；M8 暂缓
 > 风格：REST / JSON + WebSocket + Redis Streams；Java 提供公开 API，Python 只提供内部 AI API
 
@@ -277,7 +277,9 @@ POST /api/v1/auth/oauth/wechat/register
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/api/v1/courses` | `course:read` | 课程列表；按角色过滤 |
-| POST | `/api/v1/courses` | `course:create` | 教师创建课程 |
+| GET | `/api/v1/courses/teacher-candidates` | `course:read` | 建课老师组候选；`major_ids` 必填，同校同专业教师 |
+| GET | `/api/v1/courses/{course_id}/audit-logs` | `course:read` | 最近课程元数据变更；`limit` 默认 3，最大 50；老师组 / 管理员可读 |
+| POST | `/api/v1/courses` | `course:create` | 教师创建课程；`name` / `major_ids` 必填，`code` / `description` / `teacher_ids` / `end_at` 可选 |
 | GET | `/api/v1/courses/{course_id}` | `course:read` | 课程详情 |
 | PATCH | `/api/v1/courses/{course_id}` | `course:manage` | 编辑名称 / `end_at` |
 | POST | `/api/v1/courses/{course_id}/archive` | `course:archive` | 管理员归档 |

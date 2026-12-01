@@ -1,24 +1,13 @@
 <script setup lang="ts">
 import { computed, onUnmounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElEmpty,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElPagination,
-  ElSelect,
-  ElTable,
-  ElTableColumn,
-  ElTag,
-} from 'element-plus'
-import M7PageHeader from './M7PageHeader.vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import AppDrawer from '../../components/common/AppDrawer.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import ReplayPage from '../replay/ReplayPage.vue'
 import {
   batchSaveTeacherScores,
@@ -46,9 +35,9 @@ import {
   modeLabel,
   round1,
   statusLabel,
-  statusTagType,
   STUDENT_STATUS_LABELS,
 } from './ui'
+import { getTeacherTask } from '../../api/tasks'
 import { ApiError } from '../../types/api'
 
 /**
@@ -60,11 +49,11 @@ import { ApiError } from '../../types/api'
  */
 
 const route = useRoute()
-const courseId = computed(() => String(route.params.courseId ?? ''))
 const taskId = computed(() => String(route.params.taskId ?? ''))
 
 const config = ref<GradingConfigView | null>(null)
 const data = ref<GradingResponse | null>(null)
+const taskTitle = ref('')
 const loading = ref(true)
 const errorMessage = ref('')
 const errorCode = ref('')
@@ -127,6 +116,11 @@ async function load(showLoading = true): Promise<void> {
     config.value = nextConfig
     data.value = nextPage
     mergeClassChoices(nextPage.items)
+    if (!taskTitle.value) {
+      getTeacherTask(taskId.value)
+        .then((task) => { taskTitle.value = task.topic })
+        .catch(() => undefined)
+    }
     syncPolling()
   } catch (error) {
     stopPolling()
@@ -202,6 +196,27 @@ const gradeError = ref('')
 
 function rowStatus(row: unknown): string {
   return effectiveStatus(row as GradingRow)
+}
+
+function numberFromEvent(event: Event): number | undefined {
+  const raw = (event.target as HTMLInputElement).value
+  return raw === '' ? undefined : Number(raw)
+}
+
+function statusBadge(status: string): string {
+  if (status === 'completed') {
+    return 'badge badge--success'
+  }
+  if (status === 'pending_ai' || status === 'ai_partial' || status === 'ai_failed') {
+    return 'badge badge--warning'
+  }
+  if (status === 'pending_teacher') {
+    return 'badge badge--accent'
+  }
+  if (status === 'in_progress') {
+    return 'badge badge--info'
+  }
+  return 'badge'
 }
 
 function openGrade(requestRow: unknown): void {
@@ -696,526 +711,660 @@ void load()
 </script>
 
 <template>
-  <div class="m7-page">
-    <M7PageHeader
-      title="任务评分"
-      :subtitle="config ? `${modeLabel(config.mode)} · 权重 ${config.ai_weight} / ${config.teacher_weight} · ${config.scoring_mode === 'dimension' ? '维度模式' : '总分模式'}` : undefined"
-      :course-id="courseId"
-      :task-id="taskId"
-    />
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">GRADING / 任务评分</p>
+        <h1 class="page-title">{{ taskTitle ? `${taskTitle} · 任务评分` : '任务评分' }}</h1>
+        <p class="page-lead">
+          <template v-if="config">
+            {{ modeLabel(config.mode) }} · 权重 {{ config.ai_weight }} / {{ config.teacher_weight }} ·
+            {{ config.scoring_mode === 'dimension' ? '维度评分模式' : '总分评分模式' }}。只统计已完成评分的最终分。
+          </template>
+          <template v-else>教师评分、批量评分与最终分合成。</template>
+        </p>
+      </div>
+      <div class="head-actions">
+        <button type="button" class="btn btn--secondary" @click="openConfig">
+          <AppIcon name="sliders" />评分配置
+        </button>
+        <button type="button" class="btn btn--secondary" :disabled="exporting" @click="exportCsv">
+          <AppIcon name="download" />{{ exporting ? '导出中…' : '导出 CSV' }}
+        </button>
+        <button type="button" class="btn btn--primary" @click="openBatch">
+          <AppIcon name="edit" />批量评分
+        </button>
+      </div>
+    </header>
 
-    <ElAlert
-      v-if="errorMessage"
-      type="error"
-      :closable="false"
-      show-icon
-      class="m7-alert"
-    >
-      <template #title>{{ errorMessage }}</template>
-      <p v-if="errorCode" class="m7-error-code">错误码：{{ errorCode }}</p>
-      <p v-if="errorCode === 'FORBIDDEN' || errorCode === 'TEACHER_NOT_IN_GROUP'" class="m7-error-code">
-        请切换到教师视角后重试。
-      </p>
-      <ElButton size="small" @click="load()">重试</ElButton>
-    </ElAlert>
+    <div v-if="errorMessage" class="alert alert--danger grading-state" role="alert">
+      <AppIcon name="alert-triangle" />
+      <div>
+        <div class="alert__title">{{ errorMessage }}</div>
+        <p v-if="errorCode" class="field-hint">错误码：{{ errorCode }}</p>
+        <button type="button" class="btn btn--secondary btn--sm" @click="load()">重试</button>
+      </div>
+    </div>
 
-    <p v-else-if="loading" class="m7-state">加载中…</p>
+    <LoadingState v-else-if="loading" text="正在加载评分名单…" />
 
     <template v-else-if="config">
-      <ElCard shadow="never" class="m7-card">
-        <div class="m7-toolbar">
-          <div class="m7-toolbar__meta">
-            <ElTag type="info">{{ modeLabel(config.mode) }}</ElTag>
-            <span>AI / 教师权重：{{ config.ai_weight }} / {{ config.teacher_weight }}</span>
-            <span>打分模式：{{ config.scoring_mode === 'dimension' ? '维度分' : '总分' }}</span>
-            <ElTag :type="config.locked_at ? 'warning' : 'success'" size="small">
-              {{ config.locked_at ? '已锁定' : '未锁定' }}
-            </ElTag>
+      <div v-if="summary" class="stat-strip grading-stat-strip">
+        <div class="stat"><div class="stat__label">分配</div><div class="stat__value">{{ summary.assigned }}</div><div class="stat__meta">名学生</div></div>
+        <div class="stat"><div class="stat__label">提交</div><div class="stat__value">{{ summary.submitted }}</div><div class="stat__meta">已提交</div></div>
+        <div class="stat"><div class="stat__label">已完成</div><div class="stat__value">{{ summary.completed }}</div><div class="stat__meta">含教师评分</div></div>
+        <div class="stat"><div class="stat__label">待 AI</div><div class="stat__value stat__value--accent">{{ summary.pending_ai }}</div><div class="stat__meta">评测队列中</div></div>
+        <div class="stat"><div class="stat__label">待教师</div><div class="stat__value stat__value--accent">{{ summary.pending_teacher }}</div><div class="stat__meta">需要人工评分</div></div>
+        <div class="stat"><div class="stat__label">未提交</div><div class="stat__value">{{ summary.not_submitted }}</div><div class="stat__meta">保留行</div></div>
+      </div>
+
+      <div class="grading-toolbar">
+        <select v-model="classId" class="select" aria-label="班级筛选" @change="applyFilters">
+          <option value="">全部班级</option>
+          <option v-for="item in classChoices" :key="item.value" :value="item.value">{{ item.label }}</option>
+        </select>
+        <select v-model="statusFilter" class="select" aria-label="状态筛选" @change="applyFilters">
+          <option value="">全部状态</option>
+          <option v-for="item in statusChoices" :key="item.value" :value="item.value">{{ item.label }}</option>
+        </select>
+        <label class="input-affix grading-search">
+          <AppIcon name="search" />
+          <input v-model="keyword" class="input" type="search" placeholder="学生姓名 / 账号 ID" aria-label="搜索学生" @keyup.enter="applyFilters">
+        </label>
+        <button type="button" class="btn btn--secondary btn--sm" @click="applyFilters">筛选</button>
+        <button type="button" class="btn btn--ghost btn--sm" @click="resetFilters">重置</button>
+        <span class="grading-toolbar__spacer"></span>
+        <span class="field-hint">共 {{ data?.total ?? 0 }} 人 · 按提交时间排序</span>
+      </div>
+
+      <div class="card">
+        <EmptyState v-if="rows.length === 0" description="暂无分配学生" icon="users" />
+        <template v-else>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>学生</th>
+                  <th>班级</th>
+                  <th>提交时间</th>
+                  <th class="num">AI</th>
+                  <th class="num">教师</th>
+                  <th class="num">最终</th>
+                  <th>状态</th>
+                  <th class="actions">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(row, index) in rows" :key="row.student_account_id">
+                  <td>
+                    <div class="student-cell">
+                      <span class="avatar avatar--sm" :class="['avatar--cinnabar', 'avatar--gold', 'avatar--blue', 'avatar--ink'][index % 4]">
+                        {{ row.student_name.slice(0, 1) }}
+                      </span>
+                      <div class="student-cell__main">
+                        <strong>{{ row.student_name }}</strong>
+                        <span v-if="row.student_status !== 'active'">{{ STUDENT_STATUS_LABELS[row.student_status] ?? row.student_status }}</span>
+                        <span v-else>{{ row.student_account_id.slice(0, 8) }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{{ row.class_name }}</td>
+                  <td class="score-mono">{{ row.submitted_at ? formatTime(row.submitted_at) : '—' }}</td>
+                  <td class="num">
+                    <router-link
+                      v-if="row.ai?.evaluation_id"
+                      class="report-link"
+                      :to="{ path: `/evaluations/${row.ai.evaluation_id}/report`, query: { from: route.fullPath } }"
+                    >
+                      {{ formatScore(row.ai?.total_score) }} <AppIcon name="external" />
+                    </router-link>
+                    <span v-else class="score-mono score-mono--muted">{{ formatScore(row.ai?.total_score) }}</span>
+                  </td>
+                  <td class="num"><span class="score-mono">{{ formatScore(row.teacher_score?.teacher_total) }}</span></td>
+                  <td class="num"><span class="final-score" :class="{ 'final-score--muted': row.final?.final_total == null }">{{ formatScore(row.final?.final_total) }}</span></td>
+                  <td><span :class="statusBadge(rowStatus(row))">{{ statusLabel(rowStatus(row)) }}</span></td>
+                  <td class="actions">
+                    <button
+                      type="button"
+                      class="btn btn--secondary btn--xs"
+                      :disabled="!row.submission_id"
+                      @click="openGrade(row)"
+                    >
+                      评分
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn--ghost btn--xs"
+                      :disabled="!row.session_id"
+                      @click="openReplay(row)"
+                    >
+                      回放
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div class="m7-toolbar__actions">
-            <ElButton @click="openConfig">评分配置</ElButton>
-            <ElButton :loading="exporting" @click="exportCsv">导出 CSV</ElButton>
-            <ElButton type="primary" @click="openBatch">批量评分</ElButton>
-          </div>
-        </div>
-
-        <div v-if="summary" class="m7-summary">
-          <div class="m7-summary__item"><span>分配</span><strong>{{ summary.assigned }}</strong></div>
-          <div class="m7-summary__item"><span>提交</span><strong>{{ summary.submitted }}</strong></div>
-          <div class="m7-summary__item"><span>已完成</span><strong>{{ summary.completed }}</strong></div>
-          <div class="m7-summary__item"><span>待 AI</span><strong>{{ summary.pending_ai }}</strong></div>
-          <div class="m7-summary__item"><span>待教师</span><strong>{{ summary.pending_teacher }}</strong></div>
-          <div class="m7-summary__item"><span>进行中</span><strong>{{ summary.in_progress }}</strong></div>
-        </div>
-
-        <div class="m7-filters">
-          <ElSelect v-model="classId" placeholder="全部班级" clearable style="width: 180px" @change="applyFilters">
-            <ElOption v-for="item in classChoices" :key="item.value" :label="item.label" :value="item.value" />
-          </ElSelect>
-          <ElSelect v-model="statusFilter" placeholder="全部状态" clearable style="width: 160px" @change="applyFilters">
-            <ElOption v-for="item in statusChoices" :key="item.value" :label="item.label" :value="item.value" />
-          </ElSelect>
-          <ElInput v-model="keyword" placeholder="学生姓名 / 账号 ID" clearable style="width: 220px" @keyup.enter="applyFilters" />
-          <ElButton @click="applyFilters">筛选</ElButton>
-          <ElButton @click="resetFilters">重置</ElButton>
-        </div>
-
-        <ElTable :data="rows" row-key="student_account_id" stripe class="m7-table">
-          <ElTableColumn label="学生" min-width="130">
-            <template #default="{ row }">
-              <span>{{ row.student_name }}</span>
-              <ElTag
-                v-if="row.student_status !== 'active'"
-                size="small"
-                type="info"
-                class="m7-inline-tag"
-              >
-                {{ STUDENT_STATUS_LABELS[row.student_status] ?? row.student_status }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn prop="class_name" label="班级" min-width="120" />
-          <ElTableColumn label="提交时间" width="170">
-            <template #default="{ row }">{{ formatTime(row.submitted_at) }}</template>
-          </ElTableColumn>
-          <ElTableColumn label="AI" width="90" align="right">
-            <template #default="{ row }">
-              <span :class="{ 'm7-score--muted': row.ai?.total_score == null }">
-                {{ formatScore(row.ai?.total_score) }}
-              </span>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="教师" width="90" align="right">
-            <template #default="{ row }">{{ formatScore(row.teacher_score?.teacher_total) }}</template>
-          </ElTableColumn>
-          <ElTableColumn label="最终" width="100" align="right">
-            <template #default="{ row }">
-              <strong>{{ formatScore(row.final?.final_total) }}</strong>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="状态" width="130">
-            <template #default="{ row }">
-              <ElTag :type="statusTagType(rowStatus(row))" size="small">
-                {{ statusLabel(rowStatus(row)) }}
-              </ElTag>
-            </template>
-          </ElTableColumn>
-          <ElTableColumn label="操作" width="250" fixed="right">
-            <template #default="{ row }">
-              <ElButton
-                size="small"
-                :disabled="!row.submission_id"
-                @click="openGrade(row)"
-              >
-                评分
-              </ElButton>
-              <ElButton
-                size="small"
-                :disabled="!row.session_id"
-                @click="openReplay(row as GradingRow)"
-              >
-                回放
-              </ElButton>
-              <router-link
-                v-if="row.ai?.evaluation_id"
-                class="m7-report-link"
-                :to="{ path: `/evaluations/${row.ai.evaluation_id}/report`, query: { from: route.fullPath } }"
-              >
-                AI 报告
-              </router-link>
-            </template>
-          </ElTableColumn>
-        </ElTable>
-
-        <ElEmpty v-if="rows.length === 0" description="暂无分配学生" />
-
-        <ElPagination
-          v-if="data && data.total > 0"
-          class="m7-pagination"
-          layout="prev, pager, next, total"
-          :current-page="page"
-          :page-size="size"
-          :total="data.total"
-          @current-change="changePage"
-        />
-      </ElCard>
-    </template>
-
-    <ElDialog v-model="gradeDrawer" title="教师评分" width="560px">
-      <template v-if="selected">
-        <div class="m7-dialog-head">
-          <strong>{{ selected.student_name }}</strong>
-          <span>{{ selected.class_name }}</span>
-        </div>
-        <div class="m7-ai-line">
-          AI：{{ formatScore(selected.ai?.total_score) }}
-          <ElTag size="small" type="info">{{ selected.ai?.status ?? '未创建' }}</ElTag>
-        </div>
-
-        <template v-if="config?.scoring_mode === 'dimension'">
-          <div v-for="dimension in config.dimensions" :key="dimension" class="m7-score-row">
-            <span>{{ dimensionLabel(dimension) }}（权重 {{ config.rubric_weights[dimension] }}）</span>
-            <ElInputNumber
-              v-model="dimensionInputs[dimension]"
-              :min="0"
-              :max="100"
-              :step="0.1"
-              :precision="1"
-              controls-position="right"
+          <div class="list-foot">
+            <span class="list-foot__info">
+              已完成 {{ summary?.completed ?? 0 }} / {{ summary?.submitted ?? 0 }} · 共 {{ data?.total ?? 0 }} 人
+            </span>
+            <AppPagination
+              v-model:page="page"
+              :page-size="size"
+              :total="data?.total ?? 0"
+              label="评分名单分页"
+              @update:page="changePage"
             />
           </div>
         </template>
-        <div v-else class="m7-score-row">
-          <span>教师总分</span>
-          <ElInputNumber
-            v-model="teacherTotalInput"
-            :min="0"
-            :max="100"
-            :step="0.1"
-            :precision="1"
-            controls-position="right"
-          />
+      </div>
+
+      <p class="grading-note">
+        <AppIcon name="info" />
+        <span>AI 分可点击查看 M4 报告；教师评分保存后立即重算最终分。未提交学生保留行并标注，评分按钮禁用。退课 / 移出学生同样保留历史行。</span>
+      </p>
+    </template>
+
+    <AppDrawer v-model="gradeDrawer" title="教师评分" :subtitle="selected ? `${selected.class_name} · ${selected.student_name}` : ''">
+      <template v-if="selected">
+        <div class="drawer-meta">
+          <span class="badge" :class="selected.ai?.status === 'completed' ? 'badge--success' : 'badge--warning'">
+            AI {{ selected.ai?.status ?? '未创建' }}
+          </span>
+          <span class="chip chip--muted">{{ config?.scoring_mode === 'dimension' ? '维度评分' : '总分评分' }}</span>
+          <span class="chip chip--muted">权重 {{ config?.ai_weight }} / {{ config?.teacher_weight }}</span>
+        </div>
+        <div class="ai-line">
+          <div class="ai-line__main">
+            <AppIcon name="sparkles" /><span>AI 总分</span>
+            <span class="ai-line__score">{{ formatScore(selected.ai?.total_score) }}</span>
+          </div>
+          <router-link
+            v-if="selected.ai?.evaluation_id"
+            class="report-link"
+            :to="{ path: `/evaluations/${selected.ai.evaluation_id}/report`, query: { from: route.fullPath } }"
+          >
+            查看 AI 报告 <AppIcon name="external" />
+          </router-link>
         </div>
 
-        <div class="m7-preview">
-          <span>教师总分：<strong>{{ formatScore(teacherTotalPreview) }}</strong></span>
-          <span>最终预览：<strong>{{ finalPreview }}</strong></span>
+        <div v-if="config?.scoring_mode === 'dimension'" class="dimension-inputs">
+          <div v-for="dimension in config.dimensions" :key="dimension" class="dimension-input">
+            <label :for="`grade-${dimension}`">{{ dimensionLabel(dimension) }} <span>· 权重 {{ config.rubric_weights[dimension] }}</span></label>
+            <input
+              :id="`grade-${dimension}`"
+              v-model.number="dimensionInputs[dimension]"
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+            >
+          </div>
+        </div>
+        <div v-else class="dimension-inputs">
+          <div class="dimension-input">
+            <label for="grade-total">教师总分</label>
+            <input id="grade-total" v-model.number="teacherTotalInput" type="number" min="0" max="100" step="0.1">
+          </div>
         </div>
 
-        <ElInput
-          v-model="commentInput"
-          type="textarea"
-          :rows="3"
-          maxlength="1000"
-          show-word-limit
-          placeholder="教师评语（纯文本，最多 1000 字）"
-        />
+        <div class="preview-row">
+          <div class="preview-box"><span>教师总分</span><strong>{{ formatScore(teacherTotalPreview) }}</strong></div>
+          <div class="preview-box preview-box--final"><span>最终预览</span><strong>{{ finalPreview }}</strong></div>
+        </div>
 
-        <ElAlert v-if="gradeError" type="error" :closable="false" class="m7-alert" :title="gradeError" />
+        <label class="field comment-field">
+          <span class="label">教师评语</span>
+          <textarea
+            v-model="commentInput"
+            class="textarea"
+            maxlength="1000"
+            placeholder="写下具体、可执行的建议；学生可见…"
+          ></textarea>
+          <span class="field-hint">{{ commentInput.length }} / 1000 · 纯文本</span>
+        </label>
+
+        <div v-if="gradeError" class="alert alert--danger drawer-alert" role="alert">
+          <AppIcon name="alert-triangle" /><div>{{ gradeError }}</div>
+        </div>
+        <div class="alert alert--info drawer-alert">
+          <AppIcon name="info" />
+          <div><span>AI 未完成时仍可保存教师评分；最终分会显示「待 AI」，完成后自动合成。</span></div>
+        </div>
       </template>
       <template #footer>
-        <ElButton @click="gradeDrawer = false">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="saveGrade">保存</ElButton>
+        <button type="button" class="btn btn--secondary" @click="gradeDrawer = false">取消</button>
+        <button type="button" class="btn btn--primary" :disabled="saving" @click="saveGrade">
+          {{ saving ? '保存中…' : '保存评分' }}
+        </button>
       </template>
-    </ElDialog>
+    </AppDrawer>
 
-    <ElDialog v-model="configDrawer" title="评分配置" width="520px">
+    <AppDrawer v-model="configDrawer" title="评分配置" subtitle="首次评分后锁定权重与打分模式">
       <template v-if="config">
-        <div class="m7-config-row">
-          <span>AI 分权重</span>
-          <ElInputNumber v-model="configAiWeight" :min="0" :max="100" :step="5" :disabled="!config?.can_edit" @change="syncWeights('ai')" />
+        <div v-if="config.locked_at || config.has_scores" class="alert alert--warning">
+          <AppIcon name="alert-triangle" />
+          <div>
+            <div class="alert__title">已锁定</div>
+            <span>该任务已有教师评分；如需修改权重或模式，请先清空全部评分。</span>
+          </div>
         </div>
-        <div class="m7-config-row">
-          <span>教师分权重</span>
-          <ElInputNumber v-model="configTeacherWeight" :min="0" :max="100" :step="5" :disabled="!config?.can_edit" @change="syncWeights('teacher')" />
+        <div v-else class="alert alert--info">
+          <AppIcon name="info" />
+          <div><span>未锁定：修改后将实时重算该任务全部最终分。</span></div>
         </div>
-        <p class="m7-config-total" :class="{ 'm7-config-total--bad': configTotal !== 100 }">
-          合计：{{ configTotal }} / 100
-        </p>
-        <div class="m7-config-row">
-          <span>打分模式</span>
-          <el-radio-group v-model="configMode" :disabled="!config?.can_edit">
-            <el-radio-button value="dimension">维度分</el-radio-button>
-            <el-radio-button value="total">总分</el-radio-button>
-          </el-radio-group>
+        <div class="dimension-inputs config-inputs">
+          <div class="dimension-input">
+            <label for="config-ai">AI 分权重</label>
+            <input
+              id="config-ai"
+              v-model.number="configAiWeight"
+              type="number"
+              min="0"
+              max="100"
+              step="5"
+              :disabled="!config.can_edit"
+              @input="syncWeights('ai')"
+            >
+          </div>
+          <div class="dimension-input">
+            <label for="config-teacher">教师分权重</label>
+            <input
+              id="config-teacher"
+              v-model.number="configTeacherWeight"
+              type="number"
+              min="0"
+              max="100"
+              step="5"
+              :disabled="!config.can_edit"
+              @input="syncWeights('teacher')"
+            >
+          </div>
         </div>
-        <ElAlert
-          v-if="config.locked_at || config.has_scores"
-          type="warning"
-          :closable="false"
-          class="m7-alert"
-          title="首次评分后权重与模式已锁定；如需修改，请先清空全部评分。"
-        />
-        <ElAlert
-          v-else
-          type="info"
-          :closable="false"
-          class="m7-alert"
-          title="未锁定：修改后将实时重算该任务全部最终分。"
-        />
-        <ElAlert v-if="configError" type="error" :closable="false" class="m7-alert" :title="configError" />
-        <ElButton type="danger" plain :loading="clearing" @click="clearScores">清空全部评分</ElButton>
+        <div class="preview-row config-preview">
+          <div class="preview-box" :class="{ 'preview-box--bad': configTotal !== 100 }">
+            <span>权重合计</span><strong>{{ configTotal }}</strong>
+          </div>
+          <div class="preview-box">
+            <span>状态</span><strong class="config-state">{{ config.locked_at || config.has_scores ? '已锁定' : '未锁定' }}</strong>
+          </div>
+        </div>
+        <div class="field config-mode-field">
+          <span class="label">打分模式</span>
+          <div class="segmented">
+            <button
+              type="button"
+              :aria-selected="configMode === 'dimension'"
+              :disabled="!config.can_edit"
+              @click="configMode = 'dimension'"
+            >
+              维度分
+            </button>
+            <button
+              type="button"
+              :aria-selected="configMode === 'total'"
+              :disabled="!config.can_edit"
+              @click="configMode = 'total'"
+            >
+              总分
+            </button>
+          </div>
+        </div>
+        <div v-if="configError" class="alert alert--danger drawer-alert" role="alert">
+          <AppIcon name="alert-triangle" /><div>{{ configError }}</div>
+        </div>
+        <button
+          type="button"
+          class="btn btn--danger config-clear"
+          :disabled="clearing"
+          @click="clearScores"
+        >
+          清空全部评分
+        </button>
       </template>
       <template #footer>
-        <ElButton @click="configDrawer = false">取消</ElButton>
-        <ElButton
-          type="primary"
-          :loading="configSaving"
+        <button type="button" class="btn btn--secondary" @click="configDrawer = false">取消</button>
+        <button
+          type="button"
+          class="btn btn--primary"
           :disabled="!configValid || !config?.can_edit"
           @click="saveConfig"
         >
-          保存
-        </ElButton>
+          {{ configSaving ? '保存中…' : '保存' }}
+        </button>
       </template>
-    </ElDialog>
+    </AppDrawer>
 
-    <ElDialog v-model="batchDrawer" title="批量评分" width="92%" top="4vh">
+    <AppModal v-model="batchDrawer" title="批量评分" subtitle="只提交有变更的行；失败行保留输入并显示原因" wide>
       <template v-if="config">
-        <p class="m7-batch-hint">
-          仅提交有变更的行；成功行立即生效，失败行保留输入并返回原因。前端按 100 行 / 次分批提交。
-        </p>
-        <ElAlert v-if="batchError" type="error" :closable="false" class="m7-alert" :title="batchError" />
-        <p v-if="batchLoading" class="m7-state">加载名单中…</p>
-        <div v-else class="m7-batch-scroll">
-          <ElTable :data="batchRows" row-key="student_account_id" size="small" border>
-            <ElTableColumn prop="student_name" label="学生" width="120" fixed />
-            <ElTableColumn prop="class_name" label="班级" width="120" fixed />
-            <ElTableColumn v-for="dimension in config.dimensions" :key="dimension" :label="dimensionLabel(dimension)" width="130">
-              <template #default="{ row }">
-                <ElInputNumber
-                  v-if="config.scoring_mode === 'dimension'"
-                  :model-value="batchEdits[row.submission_id]?.dimensions[dimension]"
-                  :min="0"
-                  :max="100"
-                  :step="0.1"
-                  :precision="1"
-                  size="small"
-                  controls-position="right"
-                  @update:model-value="(value) => setBatchDimension(row.submission_id, dimension, value)"
-                />
-                <span v-else>—</span>
-              </template>
-            </ElTableColumn>
-            <ElTableColumn v-if="config.scoring_mode === 'total'" label="教师总分" width="140">
-              <template #default="{ row }">
-                <ElInputNumber
-                  :model-value="batchEdits[row.submission_id]?.total"
-                  :min="0"
-                  :max="100"
-                  :step="0.1"
-                  :precision="1"
-                  size="small"
-                  controls-position="right"
-                  @update:model-value="(value) => setBatchTotal(row.submission_id, value)"
-                />
-              </template>
-            </ElTableColumn>
-            <ElTableColumn label="教师总分（计算）" width="130" align="right">
-              <template #default="{ row }">{{ formatScore(batchTotal(row.submission_id)) }}</template>
-            </ElTableColumn>
-            <ElTableColumn label="评语" min-width="220">
-              <template #default="{ row }">
-                <ElInput
-                  :model-value="batchEdits[row.submission_id]?.comment ?? ''"
-                  size="small"
-                  maxlength="1000"
-                  @update:model-value="(value) => setBatchComment(row.submission_id, value)"
-                />
-              </template>
-            </ElTableColumn>
-          </ElTable>
+        <div v-if="batchError" class="alert alert--danger batch-alert" role="alert">
+          <AppIcon name="alert-triangle" /><div>{{ batchError }}</div>
         </div>
-        <div v-if="batchResults.length" class="m7-batch-results">
+        <LoadingState v-if="batchLoading" text="正在加载名单…" inline />
+        <div v-else class="batch-scroll">
+          <table class="table table--compact">
+            <thead>
+              <tr>
+                <th>学生</th>
+                <th>班级</th>
+                <th v-for="dimension in config.dimensions" :key="dimension">{{ dimensionLabel(dimension) }}</th>
+                <th v-if="config.scoring_mode === 'total'">教师总分</th>
+                <th class="num">教师总分（计算）</th>
+                <th>评语</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in batchRows" :key="row.submission_id">
+                <td>{{ row.student_name }}</td>
+                <td>{{ row.class_name }}</td>
+                <td v-for="dimension in config.dimensions" :key="`${row.submission_id}-${dimension}`">
+                  <input
+                    v-if="config.scoring_mode === 'dimension'"
+                    class="input batch-input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    :value="batchEdits[row.submission_id]?.dimensions[dimension]"
+                    @input="setBatchDimension(row.submission_id, dimension, numberFromEvent($event))"
+                  >
+                  <span v-else class="faint">—</span>
+                </td>
+                <td v-if="config.scoring_mode === 'total'">
+                  <input
+                    class="input batch-input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    :value="batchEdits[row.submission_id]?.total"
+                    @input="setBatchTotal(row.submission_id, numberFromEvent($event))"
+                  >
+                </td>
+                <td class="num">{{ formatScore(batchTotal(row.submission_id)) }}</td>
+                <td>
+                  <input
+                    class="input batch-input batch-comment"
+                    type="text"
+                    maxlength="1000"
+                    :value="batchEdits[row.submission_id]?.comment ?? ''"
+                    @input="setBatchComment(row.submission_id, ($event.target as HTMLInputElement).value)"
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="batchResults.length" class="batch-results">
           <div v-for="item in batchResults" :key="item.student">
-            <ElTag :type="item.ok ? 'success' : 'danger'" size="small">{{ item.student }}</ElTag>
-            <span>{{ item.message }}</span>
+            <span class="badge" :class="item.ok ? 'badge--success' : 'badge--danger'">{{ item.student }}</span>
+            <span class="field-hint">{{ item.message }}</span>
           </div>
         </div>
       </template>
       <template #footer>
-        <ElButton @click="batchDrawer = false">关闭</ElButton>
-        <ElButton type="primary" :loading="batchSaving" @click="saveBatch">保存全部</ElButton>
+        <button type="button" class="btn btn--secondary" @click="batchDrawer = false">关闭</button>
+        <button type="button" class="btn btn--primary" :disabled="batchSaving" @click="saveBatch">
+          {{ batchSaving ? '保存中…' : '保存全部' }}
+        </button>
       </template>
-    </ElDialog>
+    </AppModal>
 
-    <ElDialog
-      v-model="replayVisible"
-      :title="`学生回放 · ${replayStudent}`"
-      width="92%"
-      top="4vh"
-      destroy-on-close
-    >
-      <div class="m7-replay-dialog">
+    <AppModal v-model="replayVisible" :title="`学生回放 · ${replayStudent}`" wide>
+      <div class="grading-replay">
         <ReplayPage v-if="replaySessionId" :session-id="replaySessionId" />
       </div>
-    </ElDialog>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/grading.css"></style>
+
 <style scoped>
-.m7-page {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 24px;
-  color: var(--m1-text-regular);
+.grading-stat-strip {
+  margin-bottom: 22px;
 }
 
-.m7-report-link {
-  margin-left: 8px;
-  color: var(--m1-primary);
-  font-size: 12px;
-  text-decoration: none;
-}
-
-.m7-replay-dialog {
-  display: flex;
-  flex-direction: column;
-  height: 74vh;
-  min-height: 420px;
-  overflow: auto;
-}
-
-.m7-report-link:hover {
-  text-decoration: underline;
-}
-
-.m7-card {
-  border: 1px solid var(--m1-border);
-  background: var(--m1-bg-surface);
-}
-
-.m7-state {
-  color: var(--m1-text-secondary);
-}
-
-.m7-alert {
+.grading-state {
   margin: 12px 0;
 }
 
-.m7-error-code {
-  margin: 4px 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.m7-toolbar {
+.grading-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
-.m7-toolbar__meta {
+.grading-toolbar .select {
+  width: 150px;
+}
+
+.grading-search {
+  width: 220px;
+}
+
+.grading-toolbar__spacer {
+  flex: 1;
+}
+
+.grading-note {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.grading-note [data-icon] > svg {
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+.student-cell {
+  display: flex;
   align-items: center;
-  gap: 12px;
-  color: var(--m1-text-secondary);
-  font-size: 13px;
-}
-
-.m7-toolbar__actions {
-  display: flex;
   gap: 8px;
 }
 
-.m7-summary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 10px;
-  margin: 16px 0;
+.student-cell__main {
+  min-width: 0;
 }
 
-.m7-summary__item {
-  padding: 10px 12px;
-  border: 1px solid var(--m1-border);
-  border-radius: 10px;
-  background: var(--m1-bg-subtle);
-}
-
-.m7-summary__item span {
+.student-cell__main strong {
   display: block;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
-.m7-summary__item strong {
-  font-size: 20px;
-  color: var(--m1-accent);
+.student-cell__main span {
+  display: block;
+  color: var(--text-3);
+  font-size: 8.5px;
 }
 
-.m7-filters {
+.grading-toolbar .btn {
+  flex: none;
+}
+
+.drawer-meta {
   display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.ai-line {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--paper-0);
 }
 
-.m7-table {
-  --el-table-bg-color: transparent;
-  --el-table-tr-bg-color: transparent;
-  --el-table-header-bg-color: var(--m1-bg-subtle);
-  --el-table-row-hover-bg-color: var(--m1-bg-hover);
+.ai-line__main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-3);
+  font-size: 10.5px;
 }
 
-.m7-inline-tag {
-  margin-left: 6px;
+.ai-line__main [data-icon] > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
 }
 
-.m7-score--muted {
-  color: var(--m1-text-secondary);
+.ai-line__score {
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 600;
 }
 
-.m7-pagination {
+.dimension-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin-top: 16px;
-  justify-content: flex-end;
 }
 
-.m7-dialog-head {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 8px;
+.dimension-input {
+  display: grid;
+  gap: 5px;
 }
 
-.m7-ai-line {
-  display: flex;
-  align-items: center;
+.dimension-input label {
+  color: var(--text-3);
+  font-size: 9.5px;
+}
+
+.dimension-input label span {
+  color: var(--text-3);
+  font-size: 8px;
+}
+
+.dimension-input input {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.preview-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 12px;
-  color: var(--m1-text-secondary);
+  margin-top: 16px;
 }
 
-.m7-score-row,
-.m7-config-row {
+.preview-box {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 10px;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--paper-0);
+  color: var(--text-3);
+  font-size: 10px;
 }
 
-.m7-preview {
-  display: flex;
-  justify-content: space-between;
-  margin: 14px 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--m1-bg-subtle);
-  color: var(--m1-text-secondary);
+.preview-box strong {
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 600;
 }
 
-.m7-preview strong {
-  color: var(--m1-accent);
+.preview-box--final {
+  border-color: var(--brand-soft);
+  background: var(--brand-wash);
 }
 
-.m7-config-total {
-  margin: 0 0 12px;
-  color: var(--m1-success);
-  font-size: 13px;
+.preview-box--final strong {
+  color: var(--brand);
 }
 
-.m7-config-total--bad {
-  color: var(--m1-danger);
+.preview-box--bad strong {
+  color: var(--danger);
 }
 
-.m7-batch-hint {
-  margin: 0 0 12px;
-  color: var(--m1-text-secondary);
-  font-size: 13px;
+.comment-field {
+  margin-top: 16px;
 }
 
-.m7-batch-scroll {
-  max-height: 58vh;
+.comment-field .textarea {
+  min-height: 84px;
+}
+
+.drawer-alert {
+  margin-top: 14px;
+}
+
+.config-inputs {
+  margin-top: 18px;
+}
+
+.config-preview {
+  margin-top: 14px;
+}
+
+.config-state {
+  font-size: 15px !important;
+}
+
+.config-mode-field {
+  margin-top: 14px;
+}
+
+.config-clear {
+  margin-top: 18px;
+}
+
+.batch-alert {
+  margin-bottom: 12px;
+}
+
+.batch-scroll {
+  max-height: 56vh;
   overflow: auto;
 }
 
-.m7-batch-results {
+.batch-input {
+  height: 30px;
+  min-width: 74px;
+  padding: 0 7px;
+  font-size: 11px;
+}
+
+.batch-comment {
+  min-width: 180px;
+}
+
+.batch-results {
   display: grid;
   gap: 6px;
   margin-top: 12px;
-  font-size: 13px;
-  color: var(--m1-text-secondary);
+}
+
+.grading-replay {
+  min-height: 60vh;
 }
 </style>

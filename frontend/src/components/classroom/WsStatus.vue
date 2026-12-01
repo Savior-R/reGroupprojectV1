@@ -8,7 +8,6 @@ import type { WsFailureReason, WsStatus as WsConnectionStatus } from '../../util
  * `reconnecting` already carries the seconds left in the grace window, so the
  * component renders the countdown without owning a timer.
  */
-
 const props = defineProps<{
   status: WsConnectionStatus | null
 }>()
@@ -28,7 +27,7 @@ const label = computed(() => {
     case 'connecting':
       return '连接中…'
     case 'connected':
-      return '已连接'
+      return 'WS 已连接'
     case 'reconnecting':
       return `重连中，剩余 ${status.secondsLeft} 秒`
     case 'failed':
@@ -43,8 +42,12 @@ const phase = computed(() => props.status?.status ?? 'idle')
 
 <template>
   <span
-    class="ws-status"
-    :class="`ws-status--${phase}`"
+    class="stage-meta__item ws-status"
+    :class="{
+      'stage-meta__item--ok': phase === 'connected',
+      'ws-status--failed': phase === 'failed',
+      'ws-status--reconnecting': phase === 'reconnecting',
+    }"
     data-testid="ws-status"
     role="status"
   >
@@ -55,47 +58,33 @@ const phase = computed(() => props.status?.status ?? 'idle')
 
 <style scoped>
 .ws-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.1);
-  color: #cbd5e1;
-  font-size: 12px;
-  white-space: nowrap;
+  font-size: 10.5px;
 }
 
 .ws-status__dot {
-  width: 8px;
-  height: 8px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--stage-muted);
 }
 
-.ws-status--connected {
-  border-color: rgba(74, 222, 128, 0.45);
-}
-
-.ws-status--connected .ws-status__dot {
-  background: #4ade80;
+.stage-meta__item--ok .ws-status__dot {
+  background: var(--stage-green);
 }
 
 .ws-status--reconnecting {
-  border-color: rgba(250, 204, 21, 0.5);
+  color: var(--stage-amber);
 }
 
 .ws-status--reconnecting .ws-status__dot {
-  background: #facc15;
+  background: var(--stage-amber);
 }
 
 .ws-status--failed {
-  border-color: rgba(248, 113, 113, 0.55);
-  color: #fca5a5;
+  color: var(--stage-red);
 }
 
 .ws-status--failed .ws-status__dot {
-  background: #f87171;
+  background: var(--stage-red);
 }
 </style>
