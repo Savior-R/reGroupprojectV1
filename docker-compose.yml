@@ -1,10 +1,19 @@
 name: shijiangtai
 
+# 统一 Docker 日志轮转：容器仍写 stdout，由 json-file driver 落盘并限制大小，
+# 避免长期运行把宿主机磁盘写满（16-日志与可观测）。
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:18-alpine
     # 开机 / Docker Desktop 重启后自动拉起；数据在命名卷 postgres-data 中
     restart: unless-stopped
+    logging: *default-logging
     environment:
       POSTGRES_DB: shijiangtai
       POSTGRES_USER: shijiangtai
@@ -22,6 +31,7 @@ services:
   flyway:
     profiles: ["migrate"]
     image: flyway/flyway:12
+    logging: *default-logging
     depends_on:
       postgres: { condition: service_healthy }
     volumes:
@@ -37,6 +47,7 @@ services:
   flyway-demo:
     profiles: ["demo"]
     image: flyway/flyway:12
+    logging: *default-logging
     depends_on:
       postgres: { condition: service_healthy }
     volumes:
@@ -53,6 +64,7 @@ services:
   redis:
     image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes"]
+    logging: *default-logging
     ports: ["6379:6379"]
     volumes: [redis-data:/data]
     healthcheck:
@@ -68,6 +80,7 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
       MINIO_API_CORS_ALLOW_ORIGIN: "*"
+    logging: *default-logging
     ports: ["9000:9000", "9001:9001"]
     volumes: [minio-data:/data]
     healthcheck:
@@ -81,6 +94,8 @@ services:
     environment:
       AI_MOCK: ${AI_MOCK:-true}
       SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-service-token}
+      LOG_LEVEL: ${AI_LOG_LEVEL:-INFO}
+    logging: *default-logging
     ports: ["8001:8001"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/healthz')"]
@@ -98,7 +113,8 @@ services:
       JAVA_BASE_URL: http://app:8080
       SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-service-token}
       AI_MOCK: ${AI_MOCK:-true}
-      LOG_LEVEL: INFO
+      LOG_LEVEL: ${AI_LOG_LEVEL:-INFO}
+    logging: *default-logging
     depends_on:
       redis: { condition: service_healthy }
       app: { condition: service_started }
@@ -124,6 +140,9 @@ services:
       M3_MINIO_BUCKET: shijiangtai
       M3_AI_BASE_URL: http://ai:8001
       M3_AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-service-token}
+      # Java 应用日志级别；容器日志统一走 stdout，由下面的 logging 轮转。
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
+    logging: *default-logging
     # 宿主机 8090 → 容器 8080：8080 已被本机其他项目（file-transfer-nginx-1）占用
     # 仅本地调试需要；生产请删除此行，只经 nginx 网关暴露。
     # 直连本端口会绕过限流；docker profile 只接受 Bearer JWT，X-Account-* 仅在 dev/test 生效。
@@ -148,6 +167,7 @@ services:
       SPRING_DATASOURCE_USERNAME: shijiangtai
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-shijiangtai_dev}
       M3_STORAGE: memory
+    logging: *default-logging
     depends_on:
       postgres: { condition: service_healthy }
     command: ["gradle", "test", "--no-daemon", "--console=plain"]
@@ -158,6 +178,7 @@ services:
   nginx:
     profiles: ["gateway"]
     image: nginx:1.27-alpine
+    logging: *default-logging
     ports: ["8081:80"]
     # 与 app 共用同一份 .env，保证内部令牌一致（否则 /_auth 一律 401）
     env_file:

@@ -1,5 +1,6 @@
 package com.shijiangtai.shared.infrastructure.security;
 
+import com.shijiangtai.shared.infrastructure.web.TraceId;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -202,8 +203,11 @@ public class SecurityConfig {
         response.setStatus(status);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        String traceId = TraceId.current();
+        String traceJson = traceId == null || traceId.isBlank()
+                ? "null" : "\"" + traceId + "\"";
         response.getWriter().write(
                 "{\"code\":\"" + code + "\",\"message\":\"" + message
-                        + "\",\"details\":{},\"trace_id\":null}");
+                        + "\",\"details\":{},\"trace_id\":" + traceJson + "}");
     }
 }

@@ -1,9 +1,9 @@
 package com.shijiangtai.m6training.api.error;
 
 import com.shijiangtai.m6training.domain.TrainingException;
+import com.shijiangtai.shared.infrastructure.web.TraceId;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -30,9 +30,7 @@ public class TrainingExceptionHandler {
     }
 
     private String traceId(HttpServletRequest request) {
-        String traceId = request.getHeader("X-Trace-Id");
-        return traceId == null || traceId.isBlank()
-                ? UUID.randomUUID().toString() : traceId;
+        return TraceId.resolve(request);
     }
 
     public record TrainingErrorResponse(

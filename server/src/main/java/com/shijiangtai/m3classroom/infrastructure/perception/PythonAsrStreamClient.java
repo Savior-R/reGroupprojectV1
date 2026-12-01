@@ -4,6 +4,8 @@ import com.shijiangtai.m3classroom.application.port.AsrChunk;
 import com.shijiangtai.m3classroom.application.port.AsrRequest;
 import com.shijiangtai.m3classroom.application.port.AsrSession;
 import com.shijiangtai.m3classroom.application.port.AsrStreamClient;
+import com.shijiangtai.shared.infrastructure.web.TraceId;
+import com.shijiangtai.shared.infrastructure.web.TraceIdFilter;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -76,6 +78,10 @@ public class PythonAsrStreamClient implements AsrStreamClient {
             String serviceToken = properties.serviceToken();
             if (serviceToken != null && !serviceToken.isBlank()) {
                 builder.header("X-Service-Token", serviceToken);
+            }
+            String traceId = TraceId.current();
+            if (traceId != null && !traceId.isBlank()) {
+                builder.header(TraceIdFilter.HEADER_NAME, traceId);
             }
             handshake = builder.buildAsync(streamUri(request), session);
             WebSocket webSocket = handshake.get(timeout.toMillis(), TimeUnit.MILLISECONDS);

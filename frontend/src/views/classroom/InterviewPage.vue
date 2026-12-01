@@ -29,6 +29,9 @@ import { RecorderUploader } from '../../utils/recorderUploader'
 import type { UploadProgress } from '../../utils/recorderUploader'
 import { createWsClient, WS_GRACE_MS } from '../../utils/wsClient'
 import type { WsClient, WsStatus as WsConnectionStatus } from '../../utils/wsClient'
+import { createLogger } from '../../utils/logger'
+
+const log = createLogger('classroom')
 
 /**
  * Structured interview room (05C §6-§7, 05B §3, 09 §6.5).
@@ -374,7 +377,7 @@ function startPerception(): void {
       perceptionClient?.sendAudio(chunk)
     },
     onError: (error) => {
-      console.warn('Microphone perception failed', error)
+      log.warn('microphone_perception_failed', { error })
     },
   })
   void pcmCapture.start(media.value.audio)
@@ -402,7 +405,7 @@ function handlePerceptionMessage(message: PerceptionMessage): void {
     return
   }
   if (message.type === 'error') {
-    console.warn('Perception error', message.code, message.message)
+    log.warn('perception_error', { code: message.code, message: message.message })
   }
 }
 

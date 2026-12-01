@@ -31,6 +31,9 @@ import type { UploadProgress } from '../../utils/recorderUploader'
 import { ScreenSampler } from '../../utils/screenSampler'
 import { createWsClient, WS_GRACE_MS } from '../../utils/wsClient'
 import type { WsClient, WsStatus as WsConnectionStatus } from '../../utils/wsClient'
+import { createLogger } from '../../utils/logger'
+
+const log = createLogger('classroom')
 
 /**
  * Classroom room (05A §6-§8, 05B §3-§4, 09 §6.5).
@@ -417,7 +420,7 @@ function startPerception(): void {
       perceptionClient?.sendAudio(chunk)
     },
     onError: (error) => {
-      console.warn('Microphone perception failed', error)
+      log.warn('microphone_perception_failed', { error })
     },
   })
   void pcmCapture.start(acquired.audio)
@@ -429,7 +432,7 @@ function startPerception(): void {
       atMs: () => classroom.value.elapsedMs,
       isActive: () => classroom.value.status === 'in_progress',
       onError: (error) => {
-        console.warn('Screen perception failed', error)
+        log.warn('screen_perception_failed', { error })
       },
     })
     void screenSampler.start()
@@ -460,7 +463,7 @@ function handlePerceptionMessage(message: PerceptionMessage): void {
     return
   }
   if (message.type === 'error') {
-    console.warn('Perception error', message.code, message.message)
+    log.warn('perception_error', { code: message.code, message: message.message })
   }
 }
 

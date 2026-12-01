@@ -669,6 +669,11 @@ Idempotency-Key: {job_id}
 }
 ```
 
+- 所有应用响应带 `X-Trace-Id` 响应头，值与响应体 `trace_id`、服务端日志 MDC 一致；Nginx 限流 429 也返回该头。
+- 请求方可带 `X-Trace-Id`；合法格式为 `[A-Za-z0-9._-]{1,64}`，缺失或非法时由服务端生成，避免日志注入。
+- Nginx 优先沿用调用方传入的 `X-Trace-Id`，缺失时用 `$request_id` 生成并透传给 Java；Java 调 Python 内部接口时继续透传。
+- Python 内部接口同时接受 `X-Trace-Id` / `X-Request-Id`；详细约定见 [16 日志与可观测](16-日志与可观测.md)。
+
 ### 8.2 HTTP 状态码
 
 | 状态码 | 场景 |

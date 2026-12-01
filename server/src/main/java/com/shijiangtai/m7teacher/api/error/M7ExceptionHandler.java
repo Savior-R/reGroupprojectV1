@@ -2,10 +2,10 @@ package com.shijiangtai.m7teacher.api.error;
 
 import com.shijiangtai.m7teacher.domain.M7ErrorCode;
 import com.shijiangtai.m7teacher.domain.M7Exception;
+import com.shijiangtai.shared.infrastructure.web.TraceId;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -53,8 +53,6 @@ public class M7ExceptionHandler {
     }
 
     private static String traceId(HttpServletRequest request) {
-        String traceId = request.getHeader("X-Trace-Id");
-        return traceId == null || traceId.isBlank()
-                ? UUID.randomUUID().toString() : traceId;
+        return TraceId.resolve(request);
     }
 }

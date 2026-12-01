@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, CanceledError } from 'axios'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
@@ -49,10 +49,23 @@ describe('apiClient', () => {
   beforeEach(() => {
     sessionStorage.clear()
     setActivePinia(createPinia())
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('uses the /api/v1 base path', () => {
     expect(apiClient.defaults.baseURL).toBe('/api/v1')
+  })
+
+  it('attaches a trace id to every request', async () => {
+    const seen: InternalAxiosRequestConfig[] = []
+
+    await apiClient.get('/sessions/session-1', { adapter: capturingAdapter(seen) })
+
+    expect(seen[0]!.headers.get('X-Trace-Id')).toMatch(/^[A-Za-z0-9._-]{1,64}$/)
   })
 
   it('injects dev identity headers', async () => {

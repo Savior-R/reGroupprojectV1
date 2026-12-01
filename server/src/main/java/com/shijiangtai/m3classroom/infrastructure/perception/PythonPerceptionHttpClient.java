@@ -8,6 +8,8 @@ import com.shijiangtai.m3classroom.application.port.OcrClient;
 import com.shijiangtai.m3classroom.application.port.OcrResult;
 import com.shijiangtai.m3classroom.application.port.TeacherSpeechClassifier;
 import com.shijiangtai.m3classroom.domain.session.OcrBox;
+import com.shijiangtai.shared.infrastructure.web.TraceId;
+import com.shijiangtai.shared.infrastructure.web.TraceIdFilter;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -194,6 +196,10 @@ public class PythonPerceptionHttpClient
         String serviceToken = properties.serviceToken();
         if (serviceToken != null && !serviceToken.isBlank()) {
             builder.header("X-Service-Token", serviceToken);
+        }
+        String traceId = TraceId.current();
+        if (traceId != null && !traceId.isBlank()) {
+            builder.header(TraceIdFilter.HEADER_NAME, traceId);
         }
 
         HttpResponse<String> response;

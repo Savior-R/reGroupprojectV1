@@ -1,5 +1,6 @@
 import axios from 'axios'
 import type { AxiosInstance } from 'axios'
+import { TRACE_HEADER, createTraceId } from '../utils/trace'
 
 /**
  * M1 认证 API 客户端（02 §4.1）。
@@ -57,6 +58,9 @@ export function isPublicAuthPath(url: string | undefined): boolean {
 }
 
 authClient.interceptors.request.use((config) => {
+  if (!config.headers.has(TRACE_HEADER)) {
+    config.headers.set(TRACE_HEADER, createTraceId())
+  }
   const token = getToken()
   if (token && !isPublicAuthPath(config.url)) {
     config.headers.set('Authorization', `Bearer ${token}`)

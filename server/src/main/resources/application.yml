@@ -53,6 +53,26 @@ management:
       exposure:
         include: health
 
+# ============================================================================
+# 日志（00 §7、15 §2.11、16-日志与可观测）
+# - trace_id 由 TraceIdFilter 写入 MDC，所有日志行统一带出；
+# - 容器默认只写 stdout，由 Docker / 采集端负责落盘与轮转；
+# - 需要文件日志时设置 LOGGING_FILE_NAME（例如 /var/log/shijiangtai/server.log），
+#   轮转策略随即生效；生产也可以另接采集端。
+# ============================================================================
+logging:
+  level:
+    root: INFO
+    com.shijiangtai: ${APP_LOG_LEVEL:INFO}
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [trace_id=%X{trace_id:-}] %logger{40} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [trace_id=%X{trace_id:-}] %logger{40} - %msg%n"
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 7
+      total-size-cap: 200MB
+
 m3:
   storage: ${M3_STORAGE:memory}
 
