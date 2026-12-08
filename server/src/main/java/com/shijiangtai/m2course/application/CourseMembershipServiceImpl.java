@@ -1,6 +1,7 @@
 package com.shijiangtai.m2course.application;
 
 import com.shijiangtai.m2course.application.command.MemberQuery;
+import com.shijiangtai.m2course.application.port.CourseAuditLogRepository;
 import com.shijiangtai.m2course.application.port.CourseEventPublisher;
 import com.shijiangtai.m2course.application.port.CourseMemberRepository;
 import com.shijiangtai.m2course.application.port.CourseRepository;
@@ -36,6 +37,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,23 +51,29 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class CourseMembershipServiceImpl implements CourseMembershipService {
+
+    private static final Logger log = LoggerFactory.getLogger(CourseMembershipServiceImpl.class);
+
     private final CourseRepository courseRepository;
     private final CourseMemberRepository memberRepository;
     private final M1DirectoryPort directory;
     private final CourseEventPublisher eventPublisher;
     private final ClockProvider clock;
+    private final CourseAuditLogRepository auditLogRepository;
 
     public CourseMembershipServiceImpl(
             CourseRepository courseRepository,
             CourseMemberRepository memberRepository,
             M1DirectoryPort directory,
             CourseEventPublisher eventPublisher,
-            ClockProvider clock) {
+            ClockProvider clock,
+            CourseAuditLogRepository auditLogRepository) {
         this.courseRepository = courseRepository;
         this.memberRepository = memberRepository;
         this.directory = directory;
         this.eventPublisher = eventPublisher;
         this.clock = clock;
+        this.auditLogRepository = auditLogRepository;
     }
 
     @Override
@@ -113,6 +122,11 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
             // 并发加入绕过预检时由部分唯一索引兜底转为 409。
             throw new DomainException(ErrorCode.DUPLICATE_RESOURCE, "该教师已在课程老师组");
         }
+        auditLogRepository.record(
+                course.id(), user.accountId(), "TEACHER_ADDED",
+                "老师组新增 " + account.username(), now);
+        log.info("课程老师新增成功 course_id={} teacher_id={} operator_account_id={}",
+                course.id().value(), teacherId.value(), user.accountId().value());
     }
 
     @Override
@@ -122,9 +136,16 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         Course course = loadCourseForUpdate(courseId);
         CoursePolicy.requireManageRight(user, course);
         CoursePolicy.requireOpenForMembership(course, now);
+        String name = directory.findAccount(teacherId)
+                .map(AccountSnapshot::username).orElse(teacherId.value().toString());
         course.removeTeacher(teacherId, now);
         courseRepository.save(course);
+        auditLogRepository.record(
+                course.id(), user.accountId(), "TEACHER_REMOVED",
+                "老师组移出 " + name, now);
         eventPublisher.publishAfterCommit(new CourseTeacherRemovedEvent(course.id(), teacherId));
+        log.info("课程老师移除成功 course_id={} teacher_id={} operator_account_id={}",
+                course.id().value(), teacherId.value(), user.accountId().value());
     }
 
     @Override
@@ -164,9 +185,6 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         if (!clazz.active()) {
             throw new DomainException(ErrorCode.CLASS_DISABLED, "班级已停用，不能批量加人");
         }
-        if (!course.coversMajor(clazz.majorId())) {
-            throw new DomainException(ErrorCode.CLASS_NOT_ELIGIBLE, "班级专业不在课程专业范围内");
-        }
 
         JoinMethod method = user.type() == AccountType.ADMIN ? JoinMethod.ADMIN : JoinMethod.CLASS;
         List<StudentSnapshot> students = directory.findStudentsByClass(classId);
@@ -178,15 +196,11 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
                 skipped++;
                 continue;
             }
-            if (!course.coversMajor(student.majorId())) {
-                skipped++;
-                errors.add(new BatchAddStudentsResult.Failure(
-                        student.id().value().toString(), "学生专业不在课程专业范围内"));
-                continue;
-            }
             memberRepository.addStudent(courseId, student.id(), method, now);
             success++;
         }
+        log.info("课程学生批量导入完成 course_id={} class_id={} total={} added={} skipped={}",
+                course.id().value(), classId.value(), students.size(), success, skipped);
         return new BatchAddStudentsResult(students.size(), success, skipped, errors);
     }
 
@@ -206,11 +220,6 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         if (!account.schoolId().equals(course.schoolId())) {
             throw new DomainException(ErrorCode.CROSS_SCHOOL_ACCESS, "不能添加其他学校的学生");
         }
-        StudentSnapshot profile = directory.findStudent(studentId)
-                .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "学生档案不存在"));
-        if (!course.coversMajor(profile.majorId())) {
-            throw new DomainException(ErrorCode.COURSE_MAJOR_MISMATCH, "学生专业不在课程专业范围内");
-        }
         if (memberRepository.hasActiveStudent(courseId, studentId)) {
             throw new DomainException(ErrorCode.ALREADY_JOINED, "该学生已在课程中");
         }
@@ -220,6 +229,8 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         } catch (DataIntegrityViolationException exception) {
             throw new DomainException(ErrorCode.ALREADY_JOINED, "该学生已在课程中");
         }
+        log.info("课程学生新增成功 course_id={} student_id={} method={} operator_account_id={}",
+                course.id().value(), studentId.value(), method, user.accountId().value());
     }
 
     @Override
@@ -233,6 +244,8 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
             throw new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "该学生不在课程中");
         }
         memberRepository.markStudentStatus(courseId, studentId, StudentStatus.REMOVED, now);
+        log.info("课程学生移除成功 course_id={} student_id={} operator_account_id={}",
+                course.id().value(), studentId.value(), user.accountId().value());
     }
 
     @Override
@@ -244,11 +257,6 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         CoursePolicy.requireSameSchool(user, course.schoolId());
         CoursePolicy.requireOpenForMembership(course, now);
 
-        StudentSnapshot profile = directory.findStudent(user.accountId())
-                .orElseThrow(() -> new DomainException(ErrorCode.FORBIDDEN, "学生档案不存在，无法加入课程"));
-        if (!course.coversMajor(profile.majorId())) {
-            throw new DomainException(ErrorCode.COURSE_MAJOR_MISMATCH, "本人专业不在课程专业范围内");
-        }
         if (memberRepository.hasActiveStudent(courseId, user.accountId())) {
             throw new DomainException(ErrorCode.ALREADY_JOINED, "已加入该课程");
         }
@@ -258,6 +266,8 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
             // 并发加入绕过预检时由部分唯一索引兜底转为 409。
             throw new DomainException(ErrorCode.ALREADY_JOINED, "已加入该课程");
         }
+        log.info("课程加入成功 course_id={} account_id={}",
+                course.id().value(), user.accountId().value());
     }
 
     @Override
@@ -272,6 +282,8 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
             throw new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "不在该课程中");
         }
         memberRepository.markStudentStatus(courseId, user.accountId(), StudentStatus.LEFT, now);
+        log.info("课程退出成功 course_id={} account_id={}",
+                course.id().value(), user.accountId().value());
     }
 
     private CourseStudentView toView(

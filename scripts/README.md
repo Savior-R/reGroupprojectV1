@@ -38,7 +38,31 @@
 
 # 只启动前端（后端已在运行）
 ./scripts/dev.sh frontend
+
+# M10 深分页 demo：生成 1000 万条合成课程（需先启动 demo 栈）
+./scripts/seed-deep-search.sh
+./scripts/seed-deep-search.sh 100000   # 小规模验证
 ```
+
+## M10 深分页 demo
+
+`scripts/seed-deep-search.sh` 向 `shijiangtai_demo` 批量写入合成课程，默认
+`10,000,000` 条；id / 名称 / 编码按序号确定性生成，重复执行安全。生成后由
+`search-indexer` 全量重建到 ES。
+
+```bash
+./scripts/dev.sh up
+./scripts/seed-deep-search.sh
+docker compose -f docker-compose.yml -f scripts/compose.demo.yml \
+  --profile search up -d
+```
+
+首次索引 1000 万条耗时较长，建议 ES heap 至少 2 GB，并设置
+`M10_DEBEZIUM_SNAPSHOT_MODE=no_data` 避免 Connector 重复 snapshot；重建完成后把
+`M10_INDEXER_REINDEX_ON_START=false`，避免每次重启重跑。
+
+建议在 `search` profile 启动前生成数据；若 `search-indexer` 已在消费 CDC，1000 万条
+INSERT 会逐条触发 CDC，远慢于启动时批量重建。
 
 ## 访问地址
 

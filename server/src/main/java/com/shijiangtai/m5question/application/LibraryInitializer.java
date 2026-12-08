@@ -56,6 +56,7 @@ public class LibraryInitializer {
     @Transactional
     public boolean initialize(SchoolId schoolId) {
         if (libraryRepository.findBySchoolId(schoolId.value()).isPresent()) {
+            log.debug("Question bank already initialized for school {}", schoolId.value());
             return false;
         }
         SeedCatalog catalog = seedCatalogLoader.load();

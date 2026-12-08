@@ -206,6 +206,10 @@ public class EvaluationApplicationService {
 
         EvaluationQueue.EvaluationDispatchMessage message = message(saved, job, now);
         afterCommit.afterCommit(() -> publishQuietly(message));
+        log.info("evaluation_created evaluation={} job={} source_type={} source_id={} "
+                        + "session={} mode={}",
+                saved.id(), job.id(), saved.sourceType(), saved.sourceId(),
+                saved.sessionId(), saved.mode());
         return saved;
     }
 

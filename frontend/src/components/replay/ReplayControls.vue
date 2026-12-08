@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../common/AppIcon.vue'
 import { formatClock } from '../../utils/replayFormat'
 
 /**
@@ -7,7 +8,6 @@ import { formatClock } from '../../utils/replayFormat'
  * Presentational only: the player owns the media elements and turns these
  * events into play / pause / seek / rate / volume / fullscreen actions.
  */
-
 withDefaults(
   defineProps<{
     playing: boolean
@@ -46,23 +46,24 @@ function onVolume(event: Event): void {
 </script>
 
 <template>
-  <div class="replay-controls" role="toolbar" aria-label="回放控制">
+  <div class="player__controls replay-controls" role="toolbar" aria-label="回放控制">
     <button
       type="button"
-      class="replay-controls__button replay-controls__button--play"
+      class="player__play replay-controls__play"
       :aria-label="playing ? '暂停' : '播放'"
       data-testid="replay-toggle"
       @click="emit('toggle')"
     >
-      {{ playing ? '暂停' : '播放' }}
+      <AppIcon :name="playing ? 'pause' : 'play'" />
+      <span class="sr-only">{{ playing ? '暂停' : '播放' }}</span>
     </button>
 
-    <span class="replay-controls__time" data-testid="replay-time">
-      {{ formatClock(currentTimeMs) }} / {{ formatClock(durationMs) }}
+    <span class="player__time" data-testid="replay-time">
+      {{ formatClock(currentTimeMs) }} <span>/ {{ formatClock(durationMs) }}</span>
     </span>
 
     <input
-      class="replay-controls__seek"
+      class="player__seek replay-controls__seek"
       type="range"
       min="0"
       :max="Math.max(durationMs, 0)"
@@ -71,12 +72,13 @@ function onVolume(event: Event): void {
       aria-label="播放进度"
       data-testid="replay-seek"
       @input="onSeek"
-    />
+    >
+
+    <span class="spacer"></span>
 
     <label class="replay-controls__field">
-      <span class="replay-controls__label">倍速</span>
       <select
-        class="replay-controls__select"
+        class="player__speed replay-controls__select"
         :value="String(rate)"
         aria-label="播放倍速"
         data-testid="replay-rate"
@@ -88,8 +90,8 @@ function onVolume(event: Event): void {
       </select>
     </label>
 
-    <label class="replay-controls__field">
-      <span class="replay-controls__label">音量</span>
+    <label class="icon-btn replay-controls__volume-field" aria-label="音量">
+      <AppIcon name="volume" />
       <input
         class="replay-controls__volume"
         type="range"
@@ -100,16 +102,17 @@ function onVolume(event: Event): void {
         aria-label="音量"
         data-testid="replay-volume"
         @input="onVolume"
-      />
+      >
     </label>
 
     <button
       type="button"
-      class="replay-controls__button"
+      class="icon-btn replay-controls__fullscreen"
+      aria-label="全屏"
       data-testid="replay-fullscreen"
       @click="emit('fullscreen')"
     >
-      全屏
+      <AppIcon name="fullscreen" />
     </button>
   </div>
 </template>
@@ -120,61 +123,53 @@ function onVolume(event: Event): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 8px 12px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.86);
+  padding: 8px 0 0;
 }
 
-.replay-controls__button {
-  padding: 5px 12px;
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  border-radius: 8px;
-  background: rgba(148, 163, 184, 0.12);
-  color: #e5e7eb;
-  font-size: 13px;
-  cursor: pointer;
+.replay-controls__play {
+  gap: 5px;
 }
 
-.replay-controls__button:hover {
-  border-color: rgba(96, 165, 250, 0.7);
-  background: rgba(59, 130, 246, 0.18);
-}
-
-.replay-controls__button--play {
-  min-width: 62px;
-}
-
-.replay-controls__time {
-  color: #cbd5e1;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
-  white-space: nowrap;
+.replay-controls__play [data-icon] > svg {
+  width: 14px;
+  height: 14px;
 }
 
 .replay-controls__seek {
-  min-width: 120px;
+  min-width: 100px;
   flex: 1;
+  accent-color: var(--stage-amber);
 }
 
-.replay-controls__field {
+.replay-controls__field,
+.replay-controls__volume-field {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: #94a3b8;
-  font-size: 12px;
+  gap: 5px;
 }
 
 .replay-controls__select {
-  padding: 3px 6px;
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  border-radius: 6px;
-  background: #0f172a;
-  color: #e5e7eb;
-  font-size: 12px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--stage-line-strong);
+  border-radius: var(--r-xs);
+  background: var(--stage-2);
+  color: var(--stage-muted);
+  font-size: 9.5px;
 }
 
 .replay-controls__volume {
-  width: 88px;
+  width: 70px;
+  accent-color: var(--stage-amber);
+}
+
+.replay-controls__fullscreen {
+  width: 30px;
+  height: 30px;
+}
+
+.replay-controls__fullscreen [data-icon] > svg {
+  width: 15px;
+  height: 15px;
 }
 </style>

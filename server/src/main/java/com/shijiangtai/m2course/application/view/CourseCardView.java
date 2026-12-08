@@ -15,6 +15,8 @@ import java.util.UUID;
 public record CourseCardView(
         UUID id,
         String name,
+        String code,
+        String description,
         String status,
         boolean ended,
         Instant endAt,

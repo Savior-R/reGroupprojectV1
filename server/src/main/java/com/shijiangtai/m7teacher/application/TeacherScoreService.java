@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class TeacherScoreService {
+
+    private static final Logger log = LoggerFactory.getLogger(TeacherScoreService.class);
 
     private static final int MAX_COMMENT_LENGTH = 1000;
 
@@ -156,6 +160,9 @@ public class TeacherScoreService {
         }
 
         FinalScore finalScore = finalScoreService.recompute(submissionId);
+        log.info("Teacher score saved submission={} task={} teacher={} version={} mode={}",
+                submissionId, context.task().id(), teacher.accountId().value(),
+                saved.version(), saved.scoringMode());
         return new TeacherScoreSaveView(
                 toTeacherRow(saved),
                 finalScore == null ? null : toFinalRow(finalScore));

@@ -36,4 +36,29 @@ public class SourceTaskJdbcAdapter implements SourceTaskPort {
                 taskId);
         return rows.stream().findFirst();
     }
+
+    @Override
+    public List<LinkedTask> findLinkedTasks(UUID templateId) {
+        return jdbcTemplate.query("""
+                SELECT t.id, t.course_id, c.name AS course_name, t.topic, t.status,
+                       t.published_at, t.created_at
+                FROM m3_classroom.tasks t
+                JOIN m2_course.courses c ON c.id = t.course_id
+                WHERE t.source_training_template_id = ?
+                ORDER BY t.created_at DESC
+                """,
+                (rs, rowNum) -> new LinkedTask(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("course_id", UUID.class),
+                        rs.getString("course_name"),
+                        rs.getString("topic"),
+                        rs.getString("status"),
+                        instant(rs.getTimestamp("published_at")),
+                        instant(rs.getTimestamp("created_at"))),
+                templateId);
+    }
+
+    private static java.time.Instant instant(java.sql.Timestamp timestamp) {
+        return timestamp == null ? null : timestamp.toInstant();
+    }
 }

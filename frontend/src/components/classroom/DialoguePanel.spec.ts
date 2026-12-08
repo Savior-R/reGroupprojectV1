@@ -33,6 +33,8 @@ describe('DialoguePanel', () => {
         at_ms: 4_000,
         confidence: 0.8,
         status: 'final',
+        dialogue_id: 'dialogue-1',
+        turn: 1,
       },
     ])
 
@@ -44,6 +46,7 @@ describe('DialoguePanel', () => {
     expect(wrapper.get('[data-testid="dialogue-panel"]').text()).toContain('小明')
     expect(wrapper.text()).toContain('这是模拟的学生回答。')
     expect(wrapper.text()).toContain('回答')
+    expect(wrapper.text()).toContain('对话 · 第 1 轮')
     wrapper.unmount()
   })
 

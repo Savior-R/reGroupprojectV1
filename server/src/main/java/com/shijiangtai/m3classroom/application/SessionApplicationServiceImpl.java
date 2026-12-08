@@ -32,6 +32,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +48,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SessionApplicationServiceImpl implements SessionApplicationService {
+
+    private static final Logger LOG =
+            LoggerFactory.getLogger(SessionApplicationServiceImpl.class);
 
     private static final SessionType TASK_SESSION = SessionType.TASK;
     /** 05B §6: at most five temporary (non-submitted) attempts per student and task. */
@@ -151,6 +156,9 @@ public class SessionApplicationServiceImpl implements SessionApplicationService 
                 } catch (DataIntegrityViolationException exception) {
                     throw activeSessionExists(taskId);
                 }
+                LOG.info("session_created session={} task={} student={} attempt={} mode={}",
+                        session.id().value(), taskId.value(), student.accountId().value(),
+                        attemptNo, session.mode());
                 return toView(session);
             });
         } catch (DataIntegrityViolationException exception) {
@@ -203,6 +211,8 @@ public class SessionApplicationServiceImpl implements SessionApplicationService 
                 throw activeSessionExists(taskId);
             }
             recordingLifecyclePort.deleteAttempt(oldest.id());
+            LOG.debug("session_attempt_evicted session={} task={} attempt={}",
+                    oldest.id().value(), taskId.value(), oldest.attemptNo());
             candidates.remove(oldest);
         }
     }
@@ -244,6 +254,9 @@ public class SessionApplicationServiceImpl implements SessionApplicationService 
                 idGenerator.nextId().toString())));
         Session updated = actor.session();
         sessionRepository.save(updated);
+        LOG.info("session_started session={} task={} student={} mode={}",
+                sessionId.value(), updated.taskId().value(), student.accountId().value(),
+                updated.mode());
         return toView(updated);
     }
 
@@ -273,6 +286,9 @@ public class SessionApplicationServiceImpl implements SessionApplicationService 
         Session updated = actor.session();
         sessionRepository.save(updated);
         runtimeRegistry.remove(sessionId);
+        LOG.info("session_ended session={} task={} student={} status={}",
+                sessionId.value(), updated.taskId().value(), student.accountId().value(),
+                updated.status());
         return toView(updated);
     }
 
@@ -295,6 +311,8 @@ public class SessionApplicationServiceImpl implements SessionApplicationService 
         sessionRepository.save(live);
         runtimeRegistry.remove(sessionId);
         recordingLifecyclePort.abortAll(sessionId);
+        LOG.info("session_cancelled session={} task={} student={}",
+                sessionId.value(), live.taskId().value(), student.accountId().value());
     }
 
     /**

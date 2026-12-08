@@ -2,10 +2,11 @@
 import { onMounted, ref, watch } from 'vue'
 
 /**
- * Camera thumbnail (09 §6.5). The page owns the acquired stream; this
- * component only attaches it to a muted, inline, autoplaying `<video>`.
+ * Camera preview (09 §6.5). The page owns the acquired stream; this component
+ * only attaches it to a muted, inline, autoplaying `<video>`. It fills its
+ * positioned wrapper (`.camera-pip` on the classroom stage, `.interview-camera`
+ * in the interview room).
  */
-
 const props = withDefaults(
   defineProps<{
     stream?: MediaStream | null
@@ -13,7 +14,7 @@ const props = withDefaults(
   }>(),
   {
     stream: null,
-    label: '我的画面',
+    label: '摄像头 · 预览',
   },
 )
 
@@ -57,22 +58,22 @@ onMounted(attach)
       playsinline
       data-testid="camera-video"
     />
+    <span v-if="!stream" class="camera-preview__placeholder" aria-hidden="true">
+      <span class="camera-preview__head"></span>
+      <span class="camera-preview__body"></span>
+    </span>
     <span class="camera-preview__label">{{ stream ? label : '摄像头未就绪' }}</span>
   </div>
 </template>
 
 <style scoped>
 .camera-preview {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  width: 220px;
-  aspect-ratio: 4 / 3;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 12px;
-  background: #020617;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  background: var(--stage-0);
 }
 
 .camera-preview__video {
@@ -81,14 +82,48 @@ onMounted(attach)
   object-fit: cover;
 }
 
+.camera-preview__placeholder {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 74px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  opacity: 0.5;
+}
+
+.camera-preview__head {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--stage-line-strong);
+  border-radius: 50%;
+  background: rgba(233, 238, 233, 0.07);
+  transform: translateX(-50%);
+}
+
+.camera-preview__body {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 52px;
+  border: 1px solid var(--stage-line);
+  border-radius: 40px 40px 6px 6px;
+  background: rgba(233, 238, 233, 0.06);
+}
+
 .camera-preview__label {
   position: absolute;
   left: 8px;
   bottom: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(2, 6, 23, 0.65);
-  color: #cbd5e1;
-  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: var(--r-pill);
+  background: rgba(7, 16, 14, 0.72);
+  color: var(--stage-muted);
+  font-size: 9px;
+  white-space: nowrap;
 }
 </style>

@@ -78,7 +78,8 @@ class TaskApplicationServiceTest {
                 tasks, assignments, courses, questionBank, access,
                 new TaskPublishPolicy(), new TaskSnapshotFactory(), draftFactory,
                 materialFactory, sessions, submissions, UUID::randomUUID, () -> NOW,
-                events, afterCommit);
+                events, afterCommit,
+                (teacherId, courseId, templateId) -> java.util.Optional.empty());
         service = new TaskApplicationServiceImpl(
                 tasks, assignments, courses, access, publishService, sessions, () -> NOW);
     }

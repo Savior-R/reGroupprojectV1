@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElAlert, ElButton, ElCard, ElMessage, ElMessageBox, ElTag } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import ImmersiveLayout from '../../layouts/ImmersiveLayout.vue'
+import AppIcon from '../../components/common/AppIcon.vue'
 import ReplayPage from '../replay/ReplayPage.vue'
 import { ApiError } from '../../types/api'
 import { getTrainingSession, selectTrainingRecord } from './api'
@@ -83,125 +85,137 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="review-page">
-    <div class="review-page__top">
-      <ElButton text @click="backHome">← 返回训练</ElButton>
-      <ElTag v-if="session" effect="dark" type="warning">
-        训练 · {{ levelLabel(session.training_level) }}
-      </ElTag>
-    </div>
-
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-    </ElAlert>
-
-    <p v-if="loading" class="state">加载中…</p>
-
-    <template v-else-if="session">
-      <ElCard shadow="never">
-        <div class="review-header">
-          <div>
-            <h1>{{ session.public_config.topic }}</h1>
-            <p>
-              训练 · {{ levelLabel(session.training_level) }} ·
-              {{ formatDuration(session.max_duration_ms) }}
-            </p>
-          </div>
-          <ElTag :type="selectable ? 'warning' : 'info'">
-            {{ selectable ? '本次训练尚未保留' : session.status }}
-          </ElTag>
-        </div>
-
-        <ReplayPage :session-id="sessionId" />
-      </ElCard>
-
-      <ElCard shadow="never" class="actions-card">
-        <p class="limit-note">每个模板 / 自由训练最多保留 3 条，超出将删除最旧记录。</p>
-        <div class="actions">
-          <ElButton :disabled="busy || !selectable" @click="discard">删除本次</ElButton>
-          <ElButton
-            type="warning"
-            :loading="busy"
-            :disabled="!selectable"
-            @click="keepTraining"
-          >
-            保留这次训练
-          </ElButton>
-        </div>
-      </ElCard>
+  <ImmersiveLayout
+    title="训练回看"
+    :subtitle="session ? `${levelLabel(session.training_level)} · ${session.public_config.topic ?? ''}` : ''"
+    :exit-label="'返回训练'"
+    :exit-confirm="false"
+    @exit="backHome"
+  >
+    <template #status>
+      <span v-if="session" class="badge" :class="selectable ? 'badge--warning' : 'badge--outline'">
+        {{ selectable ? '本次训练尚未保留' : session.status }}
+      </span>
     </template>
-  </div>
+
+    <div class="review-page training-review-page">
+      <div v-if="errorMessage" class="alert alert--danger" role="alert">
+        <AppIcon name="alert-triangle" />
+        <div><div class="alert__title">{{ errorMessage }}</div></div>
+      </div>
+
+      <p v-if="loading" class="field-hint">加载中…</p>
+
+      <div v-else-if="session" class="stage-main">
+        <div class="review-workspace">
+          <ReplayPage :session-id="sessionId" />
+        </div>
+
+        <aside class="stage-aside">
+          <div class="aside-scroll">
+            <section class="submit-card">
+              <div class="submit-card__head">
+                <strong>保留这次训练</strong>
+                <span class="badge" :class="selectable ? 'badge--warning' : 'badge--outline'">
+                  {{ selectable ? '待选择' : '已处理' }}
+                </span>
+              </div>
+              <div class="submit-card__body">
+                <p class="submit-note">
+                  每个模板 / 自由训练最多保留 3 条，超出将删除最旧记录。
+                  保留后会生成评测记录；删除本次则不生成记录。
+                </p>
+              </div>
+              <div class="submit-card__foot">
+                <button
+                  type="button"
+                  class="btn btn--danger btn--block"
+                  :disabled="busy || !selectable"
+                  @click="discard"
+                >
+                  删除本次
+                </button>
+                <button
+                  type="button"
+                  class="btn btn--primary btn--block training-keep"
+                  :aria-busy="busy"
+                  :disabled="busy || !selectable"
+                  @click="keepTraining"
+                >
+                  <AppIcon name="check" />{{ busy ? '处理中…' : '保留这次训练' }}
+                </button>
+              </div>
+            </section>
+
+            <section class="side-card training-review-meta">
+              <div class="card-head">
+                <div class="card-head__main">
+                  <h2 class="card-title">本次训练</h2>
+                  <p class="card-sub">仅本人可见</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="start-row"><dt>档位</dt><dd>{{ levelLabel(session.training_level) }}</dd></div>
+                <div class="start-row"><dt>最长时长</dt><dd>{{ formatDuration(session.max_duration_ms) }}</dd></div>
+                <div class="start-row"><dt>状态</dt><dd>{{ session.status }}</dd></div>
+              </div>
+            </section>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </ImmersiveLayout>
 </template>
 
+<style src="../../styles/pages/review.css"></style>
+
 <style scoped>
-.review-page {
-  max-width: 1080px;
-  margin: 0 auto;
-  padding: 24px;
-  display: grid;
-  gap: 16px;
+.training-review-page {
+  gap: 10px;
+  padding: 12px;
 }
 
-.review-page__top {
+.training-keep {
+  margin-top: 7px;
+}
+
+.training-review-meta {
+  margin-top: 12px;
+  background: var(--stage-1);
+  border-color: var(--stage-line);
+}
+
+.training-review-meta .card-title,
+.training-review-meta .start-row dd {
+  color: var(--stage-text);
+}
+
+.training-review-meta .card-sub,
+.training-review-meta .start-row dt {
+  color: var(--stage-muted);
+}
+
+.start-row {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--stage-line);
+  font-size: 10px;
 }
 
-.state {
-  color: #8fa3c0;
+.start-row:last-child {
+  border-bottom: 0;
 }
 
-.review-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-.review-header h1 {
-  margin: 0 0 6px;
-}
-
-.review-header p {
+.start-row dt {
   margin: 0;
-  color: #8fa3c0;
 }
 
-.replay-shell {
-  min-height: 320px;
-  border-radius: 12px;
-  background: #0b1220;
-  border: 1px solid rgba(143, 163, 192, 0.18);
-  display: grid;
-  place-items: center;
-}
-
-.replay-placeholder {
-  max-width: 520px;
-  padding: 24px;
-  text-align: center;
-  color: #8fa3c0;
-}
-
-.replay-placeholder h2 {
-  color: #e8eef9;
-  font-size: 16px;
-}
-
-.actions-card {
-  border-radius: 12px;
-}
-
-.limit-note {
-  margin: 0 0 12px;
-  color: #8fa3c0;
-  font-size: 12px;
-}
-
-.actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
+.start-row dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
 }
 </style>

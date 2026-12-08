@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TrainingRecordServiceImpl implements TrainingRecordService {
+
+    private static final Logger log = LoggerFactory.getLogger(TrainingRecordServiceImpl.class);
+
     private static final Set<String> TERMINAL =
             Set.of("completed", "partial", "failed");
     private static final Set<String> READY = Set.of("completed", "partial");
@@ -151,6 +156,9 @@ public class TrainingRecordServiceImpl implements TrainingRecordService {
                 meta.effectiveConfig().courseId(),
                 meta.trainingLevel(),
                 meta.effectiveConfig()));
+        log.info("Training record selected record={} session={} student={} template={} "
+                        + "evicted_record={}",
+                record.id(), command.sessionId(), studentId, meta.templateId(), deletedRecordId);
 
         return new TrainingRecordSelectionView(
                 toView(record, meta, Optional.empty(), now), deletedRecordId);
@@ -193,6 +201,8 @@ public class TrainingRecordServiceImpl implements TrainingRecordService {
             classroomPort.updateStatus(
                     record.trainingSessionId(),
                     TrainingSessionStatus.EVALUATED.wireValue(), null, null);
+            log.info("Training record evaluated record={} session={}",
+                    record.id(), record.trainingSessionId());
         }
         return toView(record, meta, state, now);
     }
@@ -204,6 +214,8 @@ public class TrainingRecordServiceImpl implements TrainingRecordService {
         record.markDeleted(clock.now());
         recordRepository.save(record);
         eventPublisher.publishEvent(new TrainingRecordCleanupRequestedEvent(record.id()));
+        log.info("Training record deleted record={} student={}",
+                record.id(), user.accountId().value());
     }
 
     private TrainingRecord requireViewable(CurrentUser user, UUID recordId) {

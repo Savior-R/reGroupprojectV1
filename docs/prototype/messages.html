@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>消息中心 · 三尺讲台</title>
+  <link rel="stylesheet" href="assets/tokens.css">
+  <link rel="stylesheet" href="assets/site.css">
+  <style>
+    .messages-page {
+      max-width: 1480px;
+    }
+
+    .role-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px 4px 3px 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-pill);
+      background: var(--surface);
+    }
+
+    .role-switch__label {
+      margin-right: 4px;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .role-switch .chip {
+      min-height: 24px;
+      padding: 2px 9px;
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .role-switch .chip:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .role-switch .chip.is-active {
+      border-color: transparent;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    .chat-shell {
+      display: grid;
+      grid-template-columns: 342px minmax(0, 1fr);
+      height: clamp(580px, calc(100vh - 258px), 800px);
+      overflow: hidden;
+    }
+
+    /* ---------------------------------------------------------- conversation list */
+    .chat-side {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    .chat-side__top {
+      display: grid;
+      gap: 10px;
+      padding: 16px 14px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .chat-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .chat-filters .chip {
+      min-height: 25px;
+      padding: 2px 9px;
+      border-color: transparent;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+
+    .chat-filters .chip:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+
+    .chat-filters .chip.is-active {
+      border-color: transparent;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 600;
+    }
+
+    .chat-filters .count-badge {
+      margin-left: 3px;
+      vertical-align: 1px;
+    }
+
+    .chat-side__list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 6px;
+    }
+
+    .conversation {
+      position: relative;
+      display: grid;
+      grid-template-columns: 40px minmax(0, 1fr) auto;
+      gap: 10px;
+      width: 100%;
+      padding: 12px 11px;
+      border: 1px solid transparent;
+      border-radius: var(--r-md);
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition:
+        background var(--dur-1) var(--ease),
+        border-color var(--dur-1) var(--ease);
+    }
+
+    .conversation:hover {
+      background: var(--surface-2);
+    }
+
+    .conversation.is-active {
+      border-color: rgba(42, 103, 88, 0.18);
+      background:
+        linear-gradient(90deg, var(--brand-wash), transparent 78%),
+        var(--surface);
+    }
+
+    .conversation.is-active::before {
+      position: absolute;
+      top: 12px;
+      bottom: 12px;
+      left: -6px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--brand);
+      content: "";
+    }
+
+    .conversation__avatar {
+      position: relative;
+      align-self: start;
+    }
+
+    .conversation__online {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 10px;
+      height: 10px;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .conversation__main {
+      display: block;
+      min-width: 0;
+    }
+
+    .conversation__top {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .conversation__name {
+      overflow: hidden;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .conversation.is-unread .conversation__name {
+      font-weight: 700;
+    }
+
+    .conversation__role {
+      flex: none;
+      padding: 0 5px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-pill);
+      color: var(--text-3);
+      font-size: 9px;
+      line-height: 16px;
+    }
+
+    .conversation__preview {
+      display: block;
+      margin-top: 3px;
+      overflow: hidden;
+      color: var(--text-3);
+      font-size: 11px;
+      line-height: 1.55;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .conversation.is-unread .conversation__preview {
+      color: var(--text-2);
+    }
+
+    .conversation__meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .conversation__time {
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      white-space: nowrap;
+    }
+
+    .chat-side__foot {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-top: 1px solid var(--line);
+      color: var(--text-3);
+      font-size: 9.5px;
+      line-height: 1.5;
+    }
+
+    .chat-side__foot [data-icon] svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    .chat-empty {
+      padding: 40px 18px;
+    }
+
+    /* ------------------------------------------------------------------ thread */
+    .chat-thread {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      background: var(--paper-1);
+    }
+
+    .chat-thread__head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    .chat-thread__identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .chat-thread__name-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .chat-thread__name {
+      overflow: hidden;
+      color: var(--text);
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chat-thread__meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+      color: var(--text-3);
+      font-size: 10px;
+    }
+
+    .chat-thread__online {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--success);
+      font-size: 9.5px;
+    }
+
+    .chat-thread__online::before {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+      content: "";
+    }
+
+    .chat-thread__actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      flex: none;
+    }
+
+    .chat-thread__body {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 13px;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 24px 24px 20px;
+      background:
+        radial-gradient(720px 380px at 100% 0%, rgba(42, 103, 88, 0.035), transparent 62%),
+        var(--paper-1);
+    }
+
+    .chat-day {
+      align-self: center;
+      padding: 2px 10px;
+      border-radius: var(--r-pill);
+      background: rgba(24, 38, 34, 0.05);
+      color: var(--text-3);
+      font-size: 9.5px;
+      letter-spacing: 0.04em;
+    }
+
+    .chat-system {
+      display: inline-flex;
+      align-self: center;
+      align-items: flex-start;
+      gap: 6px;
+      max-width: 82%;
+      padding: 6px 12px;
+      border: 1px dashed var(--line-strong);
+      border-radius: var(--r-pill);
+      color: var(--text-3);
+      font-size: 9.5px;
+      line-height: 1.55;
+      text-align: center;
+    }
+
+    .chat-system [data-icon] svg {
+      width: 11px;
+      height: 11px;
+      margin-top: 2px;
+    }
+
+    .message {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      max-width: 74%;
+    }
+
+    .message--out {
+      align-self: flex-end;
+      flex-direction: row-reverse;
+    }
+
+    .message__stack {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .message--out .message__stack {
+      align-items: flex-end;
+    }
+
+    .message__bubble {
+      padding: 9px 13px;
+      border: 1px solid var(--line);
+      border-radius: 14px 14px 14px 4px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      line-height: 1.75;
+      box-shadow: var(--shadow-1);
+      word-break: break-word;
+    }
+
+    .message--out .message__bubble {
+      border-color: var(--brand);
+      border-radius: 14px 14px 4px 14px;
+      background: var(--brand);
+      color: #f7fbf7;
+      box-shadow: 0 8px 18px -14px rgba(24, 38, 34, 0.5);
+    }
+
+    .message__meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 4px;
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+    }
+
+    .message--out .message__meta {
+      justify-content: flex-end;
+    }
+
+    .message__status {
+      color: var(--brand);
+    }
+
+    .chat-thread__empty {
+      display: grid;
+      flex: 1;
+      place-items: center;
+      padding: 40px;
+    }
+
+    /* ---------------------------------------------------------------- composer */
+    .chat-composer {
+      display: grid;
+      gap: 7px;
+      padding: 9px 14px 13px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    .chat-composer__tools {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .chat-composer__tools .icon-btn {
+      width: 30px;
+      height: 30px;
+    }
+
+    .chat-composer__tools .icon-btn svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .chat-composer__hint {
+      margin-left: auto;
+      color: var(--text-3);
+      font-size: 9.5px;
+    }
+
+    .chat-composer__row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 9px;
+      align-items: end;
+    }
+
+    .chat-composer .textarea {
+      min-height: 46px;
+      max-height: 118px;
+      padding: 9px 12px;
+      resize: none;
+      background: var(--paper-0);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+
+    .chat-composer .btn {
+      height: 40px;
+      align-self: end;
+    }
+
+    /* ---------------------------------------------------------- contact picker */
+    .new-chat-modal {
+      width: min(600px, 92vw);
+    }
+
+    .contact-search {
+      margin-bottom: 12px;
+    }
+
+    .contact-list {
+      display: grid;
+      gap: 2px;
+      max-height: 390px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .contact-group__title {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 8px 4px 6px;
+      background: var(--surface);
+      color: var(--text-3);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .contact-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 8px;
+      border: 1px solid transparent;
+      border-radius: var(--r-md);
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .contact-row:hover {
+      border-color: var(--line);
+      background: var(--surface-2);
+    }
+
+    .contact-row__main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .contact-row__name {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .contact-row__meta {
+      display: block;
+      margin-top: 2px;
+      color: var(--text-3);
+      font-size: 10px;
+    }
+
+    .contact-row__go {
+      flex: none;
+      color: var(--brand);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .contact-empty {
+      padding: 34px 16px;
+    }
+
+    .chat-scope {
+      margin-top: 16px;
+    }
+
+    .chat-scope .alert__title {
+      margin-bottom: 3px;
+    }
+
+    /* 聊天页底部是输入区：隐藏浮动入口，仍可按 ? 打开原型地图。 */
+    body[data-page="messages"] .proto-fab {
+      display: none;
+    }
+
+    body[data-page="messages"] .proto-map {
+      right: auto;
+      left: 22px;
+    }
+
+    @media (max-width: 1080px) {
+      .chat-shell {
+        grid-template-columns: 300px minmax(0, 1fr);
+      }
+
+      .message {
+        max-width: 82%;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .page-head {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      .head-actions {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+      }
+
+      .chat-shell {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+
+      .chat-side {
+        max-height: 340px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .chat-thread {
+        min-height: 520px;
+      }
+    }
+  </style>
+</head>
+<body data-role="student" data-nav="" data-page="messages">
+  <script>
+    (function () {
+      var role = new URLSearchParams(window.location.search).get("role");
+      if (["student", "teacher", "admin"].indexOf(role) >= 0) {
+        document.body.dataset.role = role;
+      }
+    })();
+  </script>
+  <div data-app-header></div>
+
+  <main class="page messages-page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">COMMUNICATION · 原型提案 V1.7</p>
+        <h1 class="page-title">消息</h1>
+        <p class="page-lead">与课程老师、同学保持联系。会话按课程归档，只对同校且有课程关系的用户开放；跨校不可见。</p>
+      </div>
+      <div class="head-actions">
+        <div class="role-switch" role="group" aria-label="原型身份切换">
+          <span class="role-switch__label">原型身份</span>
+          <a class="chip" data-role-link="student" href="?role=student">学生</a>
+          <a class="chip" data-role-link="teacher" href="?role=teacher">教师</a>
+          <a class="chip" data-role-link="admin" href="?role=admin">管理员</a>
+        </div>
+        <button class="btn btn--primary" type="button" data-open="new-chat-modal">
+          <span data-icon="plus"></span>发起聊天
+        </button>
+      </div>
+    </header>
+
+    <div class="chat-shell card">
+      <aside class="chat-side" aria-label="会话列表">
+        <div class="chat-side__top">
+          <label class="input-affix">
+            <span data-icon="search"></span>
+            <input class="input" id="chat-search" type="search" autocomplete="off"
+                   placeholder="搜索姓名、课程或消息" aria-label="搜索会话">
+          </label>
+          <div class="chat-filters" id="chat-filters" role="group" aria-label="会话筛选"></div>
+        </div>
+        <div class="chat-side__list" id="conversation-list"></div>
+        <div class="chat-side__foot">
+          <span data-icon="lock"></span>
+          <span>消息仅本人与对方可见 · 原型不做服务端落库</span>
+        </div>
+      </aside>
+
+      <section class="chat-thread" aria-label="当前会话">
+        <header class="chat-thread__head" id="thread-head"></header>
+        <div class="chat-thread__body" id="thread-body" role="log" aria-live="polite"></div>
+        <footer class="chat-composer">
+          <div class="chat-composer__tools">
+            <button class="icon-btn" type="button" aria-label="发送附件"
+                    data-toast="附件 / 图片发送未纳入本轮原型；需先确认聊天范围、文件类型与存储方案。">
+              <span data-icon="paperclip"></span>
+            </button>
+            <button class="icon-btn" type="button" aria-label="插入表情"
+                    data-toast="表情面板为原型占位；本轮先确认文本私聊的主流程。">
+              <span data-icon="smile"></span>
+            </button>
+            <span class="chat-composer__hint">Enter 发送 · Shift + Enter 换行 · <span id="chat-count">0</span> / 2000</span>
+          </div>
+          <div class="chat-composer__row">
+            <textarea class="textarea" id="chat-input" rows="2" maxlength="2000"
+                      placeholder="输入消息…" aria-label="消息内容"></textarea>
+            <button class="btn btn--primary" type="button" id="chat-send">
+              <span data-icon="send"></span>发送
+            </button>
+          </div>
+        </footer>
+      </section>
+    </div>
+
+    <div class="alert alert--note chat-scope">
+      <span data-icon="info"></span>
+      <div>
+        <div class="alert__title">原型提案 · 待评审</div>
+        <span>本页只表达 1:1 文本私聊、课程上下文与未读状态。群聊、附件、撤回、举报、已读回执落库、消息保留期与实时通道方案尚未定稿；发送只更新本地演示数据，不接后端。</span>
+      </div>
+    </div>
+  </main>
+
+  <div class="overlay" data-overlay-for="new-chat-modal"></div>
+  <div class="modal new-chat-modal" id="new-chat-modal" role="dialog" aria-modal="true"
+       aria-hidden="true" aria-labelledby="new-chat-title">
+    <div class="modal__head">
+      <div>
+        <div class="drawer__title" id="new-chat-title">发起聊天</div>
+        <div class="drawer__sub">只显示同校且有课程关系的联系人；跨校账号不会出现在列表中。</div>
+      </div>
+      <button class="icon-btn" type="button" data-close="new-chat-modal" aria-label="关闭">
+        <span data-icon="x"></span>
+      </button>
+    </div>
+    <div class="modal__body">
+      <label class="input-affix contact-search">
+        <span data-icon="search"></span>
+        <input class="input" id="contact-search" type="search" autocomplete="off"
+               placeholder="搜索姓名、课程或角色" aria-label="搜索联系人">
+      </label>
+      <div class="contact-list" id="contact-list"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="btn btn--secondary" type="button" data-close="new-chat-modal">关闭</button>
+    </div>
+  </div>
+
+  <script src="assets/site.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      var params = new URLSearchParams(window.location.search);
+      var role = document.body.dataset.role || "student";
+      if (["student", "teacher", "admin"].indexOf(role) < 0) role = "student";
+
+      var CHAT_DATA = {
+        student: {
+          filters: [
+            { key: "all", label: "全部" },
+            { key: "unread", label: "未读" },
+            { key: "teacher", label: "教师" },
+            { key: "peer", label: "同学" }
+          ],
+          conversations: [
+            {
+              id: "wang",
+              name: "王宁",
+              role: "教师",
+              category: "teacher",
+              course: "语文教学论",
+              courseHref: "course-detail.html?role=student",
+              tone: "gold",
+              initial: "王",
+              online: true,
+              unread: 2,
+              time: "10:24",
+              preview: "周四前把修改后的片段发我，我再听一遍。",
+              messages: [
+                { kind: "system", text: "课程「语文教学论」的师生会话 · 仅本人与王宁可见" },
+                { kind: "day", text: "昨天" },
+                { kind: "them", text: "林小雨，周二的试讲我看了。导入部分有点长，建议把「月下荷塘」的朗读提前。", time: "16:40" },
+                { kind: "me", text: "好的老师，我把导入压缩到 1 分钟，朗读放在第二段之后可以吗？", time: "16:52", status: "已读" },
+                { kind: "day", text: "今天" },
+                { kind: "them", text: "可以。另外提问后停 3 秒，不要急着替学生回答。", time: "10:24" },
+                { kind: "them", text: "周四前把修改后的片段发我，我再听一遍。", time: "10:24" }
+              ]
+            },
+            {
+              id: "lijing",
+              name: "李静",
+              role: "教师",
+              category: "teacher",
+              course: "微格教学实训",
+              courseHref: "course-detail.html?role=student",
+              tone: "cinnabar",
+              initial: "李",
+              online: false,
+              unread: 0,
+              time: "昨天",
+              preview: "收到，老师。",
+              messages: [
+                { kind: "system", text: "课程「微格教学实训」的师生会话 · 仅本人与李静可见" },
+                { kind: "day", text: "昨天" },
+                { kind: "them", text: "本周三 18:00 前把 5 分钟片段上传到课程任务，注意保留三路录制。", time: "09:12" },
+                { kind: "me", text: "收到，老师。我今晚先传一版，明天再看反馈。", time: "09:20", status: "已读" }
+              ]
+            },
+            {
+              id: "chenyifan",
+              name: "陈一凡",
+              role: "同学",
+              category: "peer",
+              course: "语文2401",
+              courseHref: null,
+              tone: "cinnabar",
+              initial: "陈",
+              online: true,
+              unread: 1,
+              time: "11:09",
+              preview: "好，链接在课程详情里。",
+              messages: [
+                { kind: "system", text: "同班同学会话 · 仅本人与陈一凡可见" },
+                { kind: "day", text: "今天" },
+                { kind: "them", text: "我们组的互评表还差你那一栏，今晚能填一下吗？", time: "11:05" },
+                { kind: "me", text: "可以，我下课后填。", time: "11:08", status: "已读" },
+                { kind: "them", text: "好，链接在课程详情里。", time: "11:09" }
+              ]
+            }
+          ],
+          contacts: [
+            { id: "wang", conversationId: "wang", name: "王宁", role: "教师", category: "teacher", group: "语文教学论", tone: "gold", initial: "王", online: true },
+            { id: "lijing", conversationId: "lijing", name: "李静", role: "教师", category: "teacher", group: "微格教学实训", tone: "cinnabar", initial: "李", online: false },
+            { id: "chenlan", conversationId: null, name: "陈岚", role: "教师", category: "teacher", group: "教师口语", tone: "blue", initial: "陈", online: false },
+            { id: "chenyifan", conversationId: "chenyifan", name: "陈一凡", role: "同学", category: "peer", group: "语文2401", tone: "cinnabar", initial: "陈", online: true },
+            { id: "zhouyuan", conversationId: null, name: "周予安", role: "同学", category: "peer", group: "语文2401", tone: "blue", initial: "周", online: true },
+            { id: "xuzhiyuan", conversationId: null, name: "许知远", role: "同学", category: "peer", group: "语文2402", tone: "ink", initial: "许", online: false }
+          ],
+          ownInitial: "林"
+        },
+        teacher: {
+          filters: [
+            { key: "all", label: "全部" },
+            { key: "unread", label: "未读" },
+            { key: "student", label: "学生" },
+            { key: "peer", label: "同事" }
+          ],
+          conversations: [
+            {
+              id: "lin",
+              name: "林小雨",
+              role: "学生",
+              category: "student",
+              course: "语文教学论",
+              courseHref: "course-detail.html?role=teacher",
+              tone: "cinnabar",
+              initial: "林",
+              online: true,
+              unread: 3,
+              time: "10:21",
+              preview: "另外「少年闰土」的导入我也想换一个版本。",
+              messages: [
+                { kind: "system", text: "课程「语文教学论」的师生会话 · 仅本人与林小雨可见" },
+                { kind: "day", text: "昨天" },
+                { kind: "them", text: "好的老师，我把导入压缩到 1 分钟，朗读放在第二段之后可以吗？", time: "16:52" },
+                { kind: "me", text: "可以。注意提问后停 3 秒，不要急着替学生回答。", time: "17:10", status: "已读" },
+                { kind: "day", text: "今天" },
+                { kind: "them", text: "老师，我把修改后的片段传到任务里了，您方便时帮我看一下。", time: "10:20" },
+                { kind: "them", text: "另外「少年闰土」的导入我也想换一个版本。", time: "10:21" }
+              ]
+            },
+            {
+              id: "zhang",
+              name: "张晨",
+              role: "学生",
+              category: "student",
+              course: "语文教学论",
+              courseHref: "course-detail.html?role=teacher",
+              tone: "blue",
+              initial: "张",
+              online: false,
+              unread: 0,
+              time: "昨天",
+              preview: "周四下午，具体看课程通知。",
+              messages: [
+                { kind: "system", text: "课程「语文教学论」的师生会话 · 仅本人与张晨可见" },
+                { kind: "day", text: "昨天" },
+                { kind: "them", text: "老师，本周的模拟授课安排在周几？", time: "15:02" },
+                { kind: "me", text: "周四下午，具体看课程通知。", time: "15:18", status: "已读" }
+              ]
+            },
+            {
+              id: "lijing",
+              name: "李静",
+              role: "教师",
+              category: "peer",
+              course: "微格教学实训",
+              courseHref: "course-detail.html?role=teacher",
+              tone: "cinnabar",
+              initial: "李",
+              online: true,
+              unread: 1,
+              time: "09:30",
+              preview: "王老师，下周公开课的录播教室我订好了。",
+              messages: [
+                { kind: "system", text: "同校教师会话 · 仅本人与李静可见" },
+                { kind: "day", text: "今天" },
+                { kind: "them", text: "王老师，下周公开课的录播教室我订好了，周三下午两点到四点。", time: "09:30" }
+              ]
+            }
+          ],
+          contacts: [
+            { id: "lin", conversationId: "lin", name: "林小雨", role: "学生", category: "student", group: "语文教学论 · 语文2401", tone: "cinnabar", initial: "林", online: true },
+            { id: "zhang", conversationId: "zhang", name: "张晨", role: "学生", category: "student", group: "语文教学论 · 语文2401", tone: "blue", initial: "张", online: false },
+            { id: "lisi", conversationId: null, name: "李思远", role: "学生", category: "student", group: "语文教学论 · 语文2401", tone: "ink", initial: "李", online: false },
+            { id: "wangyutong", conversationId: null, name: "王雨桐", role: "学生", category: "student", group: "语文教学论 · 语文2402", tone: "gold", initial: "王", online: true },
+            { id: "chenyinuo", conversationId: null, name: "陈一诺", role: "学生", category: "student", group: "语文教学论 · 语文2401", tone: "cinnabar", initial: "陈", online: false },
+            { id: "xuzhiyuan", conversationId: null, name: "许知远", role: "学生", category: "student", group: "语文教学论 · 语文2402", tone: "blue", initial: "许", online: false },
+            { id: "lijing", conversationId: "lijing", name: "李静", role: "教师", category: "peer", group: "微格教学实训", tone: "cinnabar", initial: "李", online: true }
+          ],
+          ownInitial: "王"
+        },
+        admin: {
+          filters: [
+            { key: "all", label: "全部" },
+            { key: "unread", label: "未读" },
+            { key: "teacher", label: "教师" },
+            { key: "peer", label: "同事" }
+          ],
+          conversations: [
+            {
+              id: "wang",
+              name: "王宁",
+              role: "教师",
+              category: "teacher",
+              course: "语文教学论",
+              courseHref: "admin-course-detail.html",
+              tone: "gold",
+              initial: "王",
+              online: true,
+              unread: 1,
+              time: "08:50",
+              preview: "陈老师，教师管理页的专业范围已经更新了，麻烦看一下。",
+              messages: [
+                { kind: "system", text: "本校教师会话 · 仅本人与王宁可见" },
+                { kind: "day", text: "今天" },
+                { kind: "them", text: "陈老师，教师管理页的专业范围已经更新了，麻烦看一下。", time: "08:50" }
+              ]
+            },
+            {
+              id: "lijing",
+              name: "李静",
+              role: "教师",
+              category: "teacher",
+              course: "微格教学实训",
+              courseHref: "admin-course-detail.html",
+              tone: "cinnabar",
+              initial: "李",
+              online: false,
+              unread: 0,
+              time: "昨天",
+              preview: "好的，我按新流程提交。",
+              messages: [
+                { kind: "system", text: "本校教师会话 · 仅本人与李静可见" },
+                { kind: "day", text: "昨天" },
+                { kind: "them", text: "学校的录播教室申请流程有变化吗？", time: "17:20" },
+                { kind: "me", text: "有，下周起统一在教务处表单里申请。我把链接发你。", time: "17:35", status: "已读" },
+                { kind: "them", text: "好的，我按新流程提交。", time: "17:42" }
+              ]
+            },
+            {
+              id: "zhaomin",
+              name: "赵敏",
+              role: "管理员",
+              category: "peer",
+              course: "教务处",
+              courseHref: null,
+              tone: "blue",
+              initial: "赵",
+              online: true,
+              unread: 0,
+              time: "09:12",
+              preview: "收到，我三点前到。",
+              messages: [
+                { kind: "system", text: "教务处同事会话 · 仅本人与赵敏可见" },
+                { kind: "day", text: "今天" },
+                { kind: "them", text: "下午的教务例会改到 3 点，会议室还是 302。", time: "09:10" },
+                { kind: "me", text: "收到，我三点前到。", time: "09:12", status: "已读" }
+              ]
+            }
+          ],
+          contacts: [
+            { id: "wang", conversationId: "wang", name: "王宁", role: "教师", category: "teacher", group: "语文教学论", tone: "gold", initial: "王", online: true },
+            { id: "lijing", conversationId: "lijing", name: "李静", role: "教师", category: "teacher", group: "微格教学实训", tone: "cinnabar", initial: "李", online: false },
+            { id: "chenlan", conversationId: null, name: "陈岚", role: "教师", category: "teacher", group: "教师口语", tone: "blue", initial: "陈", online: false },
+            { id: "zhaomin", conversationId: "zhaomin", name: "赵敏", role: "管理员", category: "peer", group: "教务处", tone: "blue", initial: "赵", online: true }
+          ],
+          ownInitial: "陈"
+        }
+      };
+
+      var data = CHAT_DATA[role];
+      var filter = "all";
+      var searchQuery = "";
+      var activeId = null;
+      var requestContact = params.get("contact");
+
+      var listEl = document.getElementById("conversation-list");
+      var filtersEl = document.getElementById("chat-filters");
+      var headEl = document.getElementById("thread-head");
+      var bodyEl = document.getElementById("thread-body");
+      var inputEl = document.getElementById("chat-input");
+      var countEl = document.getElementById("chat-count");
+      var searchEl = document.getElementById("chat-search");
+      var contactSearchEl = document.getElementById("contact-search");
+      var contactListEl = document.getElementById("contact-list");
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, function (ch) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+        });
+      }
+
+      function nowTime() {
+        var date = new Date();
+        return String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0");
+      }
+
+      function avatarHtml(person, extraClass) {
+        return '<span class="avatar ' + (extraClass || "") + " " + person.tone + '">' +
+          escapeHtml(person.initial || person.name.slice(0, 1)) + "</span>";
+      }
+
+      function activeConversation() {
+        return data.conversations.filter(function (item) { return item.id === activeId; })[0] || null;
+      }
+
+      function totalUnread() {
+        return data.conversations.reduce(function (sum, item) { return sum + (item.unread || 0); }, 0);
+      }
+
+      function syncHeaderBadges() {
+        var total = totalUnread();
+        document.querySelectorAll(
+          '.header-tools a[aria-label^="消息"] .count-badge, ' +
+          '.account-menu a[href*="messages.html"] .count-badge'
+        ).forEach(function (badge) {
+          badge.textContent = total;
+          badge.hidden = total === 0;
+        });
+        var link = document.querySelector('.header-tools a[aria-label^="消息"]');
+        if (link) {
+          link.setAttribute("aria-label", "消息" + (total ? "，" + total + " 条未读" : ""));
+        }
+        var bell = document.querySelector('.header-tools [aria-controls="notification-menu"]');
+        if (bell) {
+          var bellTotal = total + Number(bell.dataset.systemCount || 0);
+          var bellBadge = bell.querySelector(".count-badge");
+          if (bellBadge) {
+            bellBadge.textContent = bellTotal;
+            bellBadge.hidden = bellTotal === 0;
+          }
+          bell.setAttribute("aria-label", "通知" + (bellTotal ? "，" + bellTotal + " 条未读" : ""));
+        }
+        var menu = document.getElementById("notification-menu");
+        if (menu) {
+          var messageUnread = 0;
+          menu.querySelectorAll('.notification-item[href*="messages.html"]').forEach(function (item) {
+            var match = (item.getAttribute("href") || "").match(/contact=([^&]+)/);
+            var conversation = match ? data.conversations.filter(function (entry) {
+              return entry.id === decodeURIComponent(match[1]);
+            })[0] : null;
+            var count = conversation ? conversation.unread : 0;
+            messageUnread += count;
+            var badge = item.querySelector(".count-badge");
+            if (badge) {
+              badge.textContent = count;
+              badge.hidden = count === 0;
+            }
+          });
+          var sub = menu.querySelector(".notification-menu__sub");
+          if (sub) {
+            sub.textContent = messageUnread + " 条消息 · " +
+              Number((bell && bell.dataset.systemCount) || 0) + " 条系统提醒";
+          }
+        }
+      }
+
+      function renderFilters() {
+        filtersEl.innerHTML = data.filters.map(function (item) {
+          var isActive = item.key === filter;
+          var count = item.key === "unread" && totalUnread() > 0
+            ? '<span class="count-badge">' + totalUnread() + "</span>" : "";
+          return '<button class="chip' + (isActive ? " is-active" : "") + '" type="button" ' +
+            'data-chat-filter="' + item.key + '" aria-pressed="' + isActive + '">' +
+            item.label + count + "</button>";
+        }).join("");
+      }
+
+      function visibleConversations() {
+        var query = searchQuery.trim().toLowerCase();
+        return data.conversations.filter(function (item) {
+          if (filter === "unread" && !item.unread) return false;
+          if (filter !== "all" && filter !== "unread" && item.category !== filter) return false;
+          if (!query) return true;
+          return [item.name, item.role, item.course, item.preview]
+            .join(" ").toLowerCase().indexOf(query) >= 0;
+        });
+      }
+
+      function renderList() {
+        var items = visibleConversations();
+        listEl.innerHTML = items.length
+          ? items.map(function (item) {
+              var isActive = item.id === activeId;
+              return '<button class="conversation' + (isActive ? " is-active" : "") +
+                (item.unread ? " is-unread" : "") + '" type="button" data-conversation="' +
+                escapeHtml(item.id) + '">' +
+                '<span class="conversation__avatar">' + avatarHtml(item) +
+                  (item.online ? '<span class="conversation__online" aria-label="在线"></span>' : "") +
+                "</span>" +
+                '<span class="conversation__main">' +
+                  '<span class="conversation__top">' +
+                    '<span class="conversation__name">' + escapeHtml(item.name) + "</span>" +
+                    '<span class="conversation__role">' + escapeHtml(item.role) + "</span>" +
+                  "</span>" +
+                  '<span class="conversation__preview">' + escapeHtml(item.preview) + "</span>" +
+                "</span>" +
+                '<span class="conversation__meta">' +
+                  '<span class="conversation__time">' + escapeHtml(item.time || "") + "</span>" +
+                  (item.unread ? '<span class="count-badge">' + item.unread + "</span>" : "") +
+                "</span>" +
+              "</button>";
+            }).join("")
+          : '<div class="empty chat-empty">' +
+              '<div class="empty__icon"><span data-icon="message"></span></div>' +
+              '<div class="empty__title">没有匹配的会话</div>' +
+              '<p class="empty__text">换一个关键词或筛选条件，或点右上角「发起聊天」选择联系人。</p>' +
+            "</div>";
+        window.PrototypeUI.hydrateIcons(listEl);
+        renderFilters();
+      }
+
+      function renderMessage(message, person) {
+        if (message.kind === "day") {
+          return '<div class="chat-day">' + escapeHtml(message.text) + "</div>";
+        }
+        if (message.kind === "system") {
+          return '<div class="chat-system"><span data-icon="lock"></span><span>' +
+            escapeHtml(message.text) + "</span></div>";
+        }
+        var isOut = message.kind === "me";
+        var avatar = isOut
+          ? '<span class="avatar avatar--sm">' + escapeHtml(data.ownInitial) + "</span>"
+          : avatarHtml(person, "avatar--sm");
+        return '<div class="message' + (isOut ? " message--out" : "") + '">' +
+          avatar +
+          '<div class="message__stack">' +
+            '<div class="message__bubble">' + escapeHtml(message.text) + "</div>" +
+            '<div class="message__meta"><span>' + escapeHtml(message.time || "") + "</span>" +
+              (message.status ? '<span class="message__status">· ' + escapeHtml(message.status) + "</span>" : "") +
+            "</div>" +
+          "</div>" +
+        "</div>";
+      }
+
+      function renderThread() {
+        var conversation = activeConversation();
+        if (!conversation) {
+          headEl.innerHTML = "";
+          bodyEl.innerHTML = '<div class="chat-thread__empty">' +
+            '<div class="empty">' +
+              '<div class="empty__icon"><span data-icon="message"></span></div>' +
+              '<div class="empty__title">选择一个会话</div>' +
+              '<p class="empty__text">从左侧选择联系人，或发起一段新的聊天。</p>' +
+            "</div></div>";
+          inputEl.disabled = true;
+          return;
+        }
+        inputEl.disabled = false;
+        var courseChip = conversation.courseHref
+          ? '<a class="chip" href="' + conversation.courseHref + '"><span data-icon="book"></span>' +
+            escapeHtml(conversation.course) + "</a>"
+          : '<span class="chip chip--muted"><span data-icon="book"></span>' +
+            escapeHtml(conversation.course) + "</span>";
+        headEl.innerHTML =
+          '<div class="chat-thread__identity">' +
+            '<span class="conversation__avatar">' + avatarHtml(conversation, "avatar--lg") +
+              (conversation.online ? '<span class="conversation__online" aria-label="在线"></span>' : "") +
+            "</span>" +
+            "<div>" +
+              '<div class="chat-thread__name-row">' +
+                '<span class="chat-thread__name">' + escapeHtml(conversation.name) + "</span>" +
+                courseChip +
+              "</div>" +
+              '<div class="chat-thread__meta">' +
+                "<span>" + escapeHtml(conversation.role) + " · " + escapeHtml(conversation.course) + "</span>" +
+                (conversation.online ? '<span class="chat-thread__online">在线</span>' : "<span>离线</span>") +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="chat-thread__actions">' +
+            (conversation.courseHref
+              ? '<a class="btn btn--ghost btn--sm" href="' + conversation.courseHref + '">' +
+                '<span data-icon="book"></span>查看课程</a>' : "") +
+            '<button class="icon-btn" type="button" aria-label="会话设置" ' +
+              'data-toast="会话设置（免打扰 / 举报 / 清空记录）待评审后补充。">' +
+              '<span data-icon="more"></span></button>' +
+          "</div>";
+        bodyEl.innerHTML = conversation.messages.map(function (message) {
+          return renderMessage(message, conversation);
+        }).join("");
+        window.PrototypeUI.hydrateIcons(headEl);
+        window.PrototypeUI.hydrateIcons(bodyEl);
+        bodyEl.scrollTop = bodyEl.scrollHeight;
+      }
+
+      function selectConversation(id, options) {
+        var conversation = data.conversations.filter(function (item) { return item.id === id; })[0];
+        if (!conversation) return;
+        activeId = id;
+        conversation.unread = 0;
+        renderList();
+        renderThread();
+        syncHeaderBadges();
+        if (!options || !options.keepFocus) {
+          inputEl.focus();
+        }
+      }
+
+      function ensureConversation(contact) {
+        var existing = data.conversations.filter(function (item) { return item.id === contact.conversationId; })[0];
+        if (existing) return existing;
+        var created = {
+          id: "contact-" + contact.id,
+          name: contact.name,
+          role: contact.role,
+          category: contact.category,
+          course: contact.group,
+          courseHref: null,
+          tone: contact.tone,
+          initial: contact.initial,
+          online: contact.online,
+          unread: 0,
+          time: "刚刚",
+          preview: "开始一段新会话",
+          messages: [
+            { kind: "system", text: "你与" + contact.name + "的会话已创建 · 仅双方可见" },
+            { kind: "day", text: "今天" }
+          ]
+        };
+        contact.conversationId = created.id;
+        data.conversations.unshift(created);
+        return created;
+      }
+
+      function sendMessage() {
+        var text = inputEl.value.trim();
+        var conversation = activeConversation();
+        if (!conversation || !text) return;
+        var time = nowTime();
+        conversation.messages.push({ kind: "me", text: text, time: time, status: "送达" });
+        conversation.preview = text;
+        conversation.time = time;
+        conversation.unread = 0;
+        var index = data.conversations.indexOf(conversation);
+        if (index > 0) {
+          data.conversations.splice(index, 1);
+          data.conversations.unshift(conversation);
+        }
+        inputEl.value = "";
+        countEl.textContent = "0";
+        renderList();
+        renderThread();
+        syncHeaderBadges();
+      }
+
+      function renderContacts() {
+        var query = (contactSearchEl.value || "").trim().toLowerCase();
+        var contacts = data.contacts.filter(function (contact) {
+          if (!query) return true;
+          return [contact.name, contact.role, contact.group]
+            .join(" ").toLowerCase().indexOf(query) >= 0;
+        });
+        if (!contacts.length) {
+          contactListEl.innerHTML = '<div class="empty contact-empty">' +
+            '<div class="empty__icon"><span data-icon="search"></span></div>' +
+            '<div class="empty__title">没有匹配的联系人</div>' +
+            '<p class="empty__text">只显示同校且有课程关系的用户；换一个关键词再试。</p>' +
+          "</div>";
+          window.PrototypeUI.hydrateIcons(contactListEl);
+          return;
+        }
+        var groups = {};
+        contacts.forEach(function (contact) {
+          if (!groups[contact.group]) groups[contact.group] = [];
+          groups[contact.group].push(contact);
+        });
+        contactListEl.innerHTML = Object.keys(groups).map(function (group) {
+          return '<div class="contact-group__title">' + escapeHtml(group) + "</div>" +
+            groups[group].map(function (contact) {
+              return '<button class="contact-row" type="button" data-contact="' +
+                escapeHtml(contact.id) + '">' +
+                avatarHtml(contact) +
+                '<span class="contact-row__main">' +
+                  '<span class="contact-row__name">' + escapeHtml(contact.name) +
+                    '<span class="conversation__role">' + escapeHtml(contact.role) + "</span>" +
+                  "</span>" +
+                  '<span class="contact-row__meta">' + escapeHtml(contact.group) + " · " +
+                    (contact.online ? "在线" : "离线") + "</span>" +
+                "</span>" +
+                '<span class="contact-row__go">发消息</span>' +
+              "</button>";
+            }).join("");
+        }).join("");
+        window.PrototypeUI.hydrateIcons(contactListEl);
+      }
+
+      /* ------------------------------------------------------------- events */
+      listEl.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-conversation]");
+        if (button) selectConversation(button.dataset.conversation);
+      });
+
+      filtersEl.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-chat-filter]");
+        if (!button) return;
+        filter = button.dataset.chatFilter;
+        renderList();
+      });
+
+      searchEl.addEventListener("input", function () {
+        searchQuery = searchEl.value;
+        renderList();
+      });
+
+      document.getElementById("chat-send").addEventListener("click", sendMessage);
+
+      inputEl.addEventListener("input", function () {
+        countEl.textContent = String(inputEl.value.length);
+      });
+
+      inputEl.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          sendMessage();
+        }
+      });
+
+      contactSearchEl.addEventListener("input", renderContacts);
+
+      contactListEl.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-contact]");
+        if (!button) return;
+        var contact = data.contacts.filter(function (item) {
+          return item.id === button.dataset.contact;
+        })[0];
+        if (!contact) return;
+        var conversation = ensureConversation(contact);
+        window.PrototypeUI.closeLayer("new-chat-modal");
+        contactSearchEl.value = "";
+        renderContacts();
+        selectConversation(conversation.id);
+      });
+
+      document.querySelectorAll("[data-role-link]").forEach(function (link) {
+        link.classList.toggle("is-active", link.dataset.roleLink === role);
+      });
+
+      /* --------------------------------------------------------------- boot */
+      if (requestContact) {
+        var requestedConversation = data.conversations.filter(function (item) {
+          return item.id === requestContact;
+        })[0];
+        if (requestedConversation) {
+          activeId = requestedConversation.id;
+        } else {
+          var requestedContact = data.contacts.filter(function (item) {
+            return item.id === requestContact;
+          })[0];
+          if (requestedContact) activeId = ensureConversation(requestedContact).id;
+        }
+      }
+      if (!activeId) activeId = data.conversations[0] ? data.conversations[0].id : null;
+
+      if (activeConversation()) activeConversation().unread = 0;
+      renderList();
+      renderThread();
+      renderContacts();
+      syncHeaderBadges();
+      // site.js 在 DOMContentLoaded 才注入顶部导航；注入后再同步一次未读计数。
+      document.addEventListener("DOMContentLoaded", syncHeaderBadges);
+    })();
+  </script>
+</body>
+</html>

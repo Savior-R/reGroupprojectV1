@@ -112,7 +112,7 @@ const summary = computed(() =>
         :key="`ring-${index}`"
         :points="ring"
         fill="none"
-        stroke="#2a3648"
+        stroke="var(--m1-chart-grid)"
         stroke-width="1"
       />
       <line
@@ -122,7 +122,7 @@ const summary = computed(() =>
         :y1="line.y1"
         :x2="line.x2"
         :y2="line.y2"
-        stroke="#2a3648"
+        stroke="var(--m1-chart-grid)"
         stroke-width="1"
       />
 

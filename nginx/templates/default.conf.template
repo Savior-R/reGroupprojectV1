@@ -8,6 +8,25 @@ limit_req_zone $binary_remote_addr zone=auth_limit:10m rate=5r/m;
 # 主要用于挡住脚本批量镜像。
 limit_req_zone $binary_remote_addr zone=public_limit:10m rate=30r/m;
 
+# ============================================================================
+# 访问日志与链路追踪（16-日志与可观测）
+# - 前端 / 调用方带 X-Trace-Id 时沿用；没有则由 Nginx 生成 $request_id；
+# - 同一个 ID 透传给 Java（再由 Java 透传给 Python），三端日志可串联；
+# - 只记录 URI，不记录 query，避免 token 等敏感参数落日志。
+# ============================================================================
+map $http_x_trace_id $shijiangtai_trace_id {
+    "~^[A-Za-z0-9._-]{1,64}$" $http_x_trace_id;
+    default                    $request_id;
+}
+
+log_format shijiangtai '$remote_addr - $remote_user [$time_local] '
+                       '"$request" $status $body_bytes_sent '
+                       'trace_id=$shijiangtai_trace_id '
+                       'request_time=$request_time upstream_time=$upstream_response_time '
+                       '"$http_referer" "$http_user_agent"';
+access_log /dev/stdout shijiangtai;
+error_log /dev/stderr warn;
+
 server {
     listen 80;
     server_name _;
@@ -24,7 +43,8 @@ server {
         internal;
         default_type application/json;
         charset utf-8;
-        return 200 '{"code":"RATE_LIMITED","message":"请求过于频繁，请稍后再试","details":{},"trace_id":null}';
+        add_header X-Trace-Id $shijiangtai_trace_id always;
+        return 200 '{"code":"RATE_LIMITED","message":"请求过于频繁，请稍后再试","details":{},"trace_id":"$shijiangtai_trace_id"}';
     }
 
     # 外部请求不可伪造身份头：默认清空（/api/ 与 /ws/ 内部另行覆盖）
@@ -33,6 +53,7 @@ server {
     proxy_set_header X-Account-Roles "";
     proxy_set_header X-School-Id "";
     proxy_set_header X-Internal-Token "";
+    proxy_set_header X-Trace-Id $shijiangtai_trace_id;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -93,6 +114,7 @@ server {
         proxy_set_header X-Account-Roles $account_roles;
         proxy_set_header X-School-Id    $school_id;
         proxy_set_header X-Internal-Token "";
+        proxy_set_header X-Trace-Id    $shijiangtai_trace_id;
         proxy_pass http://${JAVA_UPSTREAM};
     }
 
@@ -107,6 +129,7 @@ server {
         proxy_set_header X-Account-Type "";
         proxy_set_header X-Account-Roles "";
         proxy_set_header X-School-Id "";
+        proxy_set_header X-Trace-Id $shijiangtai_trace_id;
         proxy_read_timeout 3600s;
         proxy_buffering off;
         proxy_pass http://${JAVA_UPSTREAM};
@@ -125,6 +148,7 @@ server {
         proxy_set_header Content-Length "";
         proxy_set_header X-Original-URI $request_uri;
         proxy_set_header X-Internal-Token "${M1_INTERNAL_TOKEN}";
+        proxy_set_header X-Trace-Id $shijiangtai_trace_id;
         proxy_set_header Authorization $http_authorization;
     }
 }

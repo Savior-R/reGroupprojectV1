@@ -3,6 +3,7 @@ import type { RouteRecordRaw } from 'vue-router'
 import { getToken } from '../api/auth'
 import { decodeJwt, hasRole, homeFor, isAdmin } from '../api/jwt'
 import type { Role } from '../api/jwt'
+import { createLogger } from '../utils/logger'
 import { courseRoutes } from '../views/course/course.routes'
 import { questionRoutes } from '../views/question/routes'
 import { trainingRoutes } from '../views/training/routes'
@@ -46,11 +47,29 @@ export const routes: RouteRecordRaw[] = [
     },
   },
 
+  // ------------------------------------------------ M10 全局搜索
+  {
+    path: '/search',
+    name: 'search',
+    component: () => import('../views/search/SearchPage.vue'),
+    // 管理员不显示入口；直接访问时页面展示停用提示，API 由后端 403。
+    meta: { requiresAuth: true, layout: 'app', title: '搜索' },
+  },
+
+  // ------------------------------------------------ M9 消息与通知
+  {
+    path: '/messages',
+    name: 'messages',
+    component: () => import('../views/messages/MessagesPage.vue'),
+    meta: { requiresAuth: true, layout: 'app', title: '消息' },
+  },
+
   // ------------------------------------------------ 学生任务与课堂（M3）
   {
     path: '/student',
-    redirect: '/student/tasks',
-    meta: { requiresAuth: true, roles: ['student'] },
+    name: 'student-home',
+    component: () => import('../views/student/StudentHomePage.vue'),
+    meta: { requiresAuth: true, roles: ['student'], layout: 'app', title: '学习工作台' },
   },
   {
     path: '/student/tasks',
@@ -87,6 +106,12 @@ export const routes: RouteRecordRaw[] = [
     name: 'student-results',
     component: () => import('../views/grading/StudentResultsPage.vue'),
     meta: { requiresAuth: true, roles: ['student'], layout: 'app', title: '我的成绩' },
+  },
+  {
+    path: '/student/results/courses/:courseId',
+    name: 'student-course-results',
+    component: () => import('../views/grading/StudentCourseResultsPage.vue'),
+    meta: { requiresAuth: true, roles: ['student'], layout: 'app', title: '课程成绩' },
   },
   {
     path: '/student/results/:submissionId',
@@ -238,6 +263,18 @@ export const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/admin/courses/:courseId',
+    name: 'admin-course-detail',
+    component: () => import('../views/course/AdminCourseDetailPage.vue'),
+    meta: {
+      requiresAuth: true,
+      adminOnly: true,
+      requiresSchool: true,
+      layout: 'app',
+      title: '课程详情',
+    },
+  },
+  {
     path: '/admin',
     redirect: '/admin/org',
   },
@@ -322,6 +359,8 @@ export const routes: RouteRecordRaw[] = [
   },
 ]
 
+const log = createLogger('router')
+
 export const router = createRouter({
   history: createWebHistory(),
   routes,
@@ -340,22 +379,28 @@ router.beforeEach((to) => {
   const claims = decodeJwt(getToken())
 
   if (to.meta.requiresAuth && !claims) {
+    log.debug('auth_required_redirect', { path: to.path })
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (to.meta.roles && to.meta.roles.length > 0
       && !to.meta.roles.some((role) => hasRole(claims, role))) {
+    log.warn('route_denied', { path: to.path, reason: 'role' })
     return { path: '/403' }
   }
   if (to.meta.adminOnly && !isAdmin(claims)) {
+    log.warn('route_denied', { path: to.path, reason: 'admin_only' })
     return { path: '/403' }
   }
   if (to.meta.studentOnly && !hasRole(claims, 'student')) {
+    log.warn('route_denied', { path: to.path, reason: 'student_only' })
     return { path: '/403' }
   }
   if (to.meta.requiresSchool && !claims?.school_id) {
+    log.debug('school_setup_redirect', { path: to.path })
     return { path: '/admin/setup' }
   }
   if (claims && (to.name === 'login' || to.name === 'register')) {
+    log.debug('already_logged_in_redirect', { path: to.path })
     return homeFor(claims)
   }
   return true

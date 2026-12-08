@@ -64,6 +64,8 @@ public class TrainingMaintenanceScheduler {
                 this::reconcileTemplates, 2, 5, TimeUnit.MINUTES);
         executor.scheduleWithFixedDelay(
                 this::cleanup, 5, 10, TimeUnit.MINUTES);
+        log.info("Training maintenance scheduler started: "
+                + "auto_end=1m template_reconcile=5m cleanup=10m");
     }
 
     @PreDestroy

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElAlert, ElButton, ElCard } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
 import { ApiError } from '../../types/api'
 import { getEvaluationByTrainingRecord } from './api'
 import EvaluationReportPanel from './EvaluationReportPanel.vue'
@@ -12,7 +12,6 @@ import EvaluationReportPanel from './EvaluationReportPanel.vue'
  * Training reports are private to the owning student, so a 403 is rendered as
  * an explicit permission state rather than a generic error.
  */
-
 const route = useRoute()
 
 const POLL_INTERVAL_MS = 3_000
@@ -61,7 +60,6 @@ async function resolve(initial = true): Promise<void> {
   } catch (error) {
     if (error instanceof ApiError) {
       if (error.status === 409) {
-        // Training evaluation is still pending/running; retry until it reaches a terminal state.
         waiting.value = true
         errorMessage.value = ''
         schedulePoll()
@@ -90,94 +88,55 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="report-page">
-    <header class="report-page__header">
-      <div>
-        <h1 class="report-page__title">训练评测报告</h1>
-        <p class="report-page__hint">训练记录仅本人可见。</p>
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">TRAINING EVALUATION / 训练报告</p>
+        <h1 class="page-title">训练评测报告</h1>
+        <p class="page-lead">训练记录仅本人可见。</p>
       </div>
-      <router-link class="report-page__back" :to="`/student/training/records/${recordId}`">
-        返回训练记录
-      </router-link>
+      <div class="head-actions">
+        <router-link class="btn btn--secondary" :to="`/student/training/records/${recordId}`">
+          <AppIcon name="arrow-left" />返回训练记录
+        </router-link>
+      </div>
     </header>
 
-    <p v-if="loading" class="report-page__state">正在定位评测记录…</p>
+    <p v-if="loading" class="field-hint">正在定位评测记录…</p>
 
-    <ElCard v-else-if="waiting" class="report-page__state" shadow="never">
-      <p class="report-page__waiting">AI 正在评测该训练记录…</p>
-      <p class="report-page__hint">页面每 3 秒自动刷新，评测完成后展示报告。</p>
-    </ElCard>
+    <section v-else-if="waiting" class="card">
+      <div class="card-body">
+        <p class="report-page-waiting">AI 正在评测该训练记录…</p>
+        <p class="field-hint">页面每 3 秒自动刷新，评测完成后展示报告。</p>
+      </div>
+    </section>
 
-    <ElAlert
-      v-else-if="errorMessage"
-      type="error"
-      :closable="false"
-      show-icon
-    >
-      <template #title>
-        {{ forbidden ? '无权查看该训练报告' : notFound ? '该训练记录还没有评测' : errorMessage }}
-      </template>
-      <p v-if="errorCode" class="report-page__code">错误码：{{ errorCode }}</p>
-      <ElButton v-if="!forbidden && !notFound" size="small" @click="resolve()">重试</ElButton>
-    </ElAlert>
+    <div v-else-if="errorMessage" class="alert alert--danger report-page-alert" role="alert">
+      <AppIcon name="alert-triangle" />
+      <div>
+        <div class="alert__title">
+          {{ forbidden ? '无权查看该训练报告' : notFound ? '该训练记录还没有评测' : errorMessage }}
+        </div>
+        <p v-if="errorCode" class="field-hint">错误码：{{ errorCode }}</p>
+        <button v-if="!forbidden && !notFound" type="button" class="btn btn--secondary btn--sm" @click="resolve()">
+          重试
+        </button>
+      </div>
+    </div>
 
     <EvaluationReportPanel v-else-if="evaluationId" :evaluation-id="evaluationId" />
-
-    <ElCard v-else shadow="never">
-      <p class="report-page__state">未找到训练评测记录。</p>
-    </ElCard>
   </div>
 </template>
 
 <style scoped>
-.report-page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px;
+.report-page-alert {
+  margin: 12px 0;
 }
 
-.report-page__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 20px;
-}
-
-.report-page__title {
-  margin: 0;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-  font-size: 24px;
-}
-
-.report-page__hint {
-  margin: 6px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 13px;
-}
-
-.report-page__back {
-  color: var(--m1-primary);
-  font-size: 13px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.report-page__state {
-  margin: 0;
-  color: var(--m1-text-secondary);
-}
-
-.report-page__waiting {
+.report-page-waiting {
   margin: 0 0 4px;
-  color: var(--m1-text-primary);
-  font-size: 15px;
-}
-
-.report-page__code {
-  margin: 8px 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 16px;
 }
 </style>

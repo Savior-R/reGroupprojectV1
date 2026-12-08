@@ -19,6 +19,8 @@ public interface CourseRepository {
 
     boolean existsNameInSchool(SchoolId schoolId, String name);
 
+    boolean existsCodeInSchool(SchoolId schoolId, String code);
+
     List<Course> search(CourseSearchCriteria criteria);
 
     long count(CourseSearchCriteria criteria);

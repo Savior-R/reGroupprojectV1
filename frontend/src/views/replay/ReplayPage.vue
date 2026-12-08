@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { ElAlert, ElButton } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
 import ReplayPlayer from '../../components/replay/ReplayPlayer.vue'
 import { getEvents, getReplay } from '../../api/replay'
 import type { ReplayEvent } from '../../api/replay'
@@ -157,46 +157,30 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="replay-page" data-testid="replay-page">
-    <p v-if="loading && !replay" class="replay-page__state" data-testid="replay-loading">
+    <p v-if="loading && !replay" class="field-hint replay-page__state" data-testid="replay-loading">
       回放加载中…
     </p>
 
-    <ElAlert
-      v-else-if="error && !replay"
-      class="replay-page__state"
-      type="error"
-      :closable="false"
-      show-icon
-      data-testid="replay-load-error"
-    >
-      <template #title>{{ error }}</template>
-      <ElButton size="small" data-testid="replay-retry" @click="reload()">重试</ElButton>
-    </ElAlert>
+    <div v-else-if="error && !replay" class="alert alert--danger replay-page__state" role="alert" data-testid="replay-load-error">
+      <AppIcon name="alert-triangle" />
+      <div>
+        <div class="alert__title">{{ error }}</div>
+        <button type="button" class="btn btn--secondary btn--sm" data-testid="replay-retry" @click="reload()">重试</button>
+      </div>
+    </div>
 
     <template v-else-if="replay">
-      <ElAlert
-        v-if="error"
-        class="replay-page__state"
-        type="warning"
-        :closable="false"
-        show-icon
-        data-testid="replay-refresh-error"
-      >
-        <template #title>{{ error }}</template>
-      </ElAlert>
+      <div v-if="error" class="alert alert--warning replay-page__state" role="alert" data-testid="replay-refresh-error">
+        <AppIcon name="alert-triangle" />
+        <div><div class="alert__title">{{ error }}</div></div>
+      </div>
 
-      <ElAlert
-        v-if="eventsError"
-        class="replay-page__state"
-        type="warning"
-        :closable="false"
-        show-icon
-        data-testid="replay-events-error"
-      >
-        <template #title>{{ eventsError }}</template>
-      </ElAlert>
+      <div v-if="eventsError" class="alert alert--warning replay-page__state" role="alert" data-testid="replay-events-error">
+        <AppIcon name="alert-triangle" />
+        <div><div class="alert__title">{{ eventsError }}</div></div>
+      </div>
 
-      <p v-if="eventsTruncated" class="replay-page__hint" data-testid="events-truncated">
+      <p v-if="eventsTruncated" class="field-hint replay-page__hint" data-testid="events-truncated">
         事件较多，仅显示前 {{ EVENT_PAGE_SIZE }} 条。
       </p>
 
@@ -211,6 +195,8 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
+<style src="../../styles/pages/review.css"></style>
+
 <style scoped>
 .replay-page {
   display: flex;
@@ -221,12 +207,10 @@ onBeforeUnmount(() => {
 }
 
 .replay-page__state {
-  margin: 12px 0;
+  margin: 0;
 }
 
 .replay-page__hint {
   margin: 0;
-  color: #94a3b8;
-  font-size: 12px;
 }
 </style>

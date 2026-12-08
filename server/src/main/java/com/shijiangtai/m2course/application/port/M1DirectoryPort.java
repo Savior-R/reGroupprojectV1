@@ -28,6 +28,9 @@ public interface M1DirectoryPort {
     /** 教师当前有效的专业范围。 */
     List<MajorId> activeMajorIds(AccountId teacherId);
 
+    /** 同校教师中，有效专业与给定专业有交集的账号（建课老师组候选）。 */
+    List<AccountSnapshot> findTeachersByMajors(SchoolId schoolId, Collection<MajorId> majorIds);
+
     Optional<ClassSnapshot> findClass(ClassId classId);
 
     List<StudentSnapshot> findStudentsByClass(ClassId classId);

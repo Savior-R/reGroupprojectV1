@@ -5,8 +5,10 @@ import com.shijiangtai.m2course.application.command.CourseQuery;
 import com.shijiangtai.m2course.application.command.CreateCourseCommand;
 import com.shijiangtai.m2course.application.command.Patch;
 import com.shijiangtai.m2course.application.command.UpdateCourseCommand;
+import com.shijiangtai.m2course.application.view.CourseAuditLogView;
 import com.shijiangtai.m2course.application.view.CourseCardView;
 import com.shijiangtai.m2course.application.view.CourseDetailView;
+import com.shijiangtai.m2course.application.view.TeacherBrief;
 import com.shijiangtai.m2course.api.dto.CreateCourseRequest;
 import com.shijiangtai.m2course.api.dto.PageResponse;
 import com.shijiangtai.m2course.api.dto.UpdateCourseRequest;
@@ -67,8 +69,32 @@ public class CourseController {
         List<MajorId> majorIds = request.majorIds() == null
                 ? List.of()
                 : request.majorIds().stream().map(MajorId::of).toList();
+        List<com.shijiangtai.shared.domain.AccountId> teacherIds = request.teacherIds() == null
+                ? List.of()
+                : request.teacherIds().stream()
+                        .map(com.shijiangtai.shared.domain.AccountId::new).toList();
         return courseApplicationService.create(
-                user, new CreateCourseCommand(request.name(), majorIds, request.endAt()));
+                user, new CreateCourseCommand(
+                        request.name(), majorIds, request.endAt(),
+                        request.code(), request.description(), teacherIds));
+    }
+
+    @GetMapping("/teacher-candidates")
+    public List<TeacherBrief> teacherCandidates(
+            @RequestParam(name = "major_ids", required = false) List<UUID> majorIds) {
+        List<MajorId> majors = majorIds == null
+                ? List.of()
+                : majorIds.stream().map(MajorId::of).toList();
+        return courseApplicationService.teacherCandidates(
+                currentUserProvider.require(), majors);
+    }
+
+    @GetMapping("/{courseId}/audit-logs")
+    public List<CourseAuditLogView> auditLogs(
+            @PathVariable UUID courseId,
+            @RequestParam(defaultValue = "3") int limit) {
+        return courseApplicationService.auditLogs(
+                currentUserProvider.require(), new CourseId(courseId), limit);
     }
 
     @GetMapping("/{courseId}")
@@ -82,8 +108,12 @@ public class CourseController {
         Patch<String> name = request.name() == null ? Patch.absent() : Patch.of(request.name());
         Patch<java.time.Instant> endAt =
                 request.endAt() == null ? Patch.absent() : Patch.of(request.endAt());
+        Patch<String> code = request.code() == null ? Patch.absent() : Patch.of(request.code());
+        Patch<String> description = request.description() == null
+                ? Patch.absent() : Patch.of(request.description());
         return courseApplicationService.update(
-                currentUserProvider.require(), new CourseId(courseId), new UpdateCourseCommand(name, endAt));
+                currentUserProvider.require(), new CourseId(courseId),
+                new UpdateCourseCommand(name, endAt, code, description));
     }
 
     @PostMapping("/{courseId}/archive")

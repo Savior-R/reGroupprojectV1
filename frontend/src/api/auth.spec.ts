@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios'
-import { authClient, listSecurityEvents, updateClass } from './auth'
+import { authClient, listSecurityEvents, login, updateClass } from './auth'
 
 /** 捕获 updateClass 发出的请求配置（沿用 client.spec.ts 的 adapter 模式）。 */
 function capturingAdapter(seen: InternalAxiosRequestConfig[]): AxiosAdapter {
@@ -75,4 +75,30 @@ it('listSecurityEvents GETs the security events endpoint with limit', async () =
   expect(seen[0]!.url).toBe('/auth/security/events')
   expect(seen[0]!.params).toEqual({ limit: 5 })
   expect(result).toEqual(events)
+})
+
+/** Public auth calls must not carry a stale Bearer token (would fail before credentials are checked). */
+it('does not attach an existing token to the login request', async () => {
+  const seen: InternalAxiosRequestConfig[] = []
+  authClient.defaults.adapter = capturingAdapter(seen)
+  window.localStorage.setItem('m1.auth.token', 'expired-token')
+
+  await login('student.a01', 'Demo1234!')
+
+  expect(seen).toHaveLength(1)
+  expect(seen[0]!.url).toBe('/auth/login')
+  expect(seen[0]!.headers.get('Authorization')).toBeUndefined()
+  window.localStorage.removeItem('m1.auth.token')
+})
+
+it('still attaches the token to protected auth requests', async () => {
+  const seen: InternalAxiosRequestConfig[] = []
+  authClient.defaults.adapter = capturingAdapter(seen)
+  window.localStorage.setItem('m1.auth.token', 'valid-token')
+
+  await listSecurityEvents(1)
+
+  expect(seen).toHaveLength(1)
+  expect(seen[0]!.headers.get('Authorization')).toBe('Bearer valid-token')
+  window.localStorage.removeItem('m1.auth.token')
 })

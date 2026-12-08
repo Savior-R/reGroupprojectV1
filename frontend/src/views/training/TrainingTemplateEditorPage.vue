@@ -1,21 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElInput,
-  ElInputNumber,
-  ElMessage,
-  ElMessageBox,
-  ElOption,
-  ElRadioButton,
-  ElRadioGroup,
-  ElSelect,
-  ElTag,
-} from 'element-plus'
+import { ElMessage } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { ApiError } from '../../types/api'
 import { listCourses } from '../../api/courses'
 import type { CourseCardView } from '../../api/courses'
@@ -51,6 +41,7 @@ import type {
   TrainingPublicationView,
   StudentTemplateDetail,
   TrainingTemplateDetail,
+  TrainingTemplateLinkedTask,
 } from './types'
 
 /** Personal template create / edit (08 §12.3, §12.9). Shared by the student and teacher routes. */
@@ -77,6 +68,7 @@ const loading = ref(!isNew.value || isCopyMode.value)
 const saving = ref(false)
 const uploading = ref(false)
 const errorMessage = ref('')
+const deleteOpen = ref(false)
 
 const name = ref('')
 const level = ref<TrainingLevel>('progressive')
@@ -93,6 +85,7 @@ const uploadedMaterial = ref<TrainingMaterialView | null>(null)
 const removeMaterialFlag = ref(false)
 
 const publications = ref<TrainingPublicationView[]>([])
+const linkedTasks = ref<TrainingTemplateLinkedTask[]>([])
 const publishVisible = ref(false)
 const publishing = ref(false)
 const publishError = ref('')
@@ -150,6 +143,7 @@ function fillForm(detail: TrainingTemplateDetail): void {
   students.value = fromWireStudents(detail.virtual_students)
   configLocked.value = detail.config_locked
   existingMaterial.value = detail.reference_material
+  linkedTasks.value = detail.linked_tasks ?? []
   uploadedMaterial.value = null
   removeMaterialFlag.value = false
 }
@@ -363,22 +357,18 @@ async function save(): Promise<void> {
   }
 }
 
-async function removeTemplate(): Promise<void> {
+function removeTemplate(): void {
   if (isNew.value) {
     return
   }
-  try {
-    await ElMessageBox.confirm(
-      '已发布课程会先下架；模板关联训练记录、录像、报告与参考材料会清理；学生副本与关联任务快照不受影响；删除不可恢复。',
-      `删除「${name.value}」`,
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
-    )
-  } catch {
-    return
-  }
+  deleteOpen.value = true
+}
+
+async function confirmRemove(): Promise<void> {
   try {
     await deleteMyTemplate(templateId.value)
     ElMessage.success('模板已删除')
+    deleteOpen.value = false
     await router.push(backTarget.value)
   } catch (error) {
     errorMessage.value = errorText(error, '删除失败，请重试。')
@@ -425,13 +415,7 @@ async function publish(): Promise<void> {
 }
 
 async function unpublish(publication: TrainingPublicationView): Promise<void> {
-  try {
-    await ElMessageBox.confirm(
-      `下架后「${publication.course_name}」的学生不再看到该模板；已选中训练记录保留至到期。`,
-      '下架发布',
-      { confirmButtonText: '下架', cancelButtonText: '取消', type: 'warning' },
-    )
-  } catch {
+  if (!window.confirm(`下架后「${publication.course_name}」的学生不再看到该模板；已选中训练记录保留至到期。确认下架？`)) {
     return
   }
   try {
@@ -451,496 +435,487 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="editor-page">
-    <div class="editor-page__top">
-      <ElButton text @click="back">← {{ isTeacher ? '我的模板' : '训练' }}</ElButton>
-      <div class="editor-page__actions">
-        <ElButton
+  <div class="page page--form">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">TEMPLATE / {{ isTeacher ? '教师模板' : '我的模板' }}</p>
+        <h1 class="page-title">
+          {{ isCopyMode ? '复制训练模板' : isNew ? '新建训练模板' : (name || '训练模板') }}
+        </h1>
+        <p class="page-lead">
+          {{ isTeacher
+            ? '创建后发布到课程；已发布模板配置只读，先下架再编辑。'
+            : '学生可以创建自己的训练模板，也可以从教师模板复制后调整；训练时引用模板带入配置，仍可自由修改。' }}
+        </p>
+      </div>
+      <div class="head-actions">
+        <span v-if="template" class="badge badge--outline">{{ sourceLabel(template.source_type) }}</span>
+        <button type="button" class="btn btn--ghost" @click="back">
+          <AppIcon name="arrow-left" />{{ isTeacher ? '我的模板' : '返回训练' }}
+        </button>
+        <button
           v-if="!isNew"
-          type="danger"
-          text
+          type="button"
+          class="btn btn--danger"
           :disabled="saving"
           @click="removeTemplate"
         >
-          删除模板
-        </ElButton>
-        <ElButton type="primary" :loading="saving" :disabled="loading" @click="save">
-          {{ isCopyMode ? '复制模板' : isNew ? '创建模板' : '保存模板' }}
-        </ElButton>
+          <AppIcon name="trash" />删除模板
+        </button>
+        <button type="button" class="btn btn--secondary" :disabled="saving || loading" @click="save">
+          <AppIcon name="check" />{{ isCopyMode ? '复制模板' : isNew ? '创建模板' : '保存模板' }}
+        </button>
+        <router-link
+          v-if="!isTeacher && !isNew"
+          :to="{ name: 'student-training-config', query: { mode: 'free', templateId: templateId } }"
+          class="btn btn--primary"
+        >
+          <AppIcon name="play" />保存并去配置
+        </router-link>
       </div>
+    </header>
+
+    <ErrorState v-if="errorMessage" title="模板操作失败" :message="errorMessage" @retry="save" />
+    <div v-if="configLocked" class="alert alert--warning template-locked">
+      <AppIcon name="alert-triangle" />
+      <div><span>配置已锁定：该模板正在课程中发布，先下架全部发布后才能修改名称以外的配置。</span></div>
+    </div>
+    <LoadingState v-if="loading" text="正在加载训练模板…" />
+
+    <div v-else-if="isCopyMode" class="template-editor-layout">
+      <div class="template-form">
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">01</span>
+            <div><h2>复制教师模板</h2><p>复制会带上课题、档位、时长、权重、虚拟学生与参考材料；保存后可继续调整全部配置。</p></div>
+          </div>
+          <div class="editor-section__body">
+            <div class="alert alert--info">
+              <AppIcon name="info" />
+              <div><span>保存后会出现在「我的模板」，不会影响原教师模板。</span></div>
+            </div>
+            <label class="field">
+              <span class="label">模板名称 <span class="req">*</span></span>
+              <input v-model="name" class="input" maxlength="100" placeholder="例如：荷塘月色（我的副本）">
+            </label>
+            <div v-if="copySource" class="copy-source">
+              <p><strong>来源：</strong>{{ copySource.course_name }} · {{ copySource.name }}</p>
+              <p>{{ levelLabel(copySource.training_level) }} · {{ formatDuration(copySource.recommended_duration_ms) }}（最高 {{ formatDuration(copySource.max_duration_ms) }}） · {{ copySource.virtual_students.length }} 名学生</p>
+              <p>课题：{{ copySource.topic }}</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <section class="summary-card">
+          <div class="summary-card__head">
+            <p class="eyebrow eyebrow--plain">TEMPLATE SUMMARY</p>
+            <h2>模板摘要</h2>
+            <p>{{ copySource ? `${levelLabel(copySource.training_level)} · ${formatDuration(copySource.recommended_duration_ms)}` : '复制教师模板' }}</p>
+          </div>
+          <dl class="summary-list">
+            <div class="summary-row"><dt>模板名称</dt><dd>{{ name || '未命名模板' }}</dd></div>
+            <div class="summary-row"><dt>来源</dt><dd>教师模板</dd></div>
+            <div class="summary-row"><dt>课题</dt><dd>{{ copySource?.topic ?? '—' }}</dd></div>
+            <div class="summary-row"><dt>档位</dt><dd>{{ copySource ? levelLabel(copySource.training_level) : '—' }}</dd></div>
+            <div class="summary-row"><dt>虚拟学生</dt><dd>{{ copySource?.virtual_students.length ?? 0 }} 名</dd></div>
+            <div class="summary-row"><dt>额度</dt><dd>复制后计入我的模板</dd></div>
+          </dl>
+          <div class="summary-card__foot">
+            <button type="button" class="btn btn--primary btn--block" :disabled="saving" @click="save">
+              <AppIcon name="check" />{{ saving ? '复制中…' : '复制到我的模板' }}
+            </button>
+            <p>保存后可在「我的模板」继续编辑与引用。</p>
+          </div>
+        </section>
+      </aside>
     </div>
 
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-    </ElAlert>
-
-    <ElAlert v-if="configLocked" type="warning" :closable="false" show-icon>
-      配置已锁定：该模板正在课程中发布，先下架全部发布后才能修改名称以外的配置。
-    </ElAlert>
-
-    <p v-if="loading" class="state">加载中…</p>
-
-    <template v-else>
-      <ElCard v-if="isCopyMode" shadow="never">
-        <template #header>
-          <div class="card-head">
-            <h1>复制训练模板</h1>
-            <ElTag type="info" effect="plain">学生模板</ElTag>
+    <div v-else class="template-editor-layout">
+      <div class="template-form">
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">01</span>
+            <div><h2>基本信息</h2><p>模板名称、课题、档位与时长；保存后可在「我的模板」继续编辑。</p></div>
           </div>
-        </template>
-
-        <ElAlert type="info" :closable="false" show-icon>
-          复制会带上教师模板的课题、档位、时长、权重、虚拟学生与参考材料；保存后可继续调整全部配置。
-        </ElAlert>
-
-        <div class="form-grid copy-form">
-          <label class="field field--wide">
-            <span>模板名称（≤ 100 字）</span>
-            <ElInput v-model="name" maxlength="100" show-word-limit />
-          </label>
-        </div>
-
-        <div v-if="copySource" class="copy-source">
-          <p><strong>来源：</strong>{{ copySource.course_name }} · {{ copySource.name }}</p>
-          <p>
-            {{ levelLabel(copySource.training_level) }} ·
-            {{ formatDuration(copySource.recommended_duration_ms) }}（最高
-            {{ formatDuration(copySource.max_duration_ms) }}） ·
-            {{ copySource.virtual_students.length }} 名学生
-          </p>
-          <p>课题：{{ copySource.topic }}</p>
-        </div>
-      </ElCard>
-
-      <ElCard v-else shadow="never">
-        <template #header>
-          <div class="card-head">
-            <h1>{{ isNew ? '新建训练模板' : name }}</h1>
-            <div class="card-head__tags">
-              <ElTag type="info" effect="plain">{{ isTeacher ? '教师模板' : '学生模板' }}</ElTag>
-              <ElTag v-if="template" type="info" effect="plain">
-                {{ sourceLabel(template.source_type) }}
-              </ElTag>
+          <div class="editor-section__body">
+            <div class="alert alert--info">
+              <AppIcon name="info" />
+              <div><span>{{ template ? `来源：${sourceLabel(template.source_type)} · 保存后可在「我的模板」继续编辑与引用。` : '自己创建 · 保存后出现在「我的模板」，训练时可引用并自由修改。' }}</span></div>
             </div>
-          </div>
-        </template>
-
-        <div class="form-grid">
-          <label class="field field--wide">
-            <span>模板名称（≤ 100 字）</span>
-            <ElInput v-model="name" maxlength="100" show-word-limit placeholder="例如：荷塘月色 · 进阶" />
-          </label>
-
-          <div class="field">
-            <span>档位</span>
-            <ElRadioGroup
-              :model-value="level"
-              :disabled="configLocked"
-              @change="onLevelChange"
-            >
-              <ElRadioButton value="progressive">进阶</ElRadioButton>
-              <ElRadioButton value="mock_exam">模拟考核</ElRadioButton>
-            </ElRadioGroup>
-          </div>
-
-          <label class="field">
-            <span>课题（≤ 100 字）</span>
-            <ElInput v-model="topic" maxlength="100" :disabled="configLocked" />
-          </label>
-
-          <label class="field">
-            <span>教材版本（≤ 100 字，可选）</span>
-            <ElInput v-model="textbookVersion" maxlength="100" :disabled="configLocked" />
-          </label>
-
-          <div class="field field--wide duration-row">
-            <span>时长</span>
-            <div class="duration-row__controls">
-              <label>
-                <span>推荐（分钟）</span>
-                <ElInputNumber
-                  v-model="recommendedMinutes"
-                  :min="1"
-                  :max="60"
-                  :step="1"
-                  :disabled="configLocked || level === 'mock_exam'"
-                />
-              </label>
-              <label>
-                <span>最高（分钟）</span>
-                <ElInputNumber
-                  v-model="maxMinutes"
-                  :min="1"
-                  :max="60"
-                  :step="1"
-                  :disabled="configLocked || level === 'mock_exam'"
-                />
-              </label>
-              <ElTag v-if="level === 'mock_exam'" type="info">模拟考核固定 20 分钟</ElTag>
-            </div>
-          </div>
-
-          <div class="field field--wide">
-            <span>评分权重（合计需为 100）</span>
-            <div class="weights">
-              <label v-for="key in DIMENSION_KEYS" :key="key" class="weight">
-                <span>{{ dimensionLabel(key) }}</span>
-                <ElInputNumber
-                  :model-value="weights[key]"
-                  :min="0"
-                  :max="100"
-                  :step="5"
-                  :disabled="configLocked"
-                  @update:model-value="setWeight(key, $event)"
-                />
-              </label>
-              <ElTag :type="weightTotal === 100 ? 'success' : 'danger'">
-                合计 {{ weightTotal }}
-              </ElTag>
-            </div>
-          </div>
-
-          <div class="field field--wide">
-            <span>参考材料（可选，仅用于评测）</span>
-            <div class="material">
-              <div v-if="currentMaterialName" class="material__file">
-                <div>
-                  <strong>{{ currentMaterialName }}</strong>
-                  <p v-if="uploadedMaterial">
-                    {{ uploadedMaterial.char_count }} 字 · 待保存
-                  </p>
-                  <p v-else-if="existingMaterial">
-                    {{ existingMaterial.char_count }} 字 · {{ existingMaterial.mime }}
-                  </p>
-                </div>
-                <ElButton size="small" type="danger" text :disabled="configLocked" @click="removeMaterial">
-                  移除
-                </ElButton>
+            <div class="level-row">
+              <div class="segmented" role="tablist" aria-label="训练档位">
+                <button type="button" role="tab" :aria-selected="level === 'progressive'" :disabled="configLocked" @click="onLevelChange('progressive')">进阶</button>
+                <button type="button" role="tab" :aria-selected="level === 'mock_exam'" :disabled="configLocked" @click="onLevelChange('mock_exam')">模拟考核</button>
               </div>
-              <div v-else class="material__drop">
-                <p>支持 PDF / DOCX / TXT / MD，≤ 20 MB</p>
-                <label class="upload-button" :class="{ 'upload-button--disabled': configLocked }">
-                  <input
-                    type="file"
-                    accept=".pdf,.docx,.txt,.md"
-                    :disabled="uploading || configLocked"
-                    @change="onFileSelected"
-                  >
-                  <span>{{ uploading ? '解析中…' : '选择文件' }}</span>
-                </label>
-              </div>
+              <span class="level-note">进阶：15—20 分钟有提示；模拟考核：固定 20 分钟，到点自动结束。</span>
+            </div>
+            <div class="form-grid">
+              <label class="field span-2">
+                <span class="label">模板名称 <span class="req">*</span></span>
+                <input v-model="name" class="input" maxlength="100" placeholder="例如：荷塘月色 · 进阶" :disabled="saving">
+              </label>
+              <label class="field">
+                <span class="label">课题 <span class="req">*</span></span>
+                <input v-model="topic" class="input" maxlength="100" :disabled="configLocked">
+              </label>
+              <label class="field">
+                <span class="label">教材版本</span>
+                <input v-model="textbookVersion" class="input" maxlength="100" :disabled="configLocked" placeholder="例如：部编版 · 八年级上册">
+              </label>
+              <label class="field">
+                <span class="label">建议时长（分钟）</span>
+                <input v-model.number="recommendedMinutes" class="input" type="number" min="1" max="60" :disabled="configLocked || level === 'mock_exam'">
+              </label>
+              <label class="field">
+                <span class="label">最长时长（分钟）</span>
+                <input v-model.number="maxMinutes" class="input" type="number" min="1" max="60" :disabled="configLocked || level === 'mock_exam'">
+              </label>
             </div>
           </div>
-        </div>
-      </ElCard>
+        </section>
 
-      <ElCard v-if="!isCopyMode" shadow="never">
-        <template #header>
-          <h2>虚拟学生（1—30 人）</h2>
-        </template>
-        <VirtualStudentEditor v-model="students" :disabled="configLocked" />
-      </ElCard>
-
-      <ElCard v-if="isTeacher && !isNew && ownerRole === 'teacher'" shadow="never">
-        <template #header>
-          <div class="card-head">
-            <h2>发布到课程</h2>
-            <ElButton type="primary" plain @click="openPublish">发布模板</ElButton>
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">02</span>
+            <div><h2>评分权重</h2><p>合计必须为 100；只影响最终分计算。</p></div>
           </div>
-        </template>
-
-        <ElAlert type="info" :closable="false" show-icon>
-          目标课程归档、你被移出课程或模板被删除时，发布会自动下架；已选中训练记录保留至到期。
-        </ElAlert>
-
-        <p v-if="publications.length === 0" class="state">尚未发布到任何课程。</p>
-        <ul v-else class="publication-list">
-          <li v-for="publication in publications" :key="publication.publication_id">
-            <div>
-              <strong>{{ publication.course_name }}</strong>
-              <p>
-                {{ levelLabel(publication.training_level) }} ·
-                {{ formatSeconds(publication.max_duration_seconds) }} ·
-                {{ publication.virtual_student_count }} 名学生 ·
-                发布于 {{ formatDateTime(publication.published_at) }}
-              </p>
-              <p v-if="publication.status === 'unpublished'" class="publication-list__reason">
-                {{ unpublishReasonLabel(publication.unpublish_reason) }} ·
-                {{ formatDateTime(publication.unpublished_at) }}
-              </p>
+          <div class="editor-section__body">
+            <div class="weight-stack" aria-hidden="true">
+              <span v-for="key in DIMENSION_KEYS" :key="`bar-${key}`" :style="{ width: `${weights[key] ?? 0}%` }"></span>
             </div>
-            <div class="publication-list__actions">
-              <ElTag :type="publication.status === 'published' ? 'success' : 'info'">
-                {{ publication.status === 'published' ? '已发布' : '已下架' }}
-              </ElTag>
-              <ElButton
-                v-if="publication.status === 'published'"
-                size="small"
-                type="danger"
-                text
-                @click="unpublish(publication)"
+            <div v-for="key in DIMENSION_KEYS" :key="key" class="weight-row">
+              <label :for="`tw-${key}`">{{ dimensionLabel(key) }}</label>
+              <input
+                :id="`tw-${key}`"
+                :value="weights[key]"
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                :disabled="configLocked"
+                :aria-label="`${dimensionLabel(key)}权重`"
+                @input="setWeight(key, Number(($event.target as HTMLInputElement).value))"
               >
-                下架
-              </ElButton>
+              <output>{{ weights[key] ?? 0 }}</output>
             </div>
-          </li>
-        </ul>
-      </ElCard>
-    </template>
+            <div class="weight-total" :class="weightTotal === 100 ? 'is-good' : 'is-bad'">
+              <span>权重合计</span>
+              <strong>{{ weightTotal }} / 100</strong>
+            </div>
+          </div>
+        </section>
 
-    <ElDialog v-model="publishVisible" title="发布到课程" width="560px">
-      <ElAlert v-if="publishError" type="error" :closable="false" show-icon>
-        <template #title>{{ publishError }}</template>
-      </ElAlert>
-      <ElSelect
-        v-model="selectedCourseIds"
-        class="publish-select"
-        multiple
-        collapse-tags
-        collapse-tags-tooltip
-        placeholder="选择你所在老师组的课程"
-      >
-        <ElOption
-          v-for="course in publishableCourses"
-          :key="course.id"
-          :label="course.name"
-          :value="course.id"
-        />
-      </ElSelect>
-      <p v-if="publishableCourses.length === 0" class="state">
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">03</span>
+            <div><h2>虚拟学生</h2><p>训练时仍可继续调整；模板只保存默认参数。</p></div>
+          </div>
+          <div class="editor-section__body">
+            <VirtualStudentEditor v-model="students" :disabled="configLocked" />
+          </div>
+        </section>
+
+        <section class="editor-section">
+          <div class="editor-section__head">
+            <span class="editor-section__num">04</span>
+            <div><h2>参考材料</h2><p>可选；仅用于本次训练的评测上下文，不对其他学生展示。</p></div>
+          </div>
+          <div class="editor-section__body">
+            <div v-if="currentMaterialName" class="material-row">
+              <AppIcon name="file" />
+              <div class="material-row__main">
+                <strong>{{ currentMaterialName }}</strong>
+                <span v-if="uploadedMaterial">{{ uploadedMaterial.char_count }} 字 · 待保存</span>
+                <span v-else-if="existingMaterial">{{ existingMaterial.char_count }} 字 · {{ existingMaterial.mime }}</span>
+              </div>
+              <button type="button" class="btn btn--ghost btn--xs" :disabled="configLocked" @click="removeMaterial">移除</button>
+            </div>
+            <div v-else class="upload-zone">
+              <AppIcon name="upload" />
+              <strong>上传参考材料</strong>
+              <span>支持 PDF / DOCX / TXT / MD，≤ 20 MB；上传后由后端解析文本</span>
+              <label class="upload-zone__input">
+                <input type="file" accept=".pdf,.docx,.txt,.md" :disabled="uploading || configLocked" @change="onFileSelected">
+                <span>{{ uploading ? '解析中…' : '选择文件' }}</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="isTeacher && !isNew && ownerRole === 'teacher'" class="editor-section">
+          <div class="editor-section__head">
+            <div class="editor-section__num">05</div>
+            <div><h2>发布到课程</h2><p>目标课程归档、你被移出课程或模板被删除时，发布会自动下架。</p></div>
+          </div>
+          <div class="editor-section__body">
+            <div class="row publish-head">
+              <span class="field-hint">发布时使用模板当前配置快照；之后模板修改不影响已发布内容。</span>
+              <button type="button" class="btn btn--primary btn--sm" @click="openPublish">
+                <AppIcon name="upload" />发布模板
+              </button>
+            </div>
+            <p v-if="publications.length === 0" class="field-hint">尚未发布到任何课程。</p>
+            <div v-else class="publication-list">
+              <div v-for="publication in publications" :key="publication.publication_id" class="publication-row">
+                <div class="publication-row__main">
+                  <strong>{{ publication.course_name }}</strong>
+                  <span>{{ levelLabel(publication.training_level) }} · {{ formatSeconds(publication.max_duration_seconds) }} · {{ publication.virtual_student_count }} 名学生 · 发布于 {{ formatDateTime(publication.published_at) }}</span>
+                  <span v-if="publication.status === 'unpublished'" class="faint">
+                    {{ unpublishReasonLabel(publication.unpublish_reason) }} · {{ formatDateTime(publication.unpublished_at) }}
+                  </span>
+                </div>
+                <div class="publication-row__actions">
+                  <span class="badge" :class="publication.status === 'published' ? 'badge--success' : 'badge--outline'">
+                    {{ publication.status === 'published' ? '已发布' : '已下架' }}
+                  </span>
+                  <button
+                    v-if="publication.status === 'published'"
+                    type="button"
+                    class="btn btn--ghost btn--xs action-danger"
+                    @click="unpublish(publication)"
+                  >
+                    下架
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="isTeacher && !isNew && ownerRole === 'teacher'" class="editor-section">
+          <div class="editor-section__head">
+            <div class="editor-section__num">06</div>
+            <div><h2>关联任务</h2><p>任务创建后使用发布时快照；模板后续修改 / 删除不影响任务。</p></div>
+          </div>
+          <div class="editor-section__body">
+            <p v-if="linkedTasks.length === 0" class="field-hint">该模板尚未用于创建任务；在任务编辑页选择「从训练模板预填」后会在这里显示来源任务。</p>
+            <div v-else class="linked-task-list">
+              <div v-for="task in linkedTasks" :key="task.task_id" class="linked-task-row">
+                <div>
+                  <router-link v-if="task.status !== 'deleted'" :to="`/teacher/courses/${task.course_id}/tasks/${task.task_id}`" class="linked-task-list__title">{{ task.topic }}</router-link>
+                  <span v-else class="linked-task-list__title">{{ task.topic }}</span>
+                  <span class="field-hint">{{ task.course_name }} · 创建于 {{ formatDateTime(task.created_at) }}<template v-if="task.published_at"> · 发布于 {{ formatDateTime(task.published_at) }}</template></span>
+                </div>
+                <span class="badge" :class="task.status === 'published' ? 'badge--success' : task.status === 'deleted' ? 'badge--outline' : 'badge--warning'">
+                  {{ { published: '已发布', closed: '已关闭', deleted: '已删除' }[task.status] }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <section class="summary-card">
+          <div class="summary-card__head">
+            <p class="eyebrow eyebrow--plain">TEMPLATE SUMMARY</p>
+            <h2>模板摘要</h2>
+            <p>{{ levelLabel(level) }} · {{ level === 'mock_exam' ? '固定 20 分钟' : '15—20 分钟' }}</p>
+          </div>
+          <dl class="summary-list">
+            <div class="summary-row"><dt>模板名称</dt><dd>{{ name || '未命名模板' }}</dd></div>
+            <div class="summary-row"><dt>来源</dt><dd>{{ template ? sourceLabel(template.source_type) : '自己创建' }}</dd></div>
+            <div class="summary-row"><dt>课题</dt><dd>{{ topic || '未填写' }}</dd></div>
+            <div class="summary-row"><dt>档位</dt><dd>{{ levelLabel(level) }}</dd></div>
+            <div class="summary-row"><dt>时长</dt><dd>建议 {{ recommendedMinutes }} / 最长 {{ maxMinutes }} 分钟</dd></div>
+            <div class="summary-row"><dt>权重</dt><dd>{{ weightTotal }} / 100</dd></div>
+            <div class="summary-row"><dt>虚拟学生</dt><dd>{{ students.length }} 名</dd></div>
+            <div class="summary-row"><dt>参考材料</dt><dd>{{ currentMaterialName || '未上传' }}</dd></div>
+            <div v-if="template" class="summary-row"><dt>状态</dt><dd>{{ template.config_locked ? '配置已锁定' : '可编辑' }}</dd></div>
+          </dl>
+          <div class="checklist">
+            <div class="check-item"><AppIcon name="check-circle" /><span>名称与课题完整</span></div>
+            <div class="check-item" :class="{ 'check-item--warn': weightTotal !== 100 }">
+              <AppIcon :name="weightTotal === 100 ? 'check-circle' : 'alert-triangle'" />
+              <span>权重合计 {{ weightTotal }} / 100</span>
+            </div>
+            <div class="check-item"><AppIcon name="check-circle" /><span>虚拟学生 {{ students.length }} / 30</span></div>
+            <div class="check-item check-item--warn"><AppIcon name="alert-triangle" /><span>引用训练时可自由修改</span></div>
+          </div>
+          <div class="summary-card__foot">
+            <button type="button" class="btn btn--primary btn--block" :disabled="saving || loading" @click="save">
+              <AppIcon name="check" />{{ saving ? '保存中…' : isNew ? '创建模板' : '保存模板' }}
+            </button>
+            <router-link
+              v-if="!isTeacher && !isNew"
+              :to="{ name: 'student-training-config', query: { mode: 'free', templateId: templateId } }"
+              class="btn btn--secondary btn--block"
+            >
+              <AppIcon name="play" />保存并去配置
+            </router-link>
+            <p>保存后可在「我的模板」看到；训练配置引用时会带入当前配置。</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <AppModal
+      v-model="publishVisible"
+      title="发布到课程"
+      subtitle="选择目标课程；已发布的课程不会重复出现"
+    >
+      <div v-if="publishError" class="alert alert--danger">
+        <AppIcon name="alert-triangle" /><div>{{ publishError }}</div>
+      </div>
+      <p v-if="publishableCourses.length === 0" class="field-hint">
         没有可发布的目标课程；已发布的课程不会重复出现。
       </p>
-      <p class="dialog-hint">
+      <div v-else class="publish-course-list">
+        <label v-for="course in publishableCourses" :key="course.id" class="check-row publish-course-row">
+          <input v-model="selectedCourseIds" type="checkbox" :value="course.id" hidden>
+          <span class="check-box"><AppIcon name="check" /></span>
+          <span>{{ course.name }} · {{ course.student_count }} 名学生</span>
+        </label>
+      </div>
+      <p class="field-hint publish-note">
         发布时使用模板当前配置快照；之后模板修改不影响已发布内容，配置锁定期间需先下架再编辑。
       </p>
       <template #footer>
-        <ElButton @click="publishVisible = false">取消</ElButton>
-        <ElButton
-          type="primary"
-          :loading="publishing"
-          :disabled="publishableCourses.length === 0"
+        <button type="button" class="btn btn--secondary" @click="publishVisible = false">取消</button>
+        <button
+          type="button"
+          class="btn btn--primary"
+          :disabled="publishing || publishableCourses.length === 0"
           @click="publish"
         >
-          发布
-        </ElButton>
+          {{ publishing ? '发布中…' : '发布' }}
+        </button>
       </template>
-    </ElDialog>
+    </AppModal>
+
+    <AppModal
+      v-model="deleteOpen"
+      title="删除我的模板"
+      subtitle="仅删除自己的模板；教师发布的原模板不受影响。"
+    >
+      <div class="alert alert--danger">
+        <AppIcon name="alert-triangle" />
+        <div>
+          删除「<strong>{{ name || '该模板' }}</strong>」后，模板会从「我的模板」移除；训练配置中不再出现。该模板关联的训练记录、录像 / 报告与参考材料会一并清理。此操作不可撤销。
+        </div>
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn--secondary" @click="deleteOpen = false">取消</button>
+        <button type="button" class="btn btn--danger-solid" @click="confirmRemove">删除模板</button>
+      </template>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/teacher-template-editor.css"></style>
+
 <style scoped>
-.editor-page {
-  max-width: 1040px;
-  margin: 0 auto;
-  padding: 24px;
-  display: grid;
-  gap: 16px;
+.template-locked {
+  margin: 12px 0;
 }
 
-.editor-page__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.editor-page__actions {
-  display: flex;
-  gap: 8px;
-}
-
-.card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.card-head h1,
-.card-head h2 {
-  margin: 0;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-}
-
-.card-head__tags {
-  display: flex;
-  gap: 6px;
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.copy-form {
-  margin-top: 16px;
-}
-
-.copy-source {
-  margin-top: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--m1-border);
-  border-radius: 10px;
-  background: var(--m1-bg-hover);
-}
-
-.copy-source p {
-  margin: 0 0 6px;
-  color: var(--m1-text-secondary);
-  font-size: 13px;
-}
-
-.copy-source p:last-child {
-  margin-bottom: 0;
-}
-
-.field {
-  display: grid;
-  gap: 6px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.field--wide {
-  grid-column: 1 / -1;
-}
-
-.duration-row__controls {
-  display: flex;
-  align-items: flex-end;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.duration-row__controls label {
-  display: grid;
-  gap: 4px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.weights {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.weight {
-  display: grid;
-  gap: 4px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.material {
-  border: 1px dashed var(--m1-border-strong);
-  border-radius: 10px;
-  padding: 14px;
-}
-
-.material__file {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.material__file p {
-  margin: 6px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.material__drop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.material__drop p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-}
-
-.upload-button {
+.upload-zone {
   position: relative;
-  overflow: hidden;
-  display: inline-flex;
-  padding: 8px 14px;
-  border: 1px solid var(--m1-accent);
-  border-radius: 8px;
-  color: var(--m1-accent);
+}
+
+.upload-zone__input {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
-.upload-button--disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.upload-button input {
+.upload-zone__input input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
 }
 
-.publication-list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
+.upload-zone__input span {
+  color: var(--brand);
+  font-size: 10px;
+  font-weight: 600;
 }
 
-.publication-list li {
-  display: flex;
+.copy-source {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.65;
+}
+
+.publish-head {
   justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--m1-border);
-  border-radius: 10px;
+  margin-bottom: 12px;
 }
 
-.publication-list p {
-  margin: 4px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+.publication-list,
+.linked-task-list {
+  display: grid;
+  gap: 0;
 }
 
-.publication-list__reason {
-  color: var(--m1-warning);
-}
-
-.publication-list__actions {
+.publication-row,
+.linked-task-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
 }
 
-.publish-select {
-  width: 100%;
-  margin-bottom: 8px;
+.publication-row:last-child,
+.linked-task-row:last-child {
+  border-bottom: 0;
 }
 
-.dialog-hint {
-  margin: 8px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+.publication-row__main,
+.linked-task-row > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
 }
 
-.state {
-  color: var(--m1-text-secondary);
+.publication-row__main strong,
+.linked-task-list__title {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
 }
 
-@media (max-width: 760px) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
+.publication-row__main span {
+  color: var(--text-3);
+  font-size: 9px;
+}
+
+.publication-row__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.action-danger {
+  color: var(--danger);
+}
+
+.publish-course-list {
+  display: grid;
+  gap: 4px;
+}
+
+.publish-course-row {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.publish-note {
+  margin-top: 12px;
 }
 </style>

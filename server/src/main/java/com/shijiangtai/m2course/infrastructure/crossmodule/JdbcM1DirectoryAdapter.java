@@ -100,6 +100,33 @@ public class JdbcM1DirectoryAdapter implements M1DirectoryPort {
     }
 
     @Override
+    public List<AccountSnapshot> findTeachersByMajors(
+            SchoolId schoolId, Collection<MajorId> majorIds) {
+        if (majorIds == null || majorIds.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = majorIds.stream().map(MajorId::value).distinct().toList();
+        return jdbc.query("""
+                        SELECT DISTINCT a.id, a.username, a.school_id, t.code AS type_code
+                          FROM m1_auth.accounts a
+                          JOIN m1_auth.account_types t ON t.id = a.account_type_id
+                          JOIN m1_auth.teacher_majors tm ON tm.account_id = a.id
+                          JOIN m1_auth.majors m ON m.id = tm.major_id
+                         WHERE a.school_id = :schoolId
+                           AND t.code = 'teacher'
+                           AND tm.status = 'active'
+                           AND (tm.effective_to IS NULL OR tm.effective_to > now())
+                           AND m.status = 'active'
+                           AND tm.major_id IN (:majorIds)
+                         ORDER BY a.username
+                        """,
+                new MapSqlParameterSource()
+                        .addValue("schoolId", schoolId.value())
+                        .addValue("majorIds", ids),
+                (rs, index) -> account(rs));
+    }
+
+    @Override
     public Optional<ClassSnapshot> findClass(ClassId classId) {
         return jdbc.query("""
                         SELECT id, school_id, major_id, grade, name, status

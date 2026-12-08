@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import signal
 from collections.abc import AsyncIterator
 from typing import Any
@@ -17,6 +16,7 @@ import httpx
 
 from app.capabilities.evaluation import EvaluationCapability
 from app.capabilities.media import MediaCapability
+from app.logging_config import configure_logging
 from app.providers.base import LLMChunk, LLMProvider, LLMResponse
 from app.providers.deepseek import DeepSeekProvider
 from app.worker.callback import ResultCallback
@@ -72,13 +72,6 @@ class _LimitedLLM:
                 yield chunk
 
 
-def _configure_logging() -> None:
-    logging.basicConfig(
-        level=os.environ.get("LOG_LEVEL", "INFO").upper(),
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
-
-
 def _build_provider(settings: WorkerSettings) -> tuple[LLMProvider, str]:
     if settings.ai_mock:
         return EvaluationMockProvider(), "mock"
@@ -93,7 +86,7 @@ def _build_provider(settings: WorkerSettings) -> tuple[LLMProvider, str]:
 
 
 async def main() -> int:
-    _configure_logging()
+    configure_logging()
     settings = WorkerSettings()
     if not settings.service_token:
         logger.warning("SERVICE_TOKEN is empty; Java may reject internal callbacks")
@@ -103,6 +96,18 @@ async def main() -> int:
     except RuntimeError as exc:
         logger.error("invalid worker configuration: %s", exc)
         return 2
+
+    logger.info(
+        "eval_worker_starting model=%s mock=%s consumer=%s stream=%s "
+        "worker_concurrency=%s llm_concurrency=%s job_timeout_s=%s",
+        model,
+        settings.ai_mock,
+        settings.consumer(),
+        settings.stream,
+        settings.worker_concurrency,
+        settings.llm_concurrency,
+        settings.job_timeout_s,
+    )
 
     http = httpx.AsyncClient()
     try:

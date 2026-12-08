@@ -33,11 +33,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TaskApplicationServiceImpl implements TaskApplicationService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(TaskApplicationServiceImpl.class);
     private final TaskRepository taskRepository;
     private final TaskAssignmentRepository assignmentRepository;
     private final CourseQueryPort courseQueryPort;
@@ -106,6 +110,8 @@ public class TaskApplicationServiceImpl implements TaskApplicationService {
             }
             task.softDelete(teacher.accountId(), clockProvider.now());
             taskRepository.save(task);
+            LOG.info("task_deleted task={} course={} teacher={}",
+                    taskId.value(), task.courseId().value(), teacher.accountId().value());
             return null;
         });
     }

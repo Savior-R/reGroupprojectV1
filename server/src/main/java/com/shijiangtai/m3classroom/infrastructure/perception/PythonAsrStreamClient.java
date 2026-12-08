@@ -4,6 +4,8 @@ import com.shijiangtai.m3classroom.application.port.AsrChunk;
 import com.shijiangtai.m3classroom.application.port.AsrRequest;
 import com.shijiangtai.m3classroom.application.port.AsrSession;
 import com.shijiangtai.m3classroom.application.port.AsrStreamClient;
+import com.shijiangtai.shared.infrastructure.web.TraceId;
+import com.shijiangtai.shared.infrastructure.web.TraceIdFilter;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -15,6 +17,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -22,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -41,6 +46,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnProperty(name = "m3.ai.base-url")
 public class PythonAsrStreamClient implements AsrStreamClient {
+
+    private static final Logger log = LoggerFactory.getLogger(PythonAsrStreamClient.class);
 
     static final int OUTBOUND_CAPACITY = 64;
     static final String UNAVAILABLE = "ASR 服务不可用";
@@ -62,13 +69,15 @@ public class PythonAsrStreamClient implements AsrStreamClient {
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(properties.asrConnectTimeout())
                 .build();
+        log.info("Python ASR 流适配器已启用 ws_base_url={} connect_timeout={}",
+                webSocketBaseUrl, properties.asrConnectTimeout());
     }
 
     @Override
     public AsrSession open(AsrRequest request) {
         Objects.requireNonNull(request, "request");
         Duration timeout = properties.asrConnectTimeout();
-        Session session = new Session(objectMapper);
+        Session session = new Session(objectMapper, request.sessionId().value());
         CompletableFuture<WebSocket> handshake = null;
         try {
             WebSocket.Builder builder = httpClient.newWebSocketBuilder()
@@ -77,16 +86,26 @@ public class PythonAsrStreamClient implements AsrStreamClient {
             if (serviceToken != null && !serviceToken.isBlank()) {
                 builder.header("X-Service-Token", serviceToken);
             }
+            String traceId = TraceId.current();
+            if (traceId != null && !traceId.isBlank()) {
+                builder.header(TraceIdFilter.HEADER_NAME, traceId);
+            }
             handshake = builder.buildAsync(streamUri(request), session);
             WebSocket webSocket = handshake.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
             session.attach(webSocket);
+            log.info("asr_stream_opened session={} sample_rate={} format={}",
+                    request.sessionId().value(), request.sampleRate(), request.format());
             return session;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             abortHandshake(handshake, session);
+            log.warn("asr_stream_open_failed session={} cause=interrupted",
+                    request.sessionId().value());
             throw new RuntimeException(UNAVAILABLE, exception);
         } catch (ExecutionException | TimeoutException | RuntimeException exception) {
             abortHandshake(handshake, session);
+            log.warn("asr_stream_open_failed session={} cause={}",
+                    request.sessionId().value(), exception.getClass().getSimpleName());
             throw new RuntimeException(UNAVAILABLE, exception);
         }
     }
@@ -138,6 +157,7 @@ public class PythonAsrStreamClient implements AsrStreamClient {
     private final class Session implements AsrSession, WebSocket.Listener {
 
         private final ObjectMapper mapper;
+        private final UUID sessionId;
         private final ArrayBlockingQueue<byte[]> outbound =
                 new ArrayBlockingQueue<>(OUTBOUND_CAPACITY);
         private final Object listenerLock = new Object();
@@ -156,8 +176,9 @@ public class PythonAsrStreamClient implements AsrStreamClient {
         private boolean closedDelivered;
         private boolean errorDelivered;
 
-        private Session(ObjectMapper mapper) {
+        private Session(ObjectMapper mapper, UUID sessionId) {
             this.mapper = mapper;
+            this.sessionId = sessionId;
         }
 
         private void attach(WebSocket socket) {
@@ -436,6 +457,7 @@ public class PythonAsrStreamClient implements AsrStreamClient {
                 }
                 if (pendingError == null) {
                     pendingError = error;
+                    log.warn("asr_stream_error session={} cause={}", sessionId, error.getMessage());
                 }
                 if (errorListener != null && !errorDelivered) {
                     errorDelivered = true;

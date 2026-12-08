@@ -36,6 +36,8 @@ const routes: RouteRecordRaw[] = [
 const course: CourseDetailView = {
   id: 'course-1',
   name: '语文教学论',
+  code: 'CN-101',
+  description: null,
   status: 'active',
   ended: false,
   end_at: '2027-01-15T00:00:00',

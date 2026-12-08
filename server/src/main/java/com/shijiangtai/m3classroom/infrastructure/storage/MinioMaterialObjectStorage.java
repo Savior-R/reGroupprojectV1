@@ -12,12 +12,17 @@ import java.io.ByteArrayInputStream;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
 @ConditionalOnProperty(name = "m3.storage", havingValue = "minio")
 public class MinioMaterialObjectStorage implements MaterialObjectStorage {
+
+    private static final Logger log = LoggerFactory.getLogger(MinioMaterialObjectStorage.class);
+
     private final MinioProperties properties;
     private final MinioClient client;
     private final AtomicBoolean bucketReady = new AtomicBoolean(false);
@@ -28,6 +33,8 @@ public class MinioMaterialObjectStorage implements MaterialObjectStorage {
                 .endpoint(properties.endpoint())
                 .credentials(properties.accessKey(), properties.secretKey())
                 .build();
+        log.info("MinIO 材料存储已启用 endpoint={} bucket={}",
+                properties.endpoint(), properties.bucket());
     }
 
     @Override
@@ -40,7 +47,10 @@ public class MinioMaterialObjectStorage implements MaterialObjectStorage {
                     .stream(new ByteArrayInputStream(content), content.length, -1)
                     .contentType(contentType)
                     .build());
+            log.debug("minio_material_put object_key={} bytes={}", objectKey, content.length);
         } catch (Exception exception) {
+            log.warn("minio_material_put_failed object_key={} cause={}",
+                    objectKey, exception.getClass().getSimpleName());
             throw unavailable("材料上传失败", exception);
         }
     }
@@ -52,7 +62,10 @@ public class MinioMaterialObjectStorage implements MaterialObjectStorage {
                     .bucket(properties.bucket())
                     .object(objectKey)
                     .build());
+            log.debug("minio_material_delete object_key={}", objectKey);
         } catch (Exception exception) {
+            log.warn("minio_material_delete_failed object_key={} cause={}",
+                    objectKey, exception.getClass().getSimpleName());
             throw unavailable("材料删除失败", exception);
         }
     }
@@ -73,9 +86,12 @@ public class MinioMaterialObjectStorage implements MaterialObjectStorage {
                     client.makeBucket(MakeBucketArgs.builder()
                             .bucket(properties.bucket())
                             .build());
+                    log.info("MinIO 材料存储 bucket 已创建 bucket={}", properties.bucket());
                 }
                 bucketReady.set(true);
             } catch (Exception exception) {
+                log.warn("minio_material_bucket_check_failed bucket={} cause={}",
+                        properties.bucket(), exception.getClass().getSimpleName());
                 throw unavailable("对象存储不可用", exception);
             }
         }

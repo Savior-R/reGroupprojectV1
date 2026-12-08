@@ -1,0 +1,83 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "analyzer": {
+        "ik_max": {
+          "type": "custom",
+          "tokenizer": "ik_max_word",
+          "filter": ["lowercase"]
+        },
+        "ik_smart": {
+          "type": "custom",
+          "tokenizer": "ik_smart",
+          "filter": ["lowercase", "education_synonyms"]
+        },
+        "pinyin_analyzer": {
+          "type": "custom",
+          "tokenizer": "my_pinyin",
+          "filter": ["lowercase"]
+        }
+      },
+      "filter": {
+        "education_synonyms": {
+          "type": "synonym",
+          "synonyms_path": "analysis/education-synonyms.txt",
+          "updateable": true
+        }
+      },
+      "tokenizer": {
+        "my_pinyin": {
+          "type": "pinyin",
+          "keep_first_letter": true,
+          "keep_separate_first_letter": false,
+          "keep_full_pinyin": true,
+          "keep_joined_full_pinyin": true,
+          "keep_original": false,
+          "limit_first_letter_length": 16,
+          "lowercase": true,
+          "remove_duplicated_term": true
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "id": { "type": "keyword" },
+      "type": { "type": "keyword" },
+      "school_id": { "type": "keyword" },
+      "title": {
+        "type": "text",
+        "analyzer": "ik_max",
+        "search_analyzer": "ik_smart",
+        "fields": {
+          "pinyin": { "type": "text", "analyzer": "pinyin_analyzer" },
+          "keyword": { "type": "keyword", "ignore_above": 256 }
+        }
+      },
+      "description": {
+        "type": "text",
+        "analyzer": "ik_max",
+        "search_analyzer": "ik_smart"
+      },
+      "body": {
+        "type": "text",
+        "analyzer": "ik_max",
+        "search_analyzer": "ik_smart"
+      },
+      "status": { "type": "keyword" },
+      "deleted": { "type": "boolean" },
+      "updated_at": { "type": "date" },
+      "course_id": { "type": "keyword" },
+      "course_name": { "type": "keyword" },
+      "teacher_account_ids": { "type": "keyword" },
+      "teacher_names": { "type": "keyword" },
+      "assignee_account_ids": { "type": "keyword" },
+      "student_account_id": { "type": "keyword" },
+      "owner_account_id": { "type": "keyword" },
+      "meta": { "type": "object", "enabled": false }
+    }
+  }
+}

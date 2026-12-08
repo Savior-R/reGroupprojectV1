@@ -11,7 +11,8 @@ import AppShell from './layouts/AppShell.vue'
  */
 
 const route = useRoute()
-const layout = computed(() => route.meta.layout ?? 'app')
+// 路由 ready 前 route.meta 为空；此时不要误套 AppShell，避免无 token 时请求 /auth/me 产生 401。
+const layout = computed(() => route.meta.layout ?? 'blank')
 </script>
 
 <template>

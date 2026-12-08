@@ -77,6 +77,7 @@ public class OAuthLoginService {
      */
     public void handleCallback(String code, String state) {
         if (stateStore.status(state).isEmpty()) {
+            log.warn("微信扫码回调被拒绝 reason=state_invalid");
             throw new DomainException(ErrorCode.OAUTH_STATE_INVALID, "二维码已过期，请刷新重试");
         }
 
@@ -85,10 +86,13 @@ public class OAuthLoginService {
             info = provider.exchange(code);
         } catch (OAuthProvider.OAuthUnavailableException e) {
             stateStore.markFailed(state);
+            log.warn("微信扫码回调失败 provider={} reason=provider_unavailable",
+                    provider.name());
             throw new DomainException(
                     ErrorCode.OAUTH_PROVIDER_UNAVAILABLE, "微信服务暂不可用，请稍后重试");
         } catch (OAuthProvider.OAuthRejectedException e) {
             stateStore.markFailed(state);
+            log.warn("微信扫码回调失败 provider={} reason=provider_rejected", provider.name());
             throw new DomainException(ErrorCode.OAUTH_STATE_INVALID, "微信授权失败，请重新扫码");
         }
 
@@ -106,6 +110,7 @@ public class OAuthLoginService {
             stateStore.markNeedsRegistration(
                     state, ticket, payload, properties.oauth().ticketTtl());
         }
+        log.debug("微信扫码回调处理完成 provider={} bound={}", provider.name(), bound);
     }
 
     /** 前端轮询；未发起或已过期都表现为 {@code expired}（02 §4.1.1）。 */
@@ -125,14 +130,19 @@ public class OAuthLoginService {
             auditWriter.write(AuthLoginEvent.failure(
                     UUID.randomUUID(), AuthLoginEvent.LoginMethod.WECHAT,
                     provider.name(), requestIp, userAgent, clock.instant()));
+            log.warn("微信 ticket 兑换失败 provider={} reason=ticket_invalid", provider.name());
             throw new DomainException(ErrorCode.OAUTH_STATE_INVALID, "ticket 无效或已过期，请重新扫码");
         }
         TicketPayload payload = found.get();
 
         OAuthIdentity identity = authMethods
                 .findIdentity(payload.provider(), payload.providerUserId())
-                .orElseThrow(() -> new DomainException(
-                        ErrorCode.OAUTH_STATE_INVALID, "微信身份未绑定，请先注册"));
+                .orElseThrow(() -> {
+                    log.warn("微信 ticket 兑换失败 provider={} reason=identity_missing",
+                            provider.name());
+                    return new DomainException(
+                            ErrorCode.OAUTH_STATE_INVALID, "微信身份未绑定，请先注册");
+                });
 
         Instant now = clock.instant();
         authMethods.saveIdentity(identity.touchLogin(now));
@@ -143,6 +153,7 @@ public class OAuthLoginService {
                 UUID.randomUUID(), account.id(), AuthLoginEvent.EventType.LOGIN,
                 AuthLoginEvent.LoginMethod.WECHAT, identity.provider(), true,
                 requestIp, userAgent, now));
+        log.info("微信扫码登录成功 account_id={} method=wechat", account.id().value());
         return authService.issue(account);
     }
 
@@ -155,12 +166,15 @@ public class OAuthLoginService {
         Instant now = clock.instant();
         if (!passwordHasher.matches(currentPassword, account.passwordHash())) {
             auditBind(account, false, requestIp, userAgent, now);
+            log.warn("微信绑定失败 account_id={} reason=bad_password", account.id().value());
             throw new DomainException(ErrorCode.UNAUTHORIZED, "密码错误");
         }
 
         TicketPayload payload = stateStore.findRegistrationTicket(ticket)
                 .orElseThrow(() -> {
                     auditBind(account, false, requestIp, userAgent, now);
+                    log.warn("微信绑定失败 account_id={} reason=ticket_invalid",
+                            account.id().value());
                     return new DomainException(
                             ErrorCode.OAUTH_STATE_INVALID, "ticket 无效或已过期，请重新扫码");
                 });
@@ -169,6 +183,8 @@ public class OAuthLoginService {
                 .filter(existing -> !existing.accountId().equals(account.id()))
                 .ifPresent(existing -> {
                     auditBind(account, false, requestIp, userAgent, now);
+                    log.warn("微信绑定失败 account_id={} reason=identity_taken",
+                            account.id().value());
                     throw new DomainException(
                             ErrorCode.OAUTH_IDENTITY_TAKEN, "该微信已绑定其他账号");
                 });
@@ -189,14 +205,17 @@ public class OAuthLoginService {
         Instant now = clock.instant();
         if (!passwordHasher.matches(currentPassword, account.passwordHash())) {
             auditUnbind(account, false, requestIp, userAgent, now);
+            log.warn("微信解绑失败 account_id={} reason=bad_password", account.id().value());
             throw new DomainException(ErrorCode.UNAUTHORIZED, "密码错误");
         }
         if (authMethods.findIdentityByAccount(account.id(), provider.name()).isEmpty()) {
             auditUnbind(account, false, requestIp, userAgent, now);
+            log.warn("微信解绑失败 account_id={} reason=not_bound", account.id().value());
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "尚未绑定微信");
         }
         authMethods.deleteIdentity(account.id(), provider.name());
         auditUnbind(account, true, requestIp, userAgent, now);
+        log.info("微信解绑成功 account_id={}", account.id().value());
     }
 
     private Account requireAccount(M1Principal principal) {

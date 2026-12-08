@@ -24,6 +24,8 @@ import type {
 export interface ClassroomStudentState extends VirtualStudentSnapshot {
   /** Open raise id while the hand is up; cleared on lower/called-on. */
   hand_raise_id: string | null
+  /** Server-provided reason shown on the card while the hand is up. */
+  hand_raise_reason?: string | null
 }
 
 export interface ClassroomPhaseState {
@@ -54,6 +56,16 @@ export interface ClassroomStudentActivity {
   questionId: string | null
   answerId: string | null
   quality: string | null
+}
+
+export interface IntentClassificationState {
+  textId: string | null
+  primaryIntent: string | null
+  confidence: number | null
+  intents: Array<{ label: string; confidence: number }>
+  modelVersion: string | null
+  studentName: string | null
+  polarity: string | null
 }
 
 export interface ClassroomManagementAction {
@@ -92,6 +104,7 @@ export interface ClassroomState {
   /** answer_id -> correctness. */
   marks: Record<string, string>
   lastStudentActivity: ClassroomStudentActivity | null
+  lastIntentClassification: IntentClassificationState | null
   lastManagementAction: ClassroomManagementAction | null
   lastDisciplineEvent: ClassroomDisciplineEvent | null
   lastError: ClassroomError | null
@@ -162,6 +175,7 @@ export function createInitialClassroomState(): ClassroomState {
     recording: null,
     marks: {},
     lastStudentActivity: null,
+    lastIntentClassification: null,
     lastManagementAction: null,
     lastDisciplineEvent: null,
     lastError: null,
@@ -209,6 +223,23 @@ function isStreamType(value: string): value is StreamType {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
+function intentHits(value: unknown): Array<{ label: string; confidence: number }> {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  return value.flatMap((item) => {
+    if (
+      !isRecord(item)
+      || typeof item.label !== 'string'
+      || typeof item.confidence !== 'number'
+      || !Number.isFinite(item.confidence)
+    ) {
+      return []
+    }
+    return [{ label: item.label, confidence: item.confidence }]
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -425,6 +456,7 @@ function applySnapshot(state: ClassroomState, event: ServerEvent): ClassroomStat
     recording,
     marks: initialized ? state.marks : {},
     lastStudentActivity: initialized ? state.lastStudentActivity : null,
+    lastIntentClassification: initialized ? state.lastIntentClassification : null,
     lastManagementAction: initialized ? state.lastManagementAction : null,
     lastDisciplineEvent: initialized ? state.lastDisciplineEvent : null,
     lastError: initialized ? state.lastError : null,
@@ -552,6 +584,7 @@ function applyStudentHandRaised(state: ClassroomState, payload: EventPayload): C
     students: updateStudent(state.students, studentId, {
       state: 'hand_raised',
       hand_raise_id: handRaiseId,
+      hand_raise_reason: nullableString(payload.reason),
     }),
     handRaises:
       handRaiseId === null ? state.handRaises : { ...state.handRaises, [handRaiseId]: studentId },
@@ -897,6 +930,7 @@ function reduceClassroomEvent(state: ClassroomState, event: ServerEvent): Classr
           ...state.classroom,
           questionIntent: nullableString(event.payload.intent),
           questionSource: nullableString(event.payload.source),
+          questionSuggestedConfidence: null,
         },
       }
 
@@ -918,6 +952,7 @@ function reduceClassroomEvent(state: ClassroomState, event: ServerEvent): Classr
           qaPhase: null,
           questionIntent: null,
           questionSource: null,
+          questionSuggestedConfidence: null,
         },
       }
 
@@ -962,11 +997,24 @@ function reduceClassroomEvent(state: ClassroomState, event: ServerEvent): Classr
     case 'teacher.management_action':
       return applyTeacherEvent(state, event)
 
-    // The teacher turn text is rendered from session_texts; the classification event is
-    // record-only. Both are intentionally no-ops for the UI state machine.
+    // The teacher turn text is rendered from session_texts; the reply event is record-only.
     case 'teacher.reply':
-    case 'teacher.intent_classified':
       return state
+
+    // Record-only for the state machine, but the dev-only debug panel reads the last row.
+    case 'teacher.intent_classified':
+      return {
+        ...state,
+        lastIntentClassification: {
+          textId: nullableString(event.payload.text_id),
+          primaryIntent: nullableString(event.payload.primary_intent),
+          confidence: optionalNumber(event.payload.confidence) ?? null,
+          intents: intentHits(event.payload.intents),
+          modelVersion: nullableString(event.payload.model_version),
+          studentName: nullableString(event.payload.student_name),
+          polarity: nullableString(event.payload.polarity),
+        },
+      }
 
     case 'dialogue.started':
     case 'dialogue.ended':

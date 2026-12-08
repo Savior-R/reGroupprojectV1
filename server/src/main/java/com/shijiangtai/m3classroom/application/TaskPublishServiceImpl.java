@@ -3,9 +3,12 @@ package com.shijiangtai.m3classroom.application;
 import com.shijiangtai.m3classroom.application.command.CreateTaskCommand;
 import com.shijiangtai.m3classroom.application.command.MaterialUpload;
 import com.shijiangtai.m3classroom.application.command.UpdateTaskCommand;
+import com.shijiangtai.m3classroom.application.command.VirtualStudentSpec;
 import com.shijiangtai.m3classroom.application.port.AfterCommitPort;
 import com.shijiangtai.m3classroom.application.port.CourseQueryPort;
 import com.shijiangtai.m3classroom.application.port.QuestionBankQueryPort;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort.TemplateReferenceMaterial;
 import com.shijiangtai.m3classroom.application.view.TaskView;
 import com.shijiangtai.m3classroom.application.view.TaskViewMapper;
 import com.shijiangtai.m3classroom.domain.session.SessionRepository;
@@ -40,11 +43,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TaskPublishServiceImpl implements TaskPublishService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(TaskPublishServiceImpl.class);
     private final TaskRepository taskRepository;
     private final TaskAssignmentRepository assignmentRepository;
     private final CourseQueryPort courseQueryPort;
@@ -60,6 +68,7 @@ public class TaskPublishServiceImpl implements TaskPublishService {
     private final ClockProvider clockProvider;
     private final EventPublisher eventPublisher;
     private final AfterCommitPort afterCommitPort;
+    private final TrainingTemplateQueryPort trainingTemplateQueryPort;
 
     public TaskPublishServiceImpl(
             TaskRepository taskRepository,
@@ -76,7 +85,8 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             IdGenerator idGenerator,
             ClockProvider clockProvider,
             EventPublisher eventPublisher,
-            AfterCommitPort afterCommitPort) {
+            AfterCommitPort afterCommitPort,
+            TrainingTemplateQueryPort trainingTemplateQueryPort) {
         this.taskRepository = taskRepository;
         this.assignmentRepository = assignmentRepository;
         this.courseQueryPort = courseQueryPort;
@@ -92,6 +102,7 @@ public class TaskPublishServiceImpl implements TaskPublishService {
         this.clockProvider = clockProvider;
         this.eventPublisher = eventPublisher;
         this.afterCommitPort = afterCommitPort;
+        this.trainingTemplateQueryPort = trainingTemplateQueryPort;
     }
 
     @Override
@@ -102,8 +113,10 @@ public class TaskPublishServiceImpl implements TaskPublishService {
         TaskDraft draft = draftFactory.fromCreate(command);
         Task task = Task.create(
                 new TaskId(idGenerator.nextId()), command.courseId(), teacher.accountId(),
-                draft, clockProvider.now());
+                draft, command.sourceTrainingTemplateId(), clockProvider.now());
         taskRepository.save(task);
+        LOG.info("task_prepared task={} course={} teacher={}",
+                task.id().value(), command.courseId().value(), teacher.accountId().value());
         return TaskViewMapper.toView(task);
     }
 
@@ -115,9 +128,27 @@ public class TaskPublishServiceImpl implements TaskPublishService {
         CourseInfo course = accessPolicy.requireTeacherCourse(teacher, command.courseId());
         TaskId taskId = new TaskId(idGenerator.nextId());
         Instant now = clockProvider.now();
+        UUID sourceTemplateId = command.sourceTrainingTemplateId();
+        TrainingTemplateQueryPort.TaskTemplateConfig template = null;
+        if (sourceTemplateId != null) {
+            if (command.mode() != null && command.mode() != TaskMode.FREE) {
+                throw new DomainException(ErrorCode.TASK_CONFIG_INVALID,
+                        "训练模板仅用于自由试讲", Map.of("field", "mode"));
+            }
+            template = trainingTemplateQueryPort
+                    .findTaskConfig(teacher.accountId(), command.courseId(), sourceTemplateId)
+                    .orElseThrow(() -> new DomainException(
+                            ErrorCode.TASK_TEMPLATE_INVALID,
+                            "训练模板不可用",
+                            Map.of("template_id", sourceTemplateId.toString())));
+            command = applyTemplate(command, template);
+        }
         TaskDraft draft = draftFactory.fromCreate(command);
-        Task task = Task.create(taskId, command.courseId(), teacher.accountId(), draft, now);
-        ReferenceMaterial material = prepareMaterial(course, taskId, draft.mode(), upload);
+        Task task = Task.create(
+                taskId, command.courseId(), teacher.accountId(), draft, sourceTemplateId, now);
+        ReferenceMaterial material = prepareMaterial(
+                course, taskId, draft.mode(), upload,
+                template == null ? null : template.referenceMaterial());
         try {
             if (material != null) {
                 task.attachMaterial(material, now);
@@ -133,6 +164,10 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             eventPublisher.publish(new TaskPublishedEvent(
                     task.id().value(), task.courseId().value(), course.schoolId(), now,
                     assignments.size()));
+            LOG.info("task_created_published task={} course={} teacher={} mode={} "
+                            + "assignments={}",
+                    task.id().value(), task.courseId().value(), teacher.accountId().value(),
+                    draft.mode(), assignments.size());
             return TaskViewMapper.toView(task);
         } catch (RuntimeException exception) {
             materialFactory.deleteQuietly(material);
@@ -169,7 +204,8 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             try {
                 ReferenceMaterial newMaterial = oldMaterial;
                 if (upload != null) {
-                    createdMaterial = prepareMaterial(course, taskId, newDraft.mode(), upload);
+                    createdMaterial = prepareMaterial(
+                            course, taskId, newDraft.mode(), upload, null);
                     newMaterial = createdMaterial;
                 }
                 if (newDraft.mode() == TaskMode.INTERVIEW) {
@@ -192,6 +228,9 @@ public class TaskPublishServiceImpl implements TaskPublishService {
                 if (oldMaterial != null && oldMaterial != newMaterial) {
                     afterCommitPort.afterCommit(() -> materialFactory.deleteQuietly(oldMaterial));
                 }
+                LOG.info("task_republished task={} course={} teacher={} mode={}",
+                        task.id().value(), task.courseId().value(),
+                        teacher.accountId().value(), newDraft.mode());
                 return TaskViewMapper.toView(task);
             } catch (RuntimeException exception) {
                 materialFactory.deleteQuietly(createdMaterial);
@@ -237,6 +276,9 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             eventPublisher.publish(new TaskPublishedEvent(
                     task.id().value(), task.courseId().value(), course.schoolId(), now,
                     assignments.size()));
+            LOG.info("task_published task={} course={} teacher={} assignments={}",
+                    task.id().value(), task.courseId().value(), teacher.accountId().value(),
+                    assignments.size());
             return TaskViewMapper.toView(task);
         });
     }
@@ -250,12 +292,18 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             accessPolicy.requireTeacherCourse(teacher, task.courseId());
             task.close(clockProvider.now());
             taskRepository.save(task);
+            LOG.info("task_closed task={} course={} teacher={}",
+                    taskId.value(), task.courseId().value(), teacher.accountId().value());
             return null;
         });
     }
 
     private ReferenceMaterial prepareMaterial(
-            CourseInfo course, TaskId taskId, TaskMode mode, MaterialUpload upload) {
+            CourseInfo course,
+            TaskId taskId,
+            TaskMode mode,
+            MaterialUpload upload,
+            TemplateReferenceMaterial templateMaterial) {
         if (mode == TaskMode.INTERVIEW) {
             if (upload != null) {
                 throw new DomainException(ErrorCode.MATERIAL_NOT_APPLICABLE,
@@ -263,11 +311,64 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             }
             return null;
         }
-        if (upload == null) {
-            throw new DomainException(ErrorCode.REFERENCE_MATERIAL_MISSING,
-                    "参考材料缺失", Map.of("field", "reference_material"));
+        if (upload != null) {
+            return materialFactory.create(course, taskId, upload);
         }
-        return materialFactory.create(course, taskId, upload);
+        if (templateMaterial != null) {
+            return materialFactory.copyFromTemplate(course, taskId, templateMaterial);
+        }
+        throw new DomainException(ErrorCode.REFERENCE_MATERIAL_MISSING,
+                "参考材料缺失", Map.of("field", "reference_material"));
+    }
+
+    /**
+     * Request fields win so the teacher can edit the prefill before publishing; missing fields
+     * fall back to the template snapshot (05C §3.4).
+     */
+    private CreateTaskCommand applyTemplate(
+            CreateTaskCommand command, TrainingTemplateQueryPort.TaskTemplateConfig template) {
+        return new CreateTaskCommand(
+                command.courseId(),
+                command.mode() == null ? TaskMode.FREE : command.mode(),
+                textOr(command.topic(), template.topic()),
+                textOr(command.textbookVersion(), template.textbookVersion()),
+                command.durationRecommendedSeconds() != null
+                        ? command.durationRecommendedSeconds()
+                        : template.durationRecommendedSeconds(),
+                command.durationMaxSeconds() != null
+                        ? command.durationMaxSeconds()
+                        : template.durationMaxSeconds(),
+                command.rubricWeights() == null || command.rubricWeights().isEmpty()
+                        ? template.weights()
+                        : command.rubricWeights(),
+                command.scenario(),
+                command.virtualStudents() == null || command.virtualStudents().isEmpty()
+                        ? template.virtualStudents().stream()
+                                .map(TaskPublishServiceImpl::toSpec)
+                                .toList()
+                        : command.virtualStudents(),
+                command.questionConfig(),
+                command.sourceTrainingTemplateId());
+    }
+
+    private static String textOr(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
+    private static VirtualStudentSpec toSpec(
+            TrainingTemplateQueryPort.TemplateVirtualStudent student) {
+        return new VirtualStudentSpec(
+                null,
+                student.name(),
+                student.avatar(),
+                student.personalityText(),
+                student.activity(),
+                student.questionRate(),
+                student.ability(),
+                student.attentionBaseline(),
+                student.disciplineProbability(),
+                student.seatNo(),
+                student.sortOrder());
     }
 
     private List<PublishQuestion> questionsFor(CourseInfo course, TaskDraft draft) {

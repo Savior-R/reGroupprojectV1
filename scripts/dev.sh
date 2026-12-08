@@ -24,6 +24,7 @@ FRONTEND_LOG="$RUN_DIR/frontend.log"
 FRONTEND_PID="$RUN_DIR/frontend.pid"
 COMPOSE_BASE="$ROOT/docker-compose.yml"
 COMPOSE_DEMO="$ROOT/scripts/compose.demo.yml"
+COMPOSE_LOCAL="$ROOT/docker-compose.override.yml"
 ENV_FILE="$ROOT/server/.env"
 ENV_EXAMPLE="$ROOT/server/.env.example"
 
@@ -31,7 +32,12 @@ export AI_SERVICE_TOKEN="${AI_SERVICE_TOKEN:-dev-service-token}"
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-shijiangtai_dev}"
 
 compose() {
-  docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_DEMO" "$@"
+  local files=(-f "$COMPOSE_BASE" -f "$COMPOSE_DEMO")
+  # 本地验收可保留未提交的 docker-compose.override.yml（例如启用 AI 真实 provider）。
+  if [ -f "$COMPOSE_LOCAL" ]; then
+    files+=(-f "$COMPOSE_LOCAL")
+  fi
+  docker compose "${files[@]}" "$@"
 }
 
 log() { printf '\n[%s] %s\n' "$(date +%H:%M:%S)" "$*"; }

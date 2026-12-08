@@ -198,7 +198,7 @@ onMounted(loadMajors)
         <ElCard class="course-create__section">
           <template #header>
             <h2>学生范围</h2>
-            <p class="course-create__hint">选择课程面向的专业与结课日期；学生需在范围内才能加入。</p>
+            <p class="course-create__hint">选择课程面向的专业与结课日期；专业范围用于课程分类与教师校验，学生可跨专业加入。</p>
           </template>
           <ElForm label-position="top">
             <ElFormItem label="专业范围" required>

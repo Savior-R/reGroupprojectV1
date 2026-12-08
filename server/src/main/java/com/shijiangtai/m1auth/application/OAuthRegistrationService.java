@@ -10,6 +10,8 @@ import com.shijiangtai.shared.domain.ErrorCode;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class OAuthRegistrationService {
+
+    private static final Logger log = LoggerFactory.getLogger(OAuthRegistrationService.class);
 
     private final OAuthStateStore stateStore;
     private final AuthMethodRepository authMethods;
@@ -76,6 +80,8 @@ public class OAuthRegistrationService {
 
         // 注册成功后才消耗 ticket
         stateStore.deleteRegistrationTicket(command.ticket());
+        log.info("微信注册成功 account_id={} provider={}",
+                accountId.value(), payload.provider());
         return result;
     }
 

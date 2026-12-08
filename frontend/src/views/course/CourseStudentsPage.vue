@@ -326,9 +326,17 @@ onMounted(() => {
           <ElTableColumn label="加入时间" width="170">
             <template #default="{ row }">{{ formatDate(row.joined_at) }}</template>
           </ElTableColumn>
-          <ElTableColumn label="操作" width="150">
+          <ElTableColumn label="操作" width="190">
             <template #default="{ row }">
               <ElButton link type="primary" @click="openDetail(row as CourseStudentView)">详情</ElButton>
+              <ElButton
+                v-if="row.status === 'active'"
+                link
+                type="primary"
+                @click="router.push({ path: '/messages', query: { peer: row.account_id } })"
+              >
+                消息
+              </ElButton>
               <ElButton
                 v-if="row.status === 'active'"
                 link
@@ -368,7 +376,7 @@ onMounted(() => {
               <h2>操作说明</h2>
             </template>
             <p class="course-students__hint">移出只解除本课程关系；已提交任务、录像与报告只读保留。</p>
-            <p class="course-students__hint">添加只显示本校同专业学生。</p>
+            <p class="course-students__hint">添加只显示本校学生；学生可跨专业加入。</p>
             <p class="course-students__hint">学生个人成绩明细请在任务评分页查看。</p>
             <ElButton class="course-students__side-btn" text type="primary" @click="openGrading">
               前往任务评分

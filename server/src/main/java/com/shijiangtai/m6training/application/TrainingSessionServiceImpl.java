@@ -31,12 +31,17 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TrainingSessionServiceImpl implements TrainingSessionService {
+
+    private static final Logger log = LoggerFactory.getLogger(TrainingSessionServiceImpl.class);
+
     private final TrainingTemplateRepository templateRepository;
     private final TrainingTemplatePublicationRepository publicationRepository;
     private final TrainingMaterialRepository materialRepository;
@@ -186,6 +191,10 @@ public class TrainingSessionServiceImpl implements TrainingSessionService {
         ClassroomSession created = classroomPort.find(sessionId)
                 .orElseThrow(() -> new TrainingException(TrainingError.INTERNAL_ERROR,
                         "训练 session 创建失败", Map.of()));
+        log.info("Training session created session={} student={} template={} publication={} "
+                        + "course={} level={}",
+                sessionId, studentId, templateId, publicationId, courseId,
+                config.trainingLevel());
         return toView(created, meta);
     }
 
@@ -218,6 +227,8 @@ public class TrainingSessionServiceImpl implements TrainingSessionService {
                     sessionId, TrainingSessionStatus.CANCELLED.wireValue(), clock.now(), null);
             session = classroomPort.find(sessionId).orElse(session);
         }
+        log.info("Training session ended session={} student={} status={}",
+                sessionId, user.accountId().value(), session.status());
         return toView(session, meta);
     }
 
@@ -235,6 +246,8 @@ public class TrainingSessionServiceImpl implements TrainingSessionService {
         }
         classroomPort.updateStatus(
                 sessionId, TrainingSessionStatus.CANCELLED.wireValue(), clock.now(), null);
+        log.info("Training session cancelled session={} student={}",
+                sessionId, user.accountId().value());
     }
 
     private ClassroomSession requireOwnedSession(CurrentUser user, UUID sessionId) {

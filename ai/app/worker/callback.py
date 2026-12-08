@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 import httpx
 
 from app.schemas.evaluation import EvaluationResult, JobMessage
 from app.worker.config import WorkerSettings
+
+logger = logging.getLogger(__name__)
 
 START_PATH = "/internal/evaluations/{evaluation_id}/start"
 RESULT_PATH = "/internal/evaluations/{evaluation_id}/result"
@@ -97,6 +101,7 @@ class ResultCallback:
         }
         if self._token:
             headers["X-Service-Token"] = self._token
+        started = time.perf_counter()
         try:
             response = await client.post(
                 self._base_url + path,
@@ -105,11 +110,26 @@ class ResultCallback:
                 timeout=self._timeout,
             )
         except httpx.HTTPError as exc:
+            logger.warning(
+                "evaluation_callback_failed path=%s cause=%s duration_ms=%s",
+                path,
+                type(exc).__name__,
+                int((time.perf_counter() - started) * 1000),
+            )
             raise CallbackError(f"callback failed: {type(exc).__name__}") from exc
 
+        logger.debug(
+            "evaluation_callback_sent path=%s status=%s duration_ms=%s",
+            path,
+            response.status_code,
+            int((time.perf_counter() - started) * 1000),
+        )
         if response.status_code == 409:
             raise CallbackAbandon("stale attempt or terminal evaluation")
         if response.status_code >= 400:
+            logger.warning(
+                "evaluation_callback_failed path=%s status=%s", path, response.status_code
+            )
             raise CallbackError(f"callback returned {response.status_code}")
 
     def _ensure_http(self) -> httpx.AsyncClient:

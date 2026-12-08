@@ -5,7 +5,6 @@ import com.shijiangtai.shared.domain.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -74,8 +73,6 @@ public class GlobalExceptionHandler {
     }
 
     private String traceId(HttpServletRequest request) {
-        String traceId = request.getHeader("X-Trace-Id");
-        return traceId == null || traceId.isBlank()
-                ? UUID.randomUUID().toString() : traceId;
+        return TraceId.resolve(request);
     }
 }

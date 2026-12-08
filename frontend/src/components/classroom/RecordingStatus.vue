@@ -6,11 +6,9 @@ import type { UploadProgress } from '../../utils/recorderUploader'
 /**
  * Per-stream recording/upload indicator (05B §4, 09 §6.5).
  *
- * The page owns uploader progress; this component renders the requested public
- * streams in a stable order. Classroom pages show all three streams; interview
- * pages pass `['camera', 'audio']` because no screen stream is acquired.
+ * Rendered as prototype stage-meta items. The page owns uploader progress;
+ * interview pages pass `['camera', 'audio']` because no screen is acquired.
  */
-
 const props = withDefaults(
   defineProps<{
     streams: Partial<Record<StreamType, UploadProgress>>
@@ -70,71 +68,53 @@ const rows = computed(() =>
     <span
       v-for="row in rows"
       :key="row.type"
-      class="recording-status__item"
-      :class="`recording-status__item--${row.status}`"
+      class="stage-meta__item recording-status__item"
+      :class="{
+        'stage-meta__item--ok': row.status === 'completed',
+        'recording-status__item--failed': row.status === 'failed',
+      }"
       :data-testid="`recording-${row.type}`"
     >
+      <span class="recording-status__dot" aria-hidden="true"></span>
       <span class="recording-status__label">{{ row.name }}</span>
       <span class="recording-status__state">{{ row.statusLabel }}</span>
-      <span v-if="row.percent !== null" class="recording-status__percent">
-        {{ row.percent }}%
-      </span>
-      <span v-if="row.bufferedLabel" class="recording-status__buffered">
-        {{ row.bufferedLabel }}
-      </span>
+      <span v-if="row.percent !== null" class="recording-status__percent">{{ row.percent }}%</span>
+      <span v-if="row.bufferedLabel" class="recording-status__buffered">{{ row.bufferedLabel }}</span>
     </span>
   </div>
 </template>
 
 <style scoped>
 .recording-status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .recording-status__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 999px;
-  background: rgba(148, 163, 184, 0.1);
-  font-size: 12px;
-  white-space: nowrap;
+  gap: 5px;
+  font-size: 10.5px;
 }
 
-.recording-status__label {
-  color: #cbd5e1;
-}
-
-.recording-status__state {
-  color: #94a3b8;
-}
-
-.recording-status__item--completed {
-  border-color: rgba(74, 222, 128, 0.45);
-}
-
-.recording-status__item--completed .recording-status__state {
-  color: #4ade80;
+.recording-status__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--stage-amber);
 }
 
 .recording-status__item--failed {
-  border-color: rgba(248, 113, 113, 0.55);
+  color: var(--stage-red);
 }
 
-.recording-status__item--failed .recording-status__state {
-  color: #f87171;
+.recording-status__item--failed .recording-status__dot {
+  background: var(--stage-red);
 }
 
 .recording-status__percent,
 .recording-status__buffered {
-  color: #94a3b8;
-}
-
-.recording-status__buffered {
-  font-size: 11px;
+  color: var(--stage-faint);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
 }
 </style>

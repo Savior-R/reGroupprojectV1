@@ -23,6 +23,7 @@ public class SeedServiceImpl implements SeedService {
     @Override
     public void ensureLibrary(SchoolId schoolId) {
         if (libraryRepository.findBySchoolId(schoolId.value()).isPresent()) {
+            log.debug("Question bank already exists for school {}", schoolId.value());
             return;
         }
         try {

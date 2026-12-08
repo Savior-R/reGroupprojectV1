@@ -85,7 +85,7 @@ export function homeFor(claims: JwtClaims): string {
     return '/courses'
   }
   if (hasRole(claims, 'student')) {
-    return '/student/tasks'
+    return '/student'
   }
   return '/settings/security'
 }

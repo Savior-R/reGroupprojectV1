@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import logging
 import math
 import struct
 import wave
@@ -11,6 +12,8 @@ from typing import Iterable
 import httpx
 
 from app.schemas.evaluation import AudioFeatures, FrameItem
+
+logger = logging.getLogger(__name__)
 
 WINDOW_MS = 200
 SILENCE_DBFS = -40.0
@@ -34,7 +37,9 @@ class MediaCapability:
                 async with httpx.AsyncClient() as client:
                     response = await client.get(audio_url, timeout=30.0)
             response.raise_for_status()
-        except Exception:
+        except Exception as exc:
+            # The URL is presigned; never log it.
+            logger.warning("media_audio_download_failed cause=%s", type(exc).__name__)
             return None
         return analyze_wav(response.content)
 

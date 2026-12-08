@@ -12,5 +12,11 @@ public record UpdateCourseRequest(
         @Size(max = 150, message = "课程名称不能超过 150 个字符")
         String name,
 
-        Instant endAt) {
+        Instant endAt,
+
+        @Size(max = 50, message = "课程编码不能超过 50 个字符")
+        String code,
+
+        @Size(max = 500, message = "课程简介不能超过 500 个字符")
+        String description) {
 }

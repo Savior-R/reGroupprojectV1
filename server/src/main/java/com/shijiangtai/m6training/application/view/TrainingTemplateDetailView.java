@@ -27,6 +27,7 @@ public record TrainingTemplateDetailView(
         UUID sourceTemplateId,
         UUID sourcePublicationId,
         TrainingMaterialRefView referenceMaterial,
+        List<TrainingTemplateLinkedTaskView> linkedTasks,
         long publishedCourseCount,
         boolean configLocked,
         Instant createdAt,

@@ -4,6 +4,7 @@ import com.shijiangtai.m3classroom.application.command.MaterialUpload;
 import com.shijiangtai.m3classroom.application.port.MaterialExtractionException;
 import com.shijiangtai.m3classroom.application.port.MaterialObjectStorage;
 import com.shijiangtai.m3classroom.application.port.MaterialTextExtractor;
+import com.shijiangtai.m3classroom.application.port.TrainingTemplateQueryPort.TemplateReferenceMaterial;
 import com.shijiangtai.m3classroom.domain.task.CourseInfo;
 import com.shijiangtai.m3classroom.domain.task.ReferenceMaterial;
 import com.shijiangtai.shared.application.IdGenerator;
@@ -75,6 +76,43 @@ public class ReferenceMaterialFactory {
         return new ReferenceMaterial(
                 materialId, upload.filename(), objectKey, contentType,
                 upload.content().length, text, text.length());
+    }
+
+    /**
+     * Copies a template-owned material into task-owned storage (05C §3.4). The source bytes
+     * were read by the M6 adapter; this method only writes the new object and maps metadata.
+     */
+    public ReferenceMaterial copyFromTemplate(
+            CourseInfo course,
+            TaskId taskId,
+            TemplateReferenceMaterial source) {
+        Objects.requireNonNull(course, "course");
+        Objects.requireNonNull(taskId, "taskId");
+        Objects.requireNonNull(source, "source");
+        String extension = extension(source.filename());
+        if (extension == null || source.content() == null || source.content().length == 0) {
+            throw new DomainException(ErrorCode.TASK_TEMPLATE_MATERIAL_COPY_FAILED,
+                    "模板参考材料复制失败", Map.of("field", "reference_material"));
+        }
+        UUID materialId = idGenerator.nextId();
+        String objectKey = "materials/%s/%s/%s/%s.%s".formatted(
+                course.schoolId(), course.id(), taskId.value(), materialId, extension);
+        String contentType = source.mime() == null || source.mime().isBlank()
+                ? "application/octet-stream" : source.mime();
+        try {
+            objectStorage.put(objectKey, source.content(), contentType);
+        } catch (RuntimeException exception) {
+            throw new DomainException(ErrorCode.TASK_TEMPLATE_MATERIAL_COPY_FAILED,
+                    "模板参考材料复制失败", Map.of("field", "reference_material"));
+        }
+        return new ReferenceMaterial(
+                materialId,
+                source.filename(),
+                objectKey,
+                contentType,
+                source.size() > 0 ? source.size() : source.content().length,
+                source.parsedText(),
+                source.charCount());
     }
 
     public void deleteQuietly(ReferenceMaterial material) {

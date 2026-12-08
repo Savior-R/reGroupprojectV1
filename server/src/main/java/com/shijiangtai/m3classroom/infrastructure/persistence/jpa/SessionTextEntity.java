@@ -53,6 +53,12 @@ public class SessionTextEntity {
     @Column(nullable = false, length = 16)
     private String status;
 
+    @Column(name = "dialogue_id")
+    private UUID dialogueId;
+
+    @Column(name = "turn_no")
+    private Integer turn;
+
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private Instant createdAt;
 
@@ -166,6 +172,22 @@ public class SessionTextEntity {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public UUID getDialogueId() {
+        return dialogueId;
+    }
+
+    public void setDialogueId(UUID dialogueId) {
+        this.dialogueId = dialogueId;
+    }
+
+    public Integer getTurn() {
+        return turn;
+    }
+
+    public void setTurn(Integer turn) {
+        this.turn = turn;
     }
 
     public Instant getCreatedAt() {

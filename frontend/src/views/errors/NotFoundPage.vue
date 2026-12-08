@@ -2,6 +2,7 @@
 import { useRouter } from 'vue-router'
 import { getToken } from '../../api/auth'
 import { decodeJwt, homeFor } from '../../api/jwt'
+import AppIcon from '../../components/common/AppIcon.vue'
 
 const router = useRouter()
 
@@ -16,140 +17,66 @@ function goTasks(): void {
 </script>
 
 <template>
-  <div class="error-page">
-    <div class="error-card error-card--404">
-      <div class="error-card__top">
-        <span class="error-code">404</span>
-        <span class="error-stamp">未<br />找</span>
-      </div>
-      <div class="error-card__body">
-        <h2>这页教案不存在。</h2>
-        <p>
-          链接可能已过期，或内容已被移动。检查地址是否完整；如果是从报告 / 回放中的旧链接进入，
-          请回到任务列表重新打开。
-        </p>
-        <div class="error-card__actions">
-          <el-button type="primary" @click="goHome">回到首页</el-button>
-          <el-button plain @click="goTasks">查看我的任务</el-button>
-        </div>
-      </div>
-      <div class="error-card__foot">
-        <span>HTTP 404 · NOT FOUND</span>
-        <span>保留返回路径</span>
-      </div>
+  <header class="error-nav">
+    <router-link to="/" class="brand" aria-label="三尺讲台">
+      <span class="seal seal--sm" aria-hidden="true">三</span>
+      <span class="brand__text">
+        <span class="brand__name">三尺讲台</span>
+        <span class="brand__sub">TEACHING STUDIO</span>
+      </span>
+    </router-link>
+    <div class="error-nav__right">
+      <span>状态页 · 403 / 404</span>
     </div>
-  </div>
+  </header>
+
+  <main class="error-shell">
+    <header class="error-head">
+      <p class="eyebrow">STATUS PAGES</p>
+      <h1>走错教室了。</h1>
+      <p>错误页也要像产品的一部分：说清楚发生了什么、为什么，以及下一步可以做什么。不泄露资源是否存在，也不把用户困在死胡同。</p>
+    </header>
+
+    <div class="error-grid error-grid--single">
+      <article class="error-card error-card--404">
+        <div class="error-card__top">
+          <span class="error-code">404</span>
+          <span class="error-stamp">未<br>找</span>
+        </div>
+        <div class="error-card__body">
+          <h2>这页教案不存在。</h2>
+          <p>链接可能已过期，或内容已被移动。检查地址是否完整；如果是从报告 / 回放中的旧链接进入，请回到任务列表重新打开。</p>
+          <div class="error-card__actions">
+            <button type="button" class="btn btn--primary" @click="goHome">
+              <AppIcon name="home" />回到首页
+            </button>
+            <button type="button" class="btn btn--secondary" @click="goTasks">查看我的任务</button>
+          </div>
+        </div>
+        <div class="error-card__foot">
+          <span>HTTP 404 · NOT FOUND</span>
+          <span>保留返回路径</span>
+        </div>
+      </article>
+    </div>
+
+    <div class="error-more">
+      <div class="error-mini"><AppIcon name="wifi" /><div><strong>网络断开</strong><span>顶部条 + 重试；不阻塞已加载内容</span></div></div>
+      <div class="error-mini"><AppIcon name="alert-triangle" /><div><strong>评测失败</strong><span>说明原因与错误码；不提供手动重跑</span></div></div>
+      <div class="error-mini"><AppIcon name="clipboard" /><div><strong>空数据</strong><span>图标 + 标题 + 说明 + 主操作</span></div></div>
+    </div>
+  </main>
+
+  <footer class="error-foot">
+    <span>三尺讲台 · 错误状态示例</span>
+    <router-link to="/">返回首页</router-link>
+  </footer>
 </template>
 
+<style scoped src="../../styles/pages/errors.css"></style>
+
 <style scoped>
-.error-page {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 70vh;
-  padding: 32px 20px;
-  background: var(--m1-bg-page);
-}
-
-.error-card {
-  position: relative;
-  display: flex;
-  min-height: 340px;
-  width: 100%;
-  max-width: 640px;
-  flex-direction: column;
-  justify-content: space-between;
-  overflow: hidden;
-  padding: 28px 32px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: linear-gradient(135deg, rgba(42, 103, 88, 0.055), transparent 55%), #fff;
-  box-shadow: 0 8px 28px rgba(24, 38, 34, 0.05);
-}
-
-.error-card::after {
-  position: absolute;
-  right: -60px;
-  bottom: -80px;
-  width: 240px;
-  height: 240px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 50%;
-  content: '';
-  pointer-events: none;
-}
-
-.error-card__top {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.error-code {
-  color: var(--m1-primary, #2f6b5e);
-  font-family: var(--m1-font-serif, 'Songti SC', 'SimSun', serif);
-  font-size: clamp(68px, 8vw, 104px);
-  font-weight: 600;
-  line-height: 0.9;
-  letter-spacing: -0.04em;
-}
-
-.error-stamp {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1.5px solid var(--m1-primary, #2f6b5e);
-  border-radius: 3px;
-  color: var(--m1-primary, #2f6b5e);
-  font-family: var(--m1-font-serif, 'Songti SC', 'SimSun', serif);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.2;
-  text-align: center;
-  transform: rotate(6deg);
-  opacity: 0.72;
-}
-
-.error-card__body {
-  position: relative;
-  z-index: 1;
-  margin-top: 22px;
-}
-
-.error-card h2 {
-  margin: 0 0 10px;
-  font-family: var(--m1-font-serif, 'Songti SC', 'SimSun', serif);
-  font-size: 24px;
-  color: var(--el-text-color-primary);
-}
-
-.error-card p {
-  max-width: 36em;
-  margin: 0 0 20px;
-  color: var(--el-text-color-regular);
-  font-size: 13px;
-  line-height: 1.75;
-}
-
-.error-card__actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.error-card__foot {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  margin-top: 18px;
-  padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  letter-spacing: 0.04em;
+.error-grid--single {
+  grid-template-columns: minmax(0, 640px);
 }
 </style>

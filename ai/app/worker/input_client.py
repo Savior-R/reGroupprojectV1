@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 import httpx
 
 from app.schemas.evaluation import EventItem, FrameItem, Manifest, TextItem
 from app.worker.config import WorkerSettings
+
+logger = logging.getLogger(__name__)
 
 MANIFEST_PATH = "/internal/evaluations/{evaluation_id}/input/manifest"
 TEXTS_PATH = "/internal/evaluations/{evaluation_id}/input/texts"
@@ -149,6 +153,7 @@ class EvaluationInputClient:
         self, path: str, params: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         client = self._ensure_http()
+        started = time.perf_counter()
         try:
             response = await client.get(
                 self._base_url + path,
@@ -157,12 +162,30 @@ class EvaluationInputClient:
                 timeout=self._timeout,
             )
         except httpx.HTTPError as exc:
+            logger.warning(
+                "evaluation_input_request_failed path=%s cause=%s duration_ms=%s",
+                path,
+                type(exc).__name__,
+                int((time.perf_counter() - started) * 1000),
+            )
             raise InputClientError(f"input request failed: {type(exc).__name__}") from exc
         if response.status_code != 200:
+            logger.warning(
+                "evaluation_input_request_failed path=%s status=%s duration_ms=%s",
+                path,
+                response.status_code,
+                int((time.perf_counter() - started) * 1000),
+            )
             raise InputClientError(
                 f"input request returned {response.status_code}",
                 status_code=response.status_code,
             )
+        logger.debug(
+            "evaluation_input_request_completed path=%s status=%s duration_ms=%s",
+            path,
+            response.status_code,
+            int((time.perf_counter() - started) * 1000),
+        )
         try:
             payload = response.json()
         except ValueError as exc:

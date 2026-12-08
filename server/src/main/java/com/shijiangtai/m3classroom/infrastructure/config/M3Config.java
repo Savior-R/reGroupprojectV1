@@ -91,6 +91,7 @@ public class M3Config {
     /** Single-threaded production scheduler for hand windows, ticks and grace timers. */
     @Bean(destroyMethod = "close")
     public SchedulerPort schedulerPort() {
+        LOG.info("M3 课堂调度器已启用：单线程 SystemScheduler");
         return new SystemScheduler();
     }
 
@@ -101,6 +102,7 @@ public class M3Config {
     @Bean
     @ConditionalOnMissingBean(ContentClient.class)
     public ContentClient contentClient() {
+        LOG.info("M3 内容生成：未配置 Python 适配器，使用固定模板降级");
         return new ContentClient() {
             @Override
             public ContentResponse question(ContentRequest request) {
@@ -125,6 +127,7 @@ public class M3Config {
     @Bean
     @ConditionalOnMissingBean(OcrClient.class)
     public OcrClient ocrClient() {
+        LOG.info("M3 OCR：未配置 Python 适配器，屏幕帧将标记失败");
         return jpeg -> {
             throw new DomainException(ErrorCode.SERVICE_UNAVAILABLE, "OCR 服务不可用");
         };
@@ -210,6 +213,7 @@ public class M3Config {
     @Bean
     @ConditionalOnMissingBean(TeacherSpeechClassifier.class)
     public TeacherSpeechClassifier teacherSpeechClassifier() {
+        LOG.info("M3 教师话语分类：未配置 Python 适配器，分类请求将失败");
         return (text, recentTexts, mode) -> {
             throw new DomainException(ErrorCode.SERVICE_UNAVAILABLE, "教师话语分类服务不可用");
         };
@@ -222,6 +226,7 @@ public class M3Config {
     @Bean
     @ConditionalOnMissingBean(AsrStreamClient.class)
     public AsrStreamClient asrStreamClient() {
+        LOG.info("M3 实时 ASR：未配置 Python 适配器，语音识别不可用");
         return request -> {
             throw new DomainException(ErrorCode.SERVICE_UNAVAILABLE, "ASR 服务不可用");
         };

@@ -1,5 +1,8 @@
 import type { ClientCommandType, EventPayload } from '../types/event'
 import type { ClientCommand, ServerEvent } from '../types/session'
+import { createLogger } from './logger'
+
+const log = createLogger('ws-client')
 
 /**
  * Framework-free control-channel WebSocket client (02 §6, 05A §8).
@@ -191,6 +194,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
     if (phase === 'failed' || phase === 'closed') {
       return
     }
+    log.warn('ws_failed', { session_id: sessionId, reason })
     phase = 'failed'
     clearReconnectTimers()
     const active = socket
@@ -271,6 +275,7 @@ export function createWsClient(options: WsClientOptions): WsClient {
         return
       }
       phase = 'open'
+      log.debug('ws_connected', { session_id: sessionId, resumed: resume })
       emitStatus({ status: 'connected' })
       if (resume) {
         sendResume()
@@ -335,7 +340,11 @@ export function createWsClient(options: WsClientOptions): WsClient {
           return
         }
         connectSocket(ticket, true)
-      } catch {
+      } catch (error) {
+        log.warn('ws_reconnect_failed', {
+          session_id: sessionId,
+          error: error instanceof Error ? error.message : String(error),
+        })
         scheduleRetry()
       } finally {
         attemptInFlight = false

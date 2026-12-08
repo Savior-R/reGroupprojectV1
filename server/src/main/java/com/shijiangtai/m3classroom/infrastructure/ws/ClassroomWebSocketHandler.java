@@ -213,6 +213,7 @@ public final class ClassroomWebSocketHandler extends TextWebSocketHandler {
         }
 
         connection.scheduleHeartbeat();
+        LOG.info("control_ws_connected session={}", sessionId.value());
     }
 
     private static int closeCodeForAuthError(String authError) {
@@ -310,11 +311,17 @@ public final class ClassroomWebSocketHandler extends TextWebSocketHandler {
         }
         connection.closed.set(true);
         connection.cancelHeartbeat();
+        boolean graceScheduled = false;
         if (connection.sessionId != null && connection.actor != null
                 && connectionRegistry.remove(connection.sessionId, connection.sink)) {
             // Only the still-registered connection starts grace: a replaced socket and a sink
             // already removed by a transport failure must not schedule a second timer.
             connection.actor.onWsDisconnected(clock.now());
+            graceScheduled = true;
+        }
+        if (connection.sessionId != null) {
+            LOG.info("control_ws_closed session={} code={} grace_scheduled={}",
+                    connection.sessionId.value(), status.getCode(), graceScheduled);
         }
     }
 

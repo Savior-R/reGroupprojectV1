@@ -34,7 +34,9 @@ public class MinioTrainingMaterialObjectReader implements TrainingMaterialObject
                 .bucket(properties.bucket())
                 .object(objectKey)
                 .build())) {
-            return Optional.of(stream.readAllBytes());
+            byte[] bytes = stream.readAllBytes();
+            log.debug("Read material object key={} bytes={}", objectKey, bytes.length);
+            return Optional.of(bytes);
         } catch (Exception exception) {
             log.warn("Failed to read material object {}", objectKey, exception);
             return Optional.empty();

@@ -203,6 +203,8 @@ public class ReplayQueryServiceImpl implements ReplayQueryService {
                 text.endMs(),
                 text.atMs(),
                 text.confidence(),
-                text.status());
+                text.status(),
+                text.dialogueId(),
+                text.turn());
     }
 }

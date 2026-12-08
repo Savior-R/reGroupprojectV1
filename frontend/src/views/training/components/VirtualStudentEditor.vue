@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ElButton, ElInput, ElOption, ElSelect, ElTag } from 'element-plus'
+import AppIcon from '../../../components/common/AppIcon.vue'
 import { newStudent, randomizeStudents } from '../students'
 import type { EditableStudent } from '../types'
 
@@ -21,12 +21,14 @@ type RatioKey =
   | 'discipline_probability'
 
 const RATIOS: Array<{ key: RatioKey; label: string }> = [
-  { key: 'activity', label: '活跃度' },
-  { key: 'question_rate', label: '提问率' },
+  { key: 'activity', label: '活跃' },
+  { key: 'question_rate', label: '提问' },
   { key: 'ability', label: '能力' },
-  { key: 'attention_baseline', label: '注意力' },
+  { key: 'attention_baseline', label: '注意' },
   { key: 'discipline_probability', label: '纪律' },
 ]
+
+const TONES = ['avatar--cinnabar', 'avatar--gold', 'avatar--blue', 'avatar--ink']
 
 function addStudent(): void {
   if (model.value.length >= 30) {
@@ -59,86 +61,108 @@ function ratioValue(student: EditableStudent, key: RatioKey): number {
 function setRatio(student: EditableStudent, key: RatioKey, value: number): void {
   student[key] = value
 }
+
+function percent(value: number): number {
+  return Math.round(value * 100)
+}
+
+function tone(index: number): string {
+  return TONES[index % TONES.length]
+}
 </script>
 
 <template>
   <div class="student-editor">
-    <div class="student-editor__toolbar">
-      <ElTag type="info">虚拟学生 {{ model.length }} / 30</ElTag>
-      <div class="student-editor__actions">
-        <ElButton size="small" :disabled="props.disabled" @click="randomize">随机姓名 / 头像</ElButton>
-        <ElButton
-          size="small"
-          type="primary"
-          plain
+    <div class="student-grid">
+      <article v-for="(student, index) in model" :key="student.key" class="student-config-card">
+        <div class="student-config-card__head">
+          <span class="avatar avatar--sm" :class="tone(index)">
+            {{ student.name.slice(0, 1) || '?' }}
+          </span>
+          <div class="student-config-card__main">
+            <strong>{{ student.name || `学生 ${index + 1}` }}</strong>
+            <span>活跃度 {{ percent(student.activity) }}% · 提问率 {{ percent(student.question_rate) }}%</span>
+          </div>
+          <button
+            type="button"
+            class="btn btn--ghost btn--xs"
+            :disabled="props.disabled || model.length <= 1"
+            @click="removeStudent(index)"
+          >
+            <AppIcon name="trash" />删除
+          </button>
+        </div>
+
+        <div class="student-config-card__fields">
+          <div class="slider-row">
+            <label :for="`${student.key}-name`">姓名</label>
+            <input
+              :id="`${student.key}-name`"
+              v-model="student.name"
+              class="input student-name-input"
+              maxlength="20"
+              :disabled="props.disabled"
+            >
+          </div>
+          <div class="slider-row">
+            <label :for="`${student.key}-avatar`">头像</label>
+            <select
+              :id="`${student.key}-avatar`"
+              v-model="student.avatar"
+              class="select student-avatar-select"
+              :disabled="props.disabled"
+            >
+              <option v-for="avatar in AVATARS" :key="avatar" :value="avatar">{{ avatar }}</option>
+            </select>
+          </div>
+          <div
+            v-for="ratio in RATIOS"
+            :key="ratio.key"
+            class="slider-row"
+          >
+            <label :for="`${student.key}-${ratio.key}`">{{ ratio.label }}</label>
+            <input
+              :id="`${student.key}-${ratio.key}`"
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              :disabled="props.disabled"
+              :value="ratioValue(student, ratio.key)"
+              @input="setRatio(student, ratio.key, Number(($event.target as HTMLInputElement).value))"
+            >
+            <output>{{ percent(ratioValue(student, ratio.key)) }}</output>
+          </div>
+          <label class="student-personality">
+            <span>个性文本（≤ 500 字）</span>
+            <textarea
+              v-model="student.personality_text"
+              class="textarea"
+              rows="2"
+              maxlength="500"
+              :disabled="props.disabled"
+              placeholder="例如：性格外向，喜欢回答问题，但容易走神"
+            ></textarea>
+          </label>
+        </div>
+      </article>
+    </div>
+
+    <div class="student-toolbar">
+      <span>当前 {{ model.length }} / 30 人 · 参数以百分比显示</span>
+      <div class="student-toolbar__actions">
+        <button type="button" class="btn btn--ghost btn--sm" :disabled="props.disabled" @click="randomize">
+          <AppIcon name="refresh" />随机姓名 / 头像
+        </button>
+        <button
+          type="button"
+          class="btn btn--secondary btn--sm"
           :disabled="props.disabled || model.length >= 30"
           @click="addStudent"
         >
-          添加学生
-        </ElButton>
+          <AppIcon name="plus" />添加学生
+        </button>
       </div>
-    </div>
-
-    <div
-      v-for="(student, index) in model"
-      :key="student.key"
-      class="student-card"
-    >
-      <div class="student-card__header">
-        <strong>学生 {{ index + 1 }}</strong>
-        <ElButton
-          size="small"
-          text
-          type="danger"
-          :disabled="props.disabled || model.length <= 1"
-          @click="removeStudent(index)"
-        >
-          删除
-        </ElButton>
-      </div>
-
-      <div class="student-card__basics">
-        <label class="field">
-          <span>姓名</span>
-          <ElInput v-model="student.name" maxlength="20" :disabled="props.disabled" />
-        </label>
-        <label class="field">
-          <span>头像</span>
-          <ElSelect v-model="student.avatar" class="field__control" :disabled="props.disabled">
-            <ElOption v-for="avatar in AVATARS" :key="avatar" :label="avatar" :value="avatar" />
-          </ElSelect>
-        </label>
-      </div>
-
-      <div class="student-card__ratios">
-        <div v-for="ratio in RATIOS" :key="ratio.key" class="ratio">
-          <span class="ratio__label">{{ ratio.label }}</span>
-          <input
-            class="ratio__slider"
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            :disabled="props.disabled"
-            :value="ratioValue(student, ratio.key)"
-            @input="setRatio(student, ratio.key, Number(($event.target as HTMLInputElement).value))"
-          >
-          <span class="ratio__value">{{ Math.round(ratioValue(student, ratio.key) * 100) }}%</span>
-        </div>
-      </div>
-
-      <label class="field">
-        <span>个性文本（≤ 500 字）</span>
-        <ElInput
-          v-model="student.personality_text"
-          type="textarea"
-          :rows="2"
-          maxlength="500"
-          show-word-limit
-          :disabled="props.disabled"
-          placeholder="例如：性格外向，喜欢回答问题，但容易走神"
-        />
-      </label>
     </div>
   </div>
 </template>
@@ -146,75 +170,151 @@ function setRatio(student: EditableStudent, key: RatioKey, value: number): void 
 <style scoped>
 .student-editor {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 
-.student-editor__toolbar,
-.student-card__header,
-.student-editor__actions,
-.student-card__basics {
+.student-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.student-config-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.student-config-card__head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-0);
 }
 
-.student-editor__toolbar,
-.student-card__header {
-  justify-content: space-between;
+.student-config-card__main {
+  min-width: 0;
+  flex: 1;
 }
 
-.student-editor__actions {
-  margin-left: auto;
+.student-config-card__main strong {
+  display: block;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.student-card {
-  border: 1px solid var(--m1-border);
-  border-radius: 10px;
-  padding: 12px;
+.student-config-card__main span {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.student-config-card__fields {
   display: grid;
-  gap: 10px;
-  background: var(--m1-bg-surface);
+  gap: 7px;
+  padding: 11px 12px;
 }
 
-.student-card__basics {
-  flex-wrap: wrap;
+.slider-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 7px;
 }
 
-.field {
+.slider-row label {
+  color: var(--text-3);
+  font-size: 9px;
+}
+
+.slider-row input[type="range"] {
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--paper-3);
+  appearance: none;
+}
+
+.slider-row input[type="range"]::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+  appearance: none;
+}
+
+.slider-row output {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  text-align: right;
+}
+
+.student-name-input,
+.student-avatar-select {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+
+.student-avatar-select {
+  background-position:
+    calc(100% - 12px) 12px,
+    calc(100% - 7px) 12px;
+}
+
+.student-personality {
   display: grid;
   gap: 4px;
-  flex: 1;
-  min-width: 160px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: 9px;
 }
 
-.field__control {
-  width: 100%;
+.student-personality .textarea {
+  min-height: 52px;
+  font-size: 10.5px;
 }
 
-.student-card__ratios {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 8px 14px;
+.student-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-3);
+  font-size: 9.5px;
 }
 
-.ratio {
-  display: grid;
-  grid-template-columns: 54px 1fr 42px;
+.student-toolbar__actions {
+  display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
 }
 
-.ratio__slider {
-  width: 100%;
-  accent-color: var(--m1-accent);
+@media (max-width: 1180px) {
+  .student-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-.ratio__value {
-  text-align: right;
-  color: var(--m1-text-primary);
+@media (max-width: 760px) {
+  .student-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .student-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 </style>

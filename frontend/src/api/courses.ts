@@ -23,6 +23,8 @@ export interface TeacherBrief {
 export interface CourseCardView {
   id: string
   name: string
+  code: string | null
+  description: string | null
   status: CourseStatus
   ended: boolean
   end_at: string | null
@@ -70,6 +72,15 @@ export interface BatchAddStudentsResult {
   errors: Array<{ account_id: string; reason: string }>
 }
 
+export interface CourseAuditLogView {
+  log_id: string
+  action: string
+  summary: string
+  actor_account_id: string
+  actor_username: string
+  created_at: string
+}
+
 export interface CourseListQuery {
   keyword?: string
   scope?: 'mine' | 'all'
@@ -82,11 +93,16 @@ export interface CreateCoursePayload {
   name: string
   major_ids: string[]
   end_at?: string | null
+  code?: string | null
+  description?: string | null
+  teacher_ids?: string[]
 }
 
 export interface UpdateCoursePayload {
   name?: string
   end_at?: string | null
+  code?: string | null
+  description?: string | null
 }
 
 export async function listCourses(query: CourseListQuery = {}): Promise<PageResult<CourseCardView>> {
@@ -99,6 +115,24 @@ export async function listCourses(query: CourseListQuery = {}): Promise<PageResu
       size: query.size ?? 20,
     },
   })
+  return data
+}
+
+export async function listTeacherCandidates(majorIds: string[]): Promise<TeacherBrief[]> {
+  const { data } = await apiClient.get<TeacherBrief[]>('/courses/teacher-candidates', {
+    params: { major_ids: majorIds.join(',') },
+  })
+  return data
+}
+
+export async function listCourseAuditLogs(
+  courseId: string,
+  limit = 3,
+): Promise<CourseAuditLogView[]> {
+  const { data } = await apiClient.get<CourseAuditLogView[]>(
+    `/courses/${courseId}/audit-logs`,
+    { params: { limit } },
+  )
   return data
 }
 

@@ -182,6 +182,8 @@ public class EvaluationJobScheduler {
         }
         evaluationRepository.save(evaluation);
         jobRepository.save(job);
+        log.warn("evaluation_job_dead_lettered evaluation={} job={} attempt={} reason={}",
+                evaluation.id(), job.id(), job.attempts(), reason);
 
         EvaluationTerminalEvent event = new EvaluationTerminalEvent(
                 evaluation.id(),

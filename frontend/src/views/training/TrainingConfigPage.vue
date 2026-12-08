@@ -1,20 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElCard,
-  ElDialog,
-  ElEmpty,
-  ElInput,
-  ElOption,
-  ElPagination,
-  ElRadioButton,
-  ElSelect,
-  ElRadioGroup,
-  ElTag,
-} from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { ApiError } from '../../types/api'
 import {
   createTrainingSession,
@@ -23,7 +15,7 @@ import {
   listMyTemplates,
   uploadTrainingMaterial,
 } from './api'
-import { dimensionLabel, formatSeconds, levelLabel, sourceLabel } from './format'
+import { formatSeconds, levelLabel, sourceLabel } from './format'
 import { defaultStudents, fromWireStudents, toWireStudent } from './students'
 import VirtualStudentEditor from './components/VirtualStudentEditor.vue'
 import type {
@@ -36,10 +28,12 @@ import type {
 } from './types'
 
 /**
- * Training config (08 §12.4 / §12.5).
+ * Training config (08 §12.4 / §12.5), laid out from `training-config.html`.
  *
  * `?mode=template&templateId=` starts a session from one of my templates;
- * `?mode=free[&templateId=]` is free training, optionally pre-filled from a template.
+ * `?mode=free[&templateId=]` is free training, optionally pre-filled from a
+ * template. Template training keeps the template config; free training lets
+ * every field be adjusted without touching the source template.
  */
 
 type ConfigMode = 'template' | 'free'
@@ -79,8 +73,9 @@ const filteredTemplates = computed(() => {
     if (!keyword) {
       return true
     }
-    return item.name.toLowerCase().includes(keyword)
-      || item.topic.toLowerCase().includes(keyword)
+    return (
+      item.name.toLowerCase().includes(keyword) || item.topic.toLowerCase().includes(keyword)
+    )
   })
 })
 const pagedTemplates = computed(() => {
@@ -102,6 +97,38 @@ const canStart = computed(() => {
     return template.value !== null
   }
   return true
+})
+
+const templateMeta = computed(() => {
+  if (!template.value) {
+    return ''
+  }
+  return `${sourceLabel(template.value.source_type)} · ${levelLabel(template.value.training_level)} · ${formatSeconds(template.value.duration.recommended_seconds)} · ${template.value.virtual_students.length} 名虚拟学生`
+})
+
+const templateMark = computed(() => template.value?.name.slice(0, 1) ?? '模')
+
+const startDuration = computed(() => {
+  if (isTemplateMode.value) {
+    return template.value ? formatSeconds(template.value.duration.recommended_seconds) : '—'
+  }
+  return level.value === 'mock_exam' ? '20 分钟' : '15—20 分钟'
+})
+
+const startSource = computed(() => {
+  if (isTemplateMode.value) {
+    return template.value ? `我的模板 · ${template.value.name}` : '未选择模板'
+  }
+  return referenceName.value ? `我的模板 · ${referenceName.value}` : '自由配置'
+})
+
+const startModeLabel = computed(() => {
+  if (isTemplateMode.value) {
+    return template.value
+      ? `模板训练 · ${levelLabel(template.value.training_level)} · ${template.value.name}`
+      : '模板训练'
+  }
+  return `自由训练 · ${levelLabel(level.value)} · ${topic.value.trim() || '未命名课题'}`
 })
 
 function errorText(error: unknown, fallback: string): string {
@@ -167,10 +194,6 @@ async function load(): Promise<void> {
   }
 }
 
-function onModeChange(value: string | number | boolean | undefined): void {
-  switchMode(value === 'free' ? 'free' : 'template')
-}
-
 function switchMode(next: ConfigMode): void {
   if (mode.value === next) {
     return
@@ -223,8 +246,9 @@ function chooseTemplate(item: TrainingTemplateSummary): void {
   void loadTemplate(item.template_id, !isTemplateMode.value).then(syncQuery)
 }
 
-function changeSelectorPage(next: number): void {
-  selectorPage.value = next
+function setSelectorSource(value: TrainingTemplateSourceType | ''): void {
+  selectorSource.value = value
+  selectorPage.value = 1
 }
 
 async function onFileSelected(event: Event): Promise<void> {
@@ -297,389 +321,344 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="config-page">
-    <div class="config-page__top">
-      <ElButton text @click="back">← 返回训练</ElButton>
-      <ElButton type="primary" :loading="starting" :disabled="!canStart" @click="start">
-        开始训练
-      </ElButton>
-    </div>
-
-    <div class="mode-switch">
-      <ElRadioGroup :model-value="mode" @change="onModeChange">
-        <ElRadioButton value="template">使用模板</ElRadioButton>
-        <ElRadioButton value="free">自由训练</ElRadioButton>
-      </ElRadioGroup>
-      <ElButton text @click="openSelector">
-        {{ isTemplateMode ? '更换模板' : '引用模板填写配置' }}
-      </ElButton>
-    </div>
-
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-    </ElAlert>
-
-    <p v-if="loading" class="state">加载中…</p>
-
-    <template v-else>
-      <ElCard v-if="isTemplateMode" shadow="never" class="summary-card">
-        <template v-if="template">
-          <div class="summary-card__header">
-            <div>
-              <h1>{{ template.name }}</h1>
-              <p>{{ template.topic }}<template v-if="template.textbook_version"> · {{ template.textbook_version }}</template></p>
-            </div>
-            <ElTag effect="dark">训练 · {{ levelLabel(template.training_level) }}</ElTag>
-          </div>
-          <div class="summary-grid">
-            <div><span>档位</span><strong>{{ levelLabel(template.training_level) }}</strong></div>
-            <div>
-              <span>时长</span>
-              <strong>
-                推荐 {{ formatSeconds(template.duration.recommended_seconds) }} / 最长
-                {{ formatSeconds(template.duration.max_seconds) }}
-              </strong>
-            </div>
-            <div>
-              <span>权重</span>
-              <strong>
-                {{ Object.entries(template.weights)
-                  .map(([key, value]) => `${dimensionLabel(key)} ${value}`)
-                  .join(' / ') }}
-              </strong>
-            </div>
-            <div>
-              <span>参考材料</span>
-              <strong>{{ template.reference_material?.filename ?? '无' }}</strong>
-            </div>
-          </div>
-          <p class="fixed-note">
-            时长与权重由模板固定，不可在本次训练中修改；参考材料仅用于评测，不在课堂中展示。
-          </p>
-        </template>
-        <ElEmpty v-else description="还没有可用的我的模板">
-          <ElButton type="primary" plain @click="openSelector">选择模板</ElButton>
-        </ElEmpty>
-      </ElCard>
-
-      <ElCard v-else shadow="never">
-        <template #header>
-          <div class="free-card__head">
-            <h1>自由训练</h1>
-            <div v-if="referenceName" class="reference">
-              <ElTag type="success" effect="plain">已引用：{{ referenceName }}</ElTag>
-              <ElButton text size="small" @click="clearReference">清除引用</ElButton>
-            </div>
-          </div>
-        </template>
-
-        <div class="form-row">
-          <span class="form-label">档位</span>
-          <ElRadioGroup v-model="level">
-            <ElRadioButton value="progressive">进阶</ElRadioButton>
-            <ElRadioButton value="mock_exam">模拟考核</ElRadioButton>
-          </ElRadioGroup>
-          <ElTag type="info">{{ levelLabel(level) }}</ElTag>
-        </div>
-        <p class="hint">{{ durationHint }}</p>
-        <p v-if="referenceName" class="hint">
-          引用仅带入课题、档位与虚拟学生；自由训练时长使用档位默认值，模板参考材料需重新上传。
-        </p>
-
-        <div class="form-row form-row--column">
-          <span class="form-label">课题（可选，≤ 100 字）</span>
-          <ElInput v-model="topic" maxlength="100" show-word-limit placeholder="默认为「自由训练」" />
-        </div>
-
-        <div class="form-row form-row--column">
-          <span class="form-label">参考材料（可选）</span>
-          <div class="material-box">
-            <div v-if="material" class="material-box__file">
-              <div>
-                <strong>{{ material.filename }}</strong>
-                <p>{{ material.char_count }} 字 · 仅用于评测，教师 / 管理员不可见</p>
-                <p class="material-box__preview">{{ material.preview }}</p>
-              </div>
-              <ElButton size="small" type="danger" text @click="removeMaterial">移除</ElButton>
-            </div>
-            <div v-else class="material-box__drop">
-              <p>支持 PDF / DOCX / TXT / MD，≤ 20 MB</p>
-              <label class="upload-button">
-                <input
-                  type="file"
-                  accept=".pdf,.docx,.txt,.md"
-                  :disabled="uploading"
-                  @change="onFileSelected"
-                >
-                <span>{{ uploading ? '解析中…' : '选择文件' }}</span>
-              </label>
-            </div>
-          </div>
-        </div>
-      </ElCard>
-
-      <ElCard shadow="never">
-        <template #header>
-          <h2>{{ isTemplateMode ? '虚拟学生（默认来自模板，可调整）' : '虚拟学生（默认 3 人）' }}</h2>
-        </template>
-        <VirtualStudentEditor v-model="students" />
-      </ElCard>
-    </template>
-
-    <ElDialog v-model="selectorVisible" title="选择我的模板" width="640px">
-      <div class="selector__filters">
-        <ElInput
-          v-model="selectorKeyword"
-          placeholder="搜索模板名称 / 课题"
-          clearable
-          @input="selectorPage = 1"
-        />
-        <ElSelect
-          v-model="selectorSource"
-          placeholder="全部来源"
-          clearable
-          @change="selectorPage = 1"
-        >
-          <ElOption label="自建" value="manual" />
-          <ElOption label="来自任务" value="task" />
-          <ElOption label="复制模板" value="template" />
-        </ElSelect>
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">TRAINING CONFIG / 训练配置</p>
+        <h1 class="page-title">训练配置</h1>
+        <p class="page-lead">确认训练内容与虚拟学生后开始。进入课堂后会请求摄像头、麦克风和共享窗口权限，并开始录制。</p>
       </div>
-      <ElEmpty v-if="pagedTemplates.length === 0" description="没有匹配的模板" />
-      <ul v-else class="selector__list">
-        <li v-for="item in pagedTemplates" :key="item.template_id">
-          <div>
-            <strong>{{ item.name }}</strong>
-            <p>
-              {{ sourceLabel(item.source_type) }} · {{ item.topic }} ·
-              {{ levelLabel(item.training_level) }} ·
-              {{ formatSeconds(item.duration_seconds) }} · {{ item.virtual_student_count }} 人
-            </p>
+      <div class="head-actions">
+        <button type="button" class="btn btn--secondary" @click="back">
+          <AppIcon name="arrow-left" />返回训练
+        </button>
+      </div>
+    </header>
+
+    <ErrorState v-if="errorMessage" title="训练配置加载失败" :message="errorMessage" @retry="load" />
+    <LoadingState v-else-if="loading" text="正在加载训练配置…" />
+
+    <div v-else class="training-config-layout">
+      <div class="training-config-main">
+        <div class="mode-switch">
+          <div class="segmented" role="tablist" aria-label="训练方式">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="isTemplateMode"
+              @click="switchMode('template')"
+            >
+              使用模板
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="!isTemplateMode"
+              @click="switchMode('free')"
+            >
+              自由训练
+            </button>
           </div>
-          <ElButton size="small" type="primary" plain @click="chooseTemplate(item)">
-            选择
-          </ElButton>
-        </li>
-      </ul>
-      <ElPagination
-        v-if="filteredTemplates.length > selectorSize"
-        class="selector__pagination"
-        layout="prev, pager, next, total"
-        :total="filteredTemplates.length"
-        :page-size="selectorSize"
-        :current-page="selectorPage"
-        @current-change="changeSelectorPage"
-      />
+          <span>{{ isTemplateMode ? '模板训练：时长与权重由模板固定，只调整虚拟学生。' : '自由训练：可空白开始，也可引用我的模板带入配置，带入后所有字段可修改。' }}</span>
+        </div>
+
+        <section v-if="isTemplateMode" class="config-card">
+          <div class="config-card__head">
+            <div>
+              <h2>模板信息</h2>
+              <p>来自我的模板或教师发布；模板训练沿用配置，只调整虚拟学生。</p>
+            </div>
+            <div class="row" style="gap: 8px; align-items: center">
+              <span v-if="template" class="badge badge--success">{{ levelLabel(template.training_level) }}</span>
+              <button type="button" class="btn btn--secondary btn--sm" @click="openSelector">
+                <AppIcon name="layers" />更换模板
+              </button>
+            </div>
+          </div>
+          <div class="config-card__body">
+            <EmptyState v-if="!template" description="还没有可用的我的模板">
+              <button type="button" class="btn btn--primary btn--sm" @click="openSelector">选择模板</button>
+            </EmptyState>
+            <template v-else>
+              <div class="template-summary">
+                <span class="template-summary__mark">{{ templateMark }}</span>
+                <div class="template-summary__main">
+                  <h3>{{ template.name }}</h3>
+                  <p>{{ templateMeta }}</p>
+                </div>
+                <div class="template-summary__side">
+                  <span class="chip chip--muted">三路录制</span>
+                  <span class="chip chip--muted">可调整学生</span>
+                </div>
+              </div>
+              <div class="config-meta">
+                <div><span>训练档位</span><strong>{{ levelLabel(template.training_level) }}</strong></div>
+                <div>
+                  <span>建议 / 最长</span>
+                  <strong>{{ formatSeconds(template.duration.recommended_seconds) }} / {{ formatSeconds(template.duration.max_seconds) }}</strong>
+                </div>
+                <div><span>虚拟学生</span><strong>{{ template.virtual_students.length }} 名</strong></div>
+                <div><span>录制</span><strong>摄像头 / 屏幕 / 麦克风</strong></div>
+              </div>
+              <div class="config-note">
+                <AppIcon name="info" />
+                <span>模板训练不展示参考材料与评分权重；如需修改配置，请到「自由训练」引用此模板，带入后可自由调整。</span>
+              </div>
+            </template>
+          </div>
+        </section>
+
+        <section v-else class="config-card">
+          <div class="config-card__head">
+            <div>
+              <h2>自由训练设置</h2>
+              <p>空白开始，或引用我的模板带入配置；带入后所有字段可自由修改。</p>
+            </div>
+            <button type="button" class="btn btn--secondary btn--sm" @click="openSelector">
+              <AppIcon name="layers" />引用模板填写配置
+            </button>
+          </div>
+          <div class="config-card__body">
+            <div v-if="referenceName" class="free-template-bar">
+              <AppIcon name="layers" />
+              <div class="free-template-bar__main">
+                <strong>已引用：{{ referenceName }}</strong>
+                <span>已带入课题、档位与虚拟学生；以下配置均可自由修改，不会改动原模板。</span>
+              </div>
+              <button type="button" class="btn btn--ghost btn--xs" @click="clearReference">清除引用</button>
+            </div>
+            <div class="free-grid">
+              <div class="free-level">
+                <div class="segmented" role="tablist" aria-label="自由训练档位">
+                  <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="level === 'progressive'"
+                    @click="level = 'progressive'"
+                  >
+                    进阶
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="level === 'mock_exam'"
+                    @click="level = 'mock_exam'"
+                  >
+                    模拟考核
+                  </button>
+                </div>
+                <span>{{ durationHint }}</span>
+              </div>
+              <div class="form-grid">
+                <label class="field span-2">
+                  <span class="label">课题（可选）</span>
+                  <input v-model="topic" class="input" maxlength="100" placeholder="例如：荷塘月色">
+                </label>
+              </div>
+              <div class="upload-zone">
+                <AppIcon name="upload" />
+                <strong>上传参考材料（可选）</strong>
+                <span v-if="!material">支持 PDF / DOCX / TXT / MD，≤ 20 MB；仅用于评测</span>
+                <template v-else>
+                  <strong>{{ material.filename }}</strong>
+                  <span>{{ material.char_count }} 字 · 仅用于评测，教师 / 管理员不可见</span>
+                  <button type="button" class="btn btn--ghost btn--xs" @click="removeMaterial">移除</button>
+                </template>
+                <label v-if="!material" class="upload-zone__input">
+                  <input
+                    type="file"
+                    accept=".pdf,.docx,.txt,.md"
+                    :disabled="uploading"
+                    @change="onFileSelected"
+                  >
+                  <span>{{ uploading ? '解析中…' : '选择文件' }}</span>
+                </label>
+              </div>
+              <div class="free-actions">
+                <span>想复用这次配置？保存为模板后，下次可在「我的模板」直接引用。</span>
+                <router-link :to="{ name: 'student-training-template-new', query: { source: 'free' } }" class="btn btn--ghost btn--sm">
+                  <AppIcon name="check" />存为我的模板
+                </router-link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="config-card">
+          <div class="config-card__head">
+            <div>
+              <h2>虚拟学生</h2>
+              <p>人数 1—30；本次训练可调整参数，不影响模板本身。</p>
+            </div>
+            <span class="badge">{{ students.length }} 名</span>
+          </div>
+          <div class="config-card__body">
+            <VirtualStudentEditor v-model="students" />
+          </div>
+        </section>
+
+        <section class="config-card">
+          <div class="config-card__head">
+            <div><h2>训练规则</h2><p>开始前请确认。</p></div>
+          </div>
+          <div class="config-card__body">
+            <div class="rule-list">
+              <div class="rule-item"><AppIcon name="camera" /><span>本次训练会录制摄像头、屏幕与麦克风；开始后不可暂停。</span></div>
+              <div class="rule-item"><AppIcon name="clock" /><span>进阶建议 15—20 分钟；模拟考核固定 20 分钟，到点自动结束。</span></div>
+              <div class="rule-item"><AppIcon name="shield" /><span>训练录像仅本人可见；教师 / 管理员不可查看。保留记录后可生成报告。</span></div>
+              <div class="rule-item"><AppIcon name="refresh" /><span>刷新或关闭页面会丢失本次录制；请保持网络稳定。</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside>
+        <section class="start-card">
+          <div class="start-card__head">
+            <p class="eyebrow eyebrow--plain">READY TO START</p>
+            <h2>开始训练</h2>
+            <p>{{ startModeLabel }}</p>
+          </div>
+          <dl class="start-list">
+            <div class="start-row"><dt>来源</dt><dd>{{ startSource }}</dd></div>
+            <div class="start-row"><dt>档位</dt><dd>{{ isTemplateMode ? (template ? levelLabel(template.training_level) : '—') : levelLabel(level) }}</dd></div>
+            <div class="start-row"><dt>时长</dt><dd>{{ startDuration }}</dd></div>
+            <div class="start-row"><dt>虚拟学生</dt><dd>{{ students.length }} 名</dd></div>
+            <div class="start-row"><dt>录制</dt><dd>三路录制</dd></div>
+            <div class="start-row"><dt>保留</dt><dd>训练记录 1 个月</dd></div>
+          </dl>
+          <div class="start-checks">
+            <div class="check-item"><AppIcon name="check-circle" /><span>摄像头 / 麦克风已就绪</span></div>
+            <div class="check-item"><AppIcon name="check-circle" /><span>已了解录制与保留规则</span></div>
+            <div class="check-item"><AppIcon name="check-circle" /><span>虚拟学生参数可调整</span></div>
+          </div>
+          <div class="start-card__foot">
+            <button
+              type="button"
+              class="btn btn--primary btn--lg btn--block"
+              :disabled="!canStart"
+              :aria-busy="starting"
+              @click="start"
+            >
+              <AppIcon name="play" />{{ starting ? '正在创建课堂…' : '开始训练' }}
+            </button>
+            <p>点击后会请求设备权限，并开始三路录制</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <AppModal
+      v-model="selectorVisible"
+      title="选择模板"
+      subtitle="我的模板包含自己创建与从教师模板复制的全部模板"
+      wide
+    >
+      <div class="template-picker__search">
+        <label class="input-affix">
+          <AppIcon name="search" />
+          <input
+            v-model="selectorKeyword"
+            class="input"
+            type="search"
+            placeholder="搜索模板名称 / 课题 / 来源"
+            aria-label="搜索我的模板"
+            @input="selectorPage = 1"
+          >
+        </label>
+        <div class="picker-scope" role="group" aria-label="模板来源筛选">
+          <button type="button" class="chip" :class="{ 'is-active': selectorSource === '' }" @click="setSelectorSource('')">全部</button>
+          <button type="button" class="chip" :class="{ 'is-active': selectorSource === 'template' }" @click="setSelectorSource('template')">复制的</button>
+          <button type="button" class="chip" :class="{ 'is-active': selectorSource === 'manual' }" @click="setSelectorSource('manual')">创建的</button>
+        </div>
+      </div>
+      <EmptyState v-if="pagedTemplates.length === 0" description="没有匹配的模板；请调整搜索词或来源筛选。" icon="layers" />
+      <div v-else class="template-picker__list" role="listbox" aria-label="我的模板列表">
+        <button
+          v-for="item in pagedTemplates"
+          :key="item.template_id"
+          type="button"
+          class="template-pick"
+          role="option"
+          :aria-selected="item.template_id === templateId"
+          @click="chooseTemplate(item)"
+        >
+          <span class="radio-dot" aria-hidden="true"></span>
+          <span class="template-pick__main">
+            <strong>{{ item.name }}</strong>
+            <span>{{ sourceLabel(item.source_type) }} · {{ item.topic }} · {{ levelLabel(item.training_level) }} · {{ formatSeconds(item.duration_seconds) }} · {{ item.virtual_student_count }} 名虚拟学生</span>
+          </span>
+          <span class="template-pick__side">
+            <strong>{{ sourceLabel(item.source_type) }}</strong>
+            <span>{{ item.updated_at ? new Date(item.updated_at).toLocaleDateString('zh-CN') : '—' }}</span>
+          </span>
+        </button>
+      </div>
+      <div class="template-picker__foot">
+        <span class="pagination__info">共 {{ filteredTemplates.length }} 个我的模板 · 显示 {{ pagedTemplates.length }}</span>
+        <AppPagination
+          v-model:page="selectorPage"
+          :page-size="selectorSize"
+          :total="filteredTemplates.length"
+          label="我的模板分页"
+        />
+      </div>
       <template #footer>
-        <ElButton @click="selectorVisible = false">取消</ElButton>
+        <button type="button" class="btn btn--secondary" @click="selectorVisible = false">取消</button>
       </template>
-    </ElDialog>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/training-config.css"></style>
+
 <style scoped>
-.config-page {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 24px;
+.training-config-layout {
   display: grid;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 24px;
+  align-items: start;
 }
 
-.config-page__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.config-card {
+  margin-bottom: 16px;
 }
 
-.mode-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.state {
-  color: var(--m1-text-secondary);
-}
-
-.summary-card__header {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.summary-card__header h1 {
-  margin: 0 0 6px;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-}
-
-.summary-card__header p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-}
-
-.summary-grid {
-  margin-top: 16px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 12px;
-}
-
-.summary-grid div {
-  display: grid;
-  gap: 4px;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.summary-grid strong {
-  color: var(--m1-text-primary);
-  font-size: 14px;
-}
-
-.fixed-note,
-.hint {
-  margin: 16px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.free-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.free-card__head h1 {
-  margin: 0;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
-}
-
-.reference {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.form-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-
-.form-row--column {
-  align-items: stretch;
-  flex-direction: column;
-}
-
-.form-label {
-  color: var(--m1-text-secondary);
-  font-size: 13px;
-}
-
-.material-box {
-  border: 1px dashed var(--m1-border-strong);
-  border-radius: 10px;
-  padding: 14px;
-}
-
-.material-box__file {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.material-box__file p {
-  margin: 6px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.material-box__preview {
-  max-height: 60px;
-  overflow: hidden;
-}
-
-.material-box__drop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.material-box__drop p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-}
-
-.upload-button {
+.upload-zone {
   position: relative;
-  overflow: hidden;
-  display: inline-flex;
-  padding: 8px 14px;
-  border: 1px solid var(--m1-accent);
-  border-radius: 8px;
-  color: var(--m1-accent);
+}
+
+.upload-zone__input {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
-.upload-button input {
+.upload-zone__input input {
   position: absolute;
   inset: 0;
   opacity: 0;
   cursor: pointer;
 }
 
-.selector__search {
-  margin-bottom: 12px;
+.upload-zone__input span {
+  color: var(--brand);
+  font-size: 10px;
+  font-weight: 600;
 }
 
-.selector__filters {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
+.template-pick {
+  width: 100%;
+  background: transparent;
+  text-align: left;
 }
 
-.selector__filters :deep(.el-input) {
-  flex: 1;
-}
-
-.selector__filters :deep(.el-select) {
-  width: 150px;
-}
-
-.selector__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.selector__list li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--m1-border);
-  border-radius: 10px;
-}
-
-.selector__list p {
-  margin: 4px 0 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.selector__pagination {
-  margin-top: 12px;
-  justify-content: flex-end;
+@media (max-width: 1180px) {
+  .training-config-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

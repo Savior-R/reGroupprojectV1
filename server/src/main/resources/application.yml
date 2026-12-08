@@ -43,6 +43,14 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
+  # M10 indexer 只在 search-indexer 容器启用（M10_INDEXER_ENABLED=true）；
+  # 业务 API 进程不启动监听器，但保留客户端配置以便内部重建 / 诊断。
+  kafka:
+    bootstrap-servers: ${M10_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
 server:
   port: 8080
@@ -52,6 +60,26 @@ management:
     web:
       exposure:
         include: health
+
+# ============================================================================
+# 日志（00 §7、15 §2.11、16-日志与可观测）
+# - trace_id 由 TraceIdFilter 写入 MDC，所有日志行统一带出；
+# - 容器默认只写 stdout，由 Docker / 采集端负责落盘与轮转；
+# - 需要文件日志时设置 LOGGING_FILE_NAME（例如 /var/log/shijiangtai/server.log），
+#   轮转策略随即生效；生产也可以另接采集端。
+# ============================================================================
+logging:
+  level:
+    root: INFO
+    com.shijiangtai: ${APP_LOG_LEVEL:INFO}
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [trace_id=%X{trace_id:-}] %logger{40} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] [trace_id=%X{trace_id:-}] %logger{40} - %msg%n"
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 7
+      total-size-cap: 200MB
 
 m3:
   storage: ${M3_STORAGE:memory}
@@ -90,3 +118,25 @@ m1:
     store: ${M1_OAUTH_STORE:memory}
     state-ttl: PT5M
     ticket-ttl: PT5M
+
+# ============================================================================
+# M10 全局搜索（18-M10-全局搜索）
+# - PostgreSQL 是事实源；ES 只读索引，可按别名全量重建；
+# - indexer 独立容器消费 Debezium/Kafka 事件，业务 API 进程默认不启用。
+# ============================================================================
+m10:
+  search:
+    elasticsearch-url: ${M10_ELASTICSEARCH_URL:http://localhost:9200}
+    connect-timeout: ${M10_ES_CONNECT_TIMEOUT:PT2S}
+    read-timeout: ${M10_ES_READ_TIMEOUT:PT10S}
+    # 普通 page/size 分页最多到 ES 的 result window（默认 10000）；
+    # 更深的页使用 search_after + next_cursor。
+    max-result-window: ${M10_SEARCH_MAX_RESULT_WINDOW:10000}
+    indexer:
+      enabled: ${M10_INDEXER_ENABLED:false}
+      bootstrap-servers: ${M10_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+      topic-pattern: '${M10_KAFKA_TOPIC_PATTERN:shijiangtai\.(m2_course|m3_classroom|m4_eval|m5_question|m6_training)\..*}'
+      consumer-group: ${M10_INDEXER_GROUP:shijiangtai-search-indexer}
+      reindex-on-start: ${M10_INDEXER_REINDEX_ON_START:false}
+      listener-auto-start: ${M10_INDEXER_LISTENER_AUTO_START:false}
+      rebuild-page-size: ${M10_INDEXER_PAGE_SIZE:200}

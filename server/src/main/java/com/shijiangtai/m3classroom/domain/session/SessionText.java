@@ -25,7 +25,28 @@ public record SessionText(
         BigDecimal confidence,
         String modelVersion,
         String promptVersion,
-        String status) {
+        String status,
+        UUID dialogueId,
+        Integer turn) {
+
+    public SessionText(
+            UUID id,
+            SessionId sessionId,
+            String speakerType,
+            UUID speakerRef,
+            String source,
+            String kind,
+            String text,
+            Long startMs,
+            Long endMs,
+            long atMs,
+            BigDecimal confidence,
+            String modelVersion,
+            String promptVersion,
+            String status) {
+        this(id, sessionId, speakerType, speakerRef, source, kind, text, startMs, endMs,
+                atMs, confidence, modelVersion, promptVersion, status, null, null);
+    }
 
     public SessionText {
         Objects.requireNonNull(id, "id");
@@ -37,6 +58,9 @@ public record SessionText(
         Objects.requireNonNull(status, "status");
         if (atMs < 0) {
             throw new IllegalArgumentException("atMs must not be negative");
+        }
+        if (turn != null && turn < 1) {
+            throw new IllegalArgumentException("turn must be positive");
         }
     }
 }

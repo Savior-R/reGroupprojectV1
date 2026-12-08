@@ -4,6 +4,8 @@ import com.shijiangtai.m3classroom.application.SessionRuntimeRegistry;
 import com.shijiangtai.shared.application.ClockProvider;
 import jakarta.servlet.ServletContext;
 import jakarta.websocket.server.ServerContainer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.socket.config.annotation.EnableWebSocket;
@@ -24,6 +26,8 @@ import org.springframework.web.socket.server.standard.ServletServerContainerFact
 @Configuration
 @EnableWebSocket
 public class WebSocketConfig implements WebSocketConfigurer {
+
+    private static final Logger log = LoggerFactory.getLogger(WebSocketConfig.class);
 
     public static final String CONTROL_PATH = "/ws/v1/sessions/{sessionId}";
     public static final String PERCEPTION_PATH = "/ws/v1/sessions/{sessionId}/perception";
@@ -56,6 +60,9 @@ public class WebSocketConfig implements WebSocketConfigurer {
         registry.addHandler(perceptionHandler, PERCEPTION_PATH)
                 .addInterceptors(handshakeInterceptor)
                 .setAllowedOrigins("*");
+        log.info("M3 WebSocket 已注册 control={} perception={} max_frame_bytes={} "
+                        + "allowed_origins=*（开发配置，发布前收紧）",
+                CONTROL_PATH, PERCEPTION_PATH, MAX_FRAME_BYTES);
     }
 
     /**

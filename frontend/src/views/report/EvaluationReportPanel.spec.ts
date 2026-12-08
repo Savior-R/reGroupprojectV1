@@ -208,7 +208,7 @@ describe('EvaluationReportPanel completed state', () => {
     expect(wrapper.text()).toContain('问题时间线')
     expect(wrapper.text()).toContain('共 2 条')
     expect(wrapper.text()).toContain('语速过快。')
-    expect(wrapper.findAll('.el-collapse-item')).toHaveLength(2)
+    expect(wrapper.findAll('.timeline-issue')).toHaveLength(2)
   })
 
   it('jumps to the replay timestamp of a suggestion', async () => {

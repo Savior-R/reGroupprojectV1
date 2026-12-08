@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class FinalScoreService {
+
+    private static final Logger log = LoggerFactory.getLogger(FinalScoreService.class);
 
     private final FinalScoreRepository finalScoreRepository;
     private final TeacherScoreRepository teacherScoreRepository;
@@ -68,6 +72,9 @@ public class FinalScoreService {
             if (doRecompute(submission.id()) != null) {
                 count++;
             }
+        }
+        if (count > 0) {
+            log.info("Final scores recomputed task={} count={}", taskId, count);
         }
         return count;
     }
@@ -138,7 +145,10 @@ public class FinalScoreService {
                 result.errorCode(),
                 result.errorMessage(),
                 now);
-        return finalScoreRepository.upsert(row);
+        FinalScore saved = finalScoreRepository.upsert(row);
+        log.debug("Final score recomputed submission={} task={} status={}",
+                submissionId, calculation.task().id(), result.status());
+        return saved;
     }
 
     private Calculation calculate(UUID submissionId, TaskContext knownContext) {

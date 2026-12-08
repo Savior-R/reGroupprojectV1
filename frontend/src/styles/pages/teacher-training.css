@@ -1,0 +1,233 @@
+.training-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .template-name {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .template-name__mark {
+      display: grid;
+      width: 30px;
+      height: 30px;
+      flex: none;
+      place-items: center;
+      border-radius: var(--r-sm);
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-family: var(--font-serif);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .template-name__mark--gold {
+      background: var(--gold-soft);
+      color: var(--gold);
+    }
+
+    .template-name__main strong {
+      display: block;
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .template-name__main span {
+      display: block;
+      margin-top: 1px;
+      color: var(--text-3);
+      font-size: 8.5px;
+    }
+
+    .level-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 7px;
+      border-radius: var(--r-pill);
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-size: 9px;
+      font-weight: 600;
+    }
+
+    .level-tag--gold {
+      background: var(--gold-soft);
+      color: var(--gold);
+    }
+
+    .publish-count {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-2);
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+    }
+
+    .publish-count [data-icon] svg {
+      width: 11px;
+      height: 11px;
+      color: var(--text-3);
+    }
+
+    /* Aside */
+    .side-stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    .side-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      background: var(--surface);
+      box-shadow: var(--shadow-1);
+    }
+
+    .side-card .card-head,
+    .side-card .card-body {
+      padding: 16px 18px;
+    }
+
+    .quota-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 7px;
+      color: var(--text-3);
+      font-size: 9.5px;
+    }
+
+    .quota-head strong {
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .course-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .course-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-pill);
+      background: var(--paper-0);
+      color: var(--text-2);
+      font-size: 9px;
+    }
+
+    .course-chip i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .publish-list {
+      display: grid;
+      gap: 0;
+    }
+
+    .publish-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .publish-item:last-child {
+      border-bottom: 0;
+    }
+
+    .publish-item__main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .publish-item__main strong {
+      display: block;
+      color: var(--text);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .publish-item__main span {
+      display: block;
+      margin-top: 1px;
+      color: var(--text-3);
+      font-size: 8.5px;
+    }
+
+    /* Drawers */
+    .course-check-list {
+      display: grid;
+      gap: 7px;
+    }
+
+    .course-check {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      background: var(--paper-0);
+    }
+
+    .course-check__main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .course-check__main strong {
+      display: block;
+      color: var(--text);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .course-check__main span {
+      display: block;
+      margin-top: 1px;
+      color: var(--text-3);
+      font-size: 8.5px;
+    }
+
+    @media (max-width: 1180px) {
+      .training-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .side-stack {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 880px) {
+      .side-stack {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .table .actions .action-danger {
+      color: var(--danger);
+    }
+
+    .table .actions .action-danger:hover {
+      color: var(--danger-700);
+    }

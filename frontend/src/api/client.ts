@@ -3,8 +3,12 @@ import type { AxiosInstance, InternalAxiosRequestConfig } from 'axios'
 import { ApiError } from '../types/api'
 import type { ApiErrorBody } from '../types/api'
 import { useAuthStore } from '../stores/auth'
+import { createLogger } from '../utils/logger'
+import { TRACE_HEADER, createTraceId } from '../utils/trace'
 import { getToken } from './auth'
 import { decodeJwt } from './jwt'
+
+const log = createLogger('api')
 
 /**
  * Shared Axios client (09 §8.2).
@@ -21,6 +25,14 @@ import { decodeJwt } from './jwt'
  */
 
 export const API_BASE_URL = '/api/v1'
+
+function requestPath(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error)) {
+    return undefined
+  }
+  const url = error.config?.url
+  return url?.split('?')[0]
+}
 
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
   if (typeof value !== 'object' || value === null) {
@@ -72,6 +84,9 @@ export const apiClient: AxiosInstance = axios.create({
 })
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (!config.headers.has(TRACE_HEADER)) {
+    config.headers.set(TRACE_HEADER, createTraceId())
+  }
   const token = getToken()
   const claims = decodeJwt(token)
 
@@ -104,7 +119,25 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error: unknown) => Promise.reject(toApiError(error)),
+  (error: unknown) => {
+    const apiError = toApiError(error)
+    if (apiError.code !== 'ABORTED') {
+      const context = {
+        method: axios.isAxiosError(error) ? error.config?.method?.toUpperCase() : undefined,
+        path: requestPath(error),
+        status: apiError.status,
+        code: apiError.code,
+        trace_id: apiError.trace_id,
+      }
+      // 4xx 是业务可预期错误，降为 debug；网络 / 5xx 才需要 warn。
+      if (apiError.status == null || apiError.status >= 500) {
+        log.warn('api_request_failed', context)
+      } else {
+        log.debug('api_request_failed', context)
+      }
+    }
+    return Promise.reject(apiError)
+  },
 )
 
 export { ApiError }

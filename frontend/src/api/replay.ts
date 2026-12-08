@@ -35,6 +35,8 @@ export interface SessionText {
   at_ms: number
   confidence: number | null
   status: string
+  dialogue_id: string | null
+  turn: number | null
 }
 
 /** `POST /sessions/{id}/submit` response. */

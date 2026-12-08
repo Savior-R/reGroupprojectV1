@@ -1,6 +1,6 @@
-# 三尺讲台 · 静态网站原型 V1.5
+# 三尺讲台 · 静态网站原型 V1.7
 
-> 日期：2026-11-17　状态：设计提案，待评审
+> 日期：2026-12-05　状态：设计提案，待评审
 > 设计契约：[仓库根目录 DESIGN.md](../../DESIGN.md)
 > 范围：普通页面（讲义）+ 课堂 / 面试 / 回看（舞台）+ 登录 / 注册 / 管理端
 > 说明：所有数据为演示数据；不接后端、不发请求、不修改 `frontend/` 代码。
@@ -71,6 +71,8 @@ python3 -m http.server 4173 --directory docs/prototype
 | 30 | `question-categories.html` | 教师 | `/teacher/question-bank/categories`（新增） | 题库类别仓库：搜索、增改、停用、分页 |
 | 32 | `teacher-course-students.html` | 教师 | `/teacher/courses/:id/students`（新增） | 课程学生管理：名单、班级分布、添加 / 移出学生、学生成绩抽屉 |
 | 33 | `admin-course-detail.html` | 管理员 | `/admin/courses/:id`（新增） | 管理员课程详情：概览、学生、老师组、编辑元数据、归档 |
+| 34 | `messages.html` | 登录用户 | `/messages`（提案） | 消息中心：会话列表 + 课程上下文 + 1:1 私聊；`?role=student / teacher / admin` 查看三种身份；`?contact=` 从课程老师组 / 学生名单直达会话 |
+| 35 | `search.html` | 登录用户 | `/search`（提案） | 全局搜索：导航搜索栏 + 分组下拉结果 + 独立结果页；按 `?role=` 裁剪课程 / 任务 / 报告 / 题库 / 训练模板，支持类型筛选、最近 / 热门搜索与关键词高亮 |
 | — | `student-training.html#records` | 学生 | `/student/training/records` · `TrainingRecordsPage.vue` | 在训练页右侧展示最近记录，未单独建页 |
 
 > 说明：原型地图中「课程详情（学生）」与「课程详情（教师）」指向同一 `course-detail.html`，仅以 `?role=` 区分；因此地图条目数比实际文件数多 1。
@@ -116,6 +118,8 @@ python3 -m http.server 4173 --directory docs/prototype
 - **教师课程学生管理**（`teacher-course-students.html`）：课程学生名单、班级分布、待处理申请；支持搜索 / 班级 / 状态筛选、添加学生弹窗、移出课程、学生成绩抽屉；
 - **课程成绩去掉切换条**（`student-course-results.html`）：课程由 `?course=` 决定；移除页内语文 / 微格 / 口语切换条；
 - **管理员专业范围**（`admin-teachers.html` 抽屉）：新增搜索栏、可滚动专业列表、分页 / 懒加载提示、已选计数与清空；停用专业不可选；
+- **消息中心**（`messages.html`，V1.6 / V1.7 同步）：顶部导航消息图标（未读计数）+ 账号菜单「消息中心」为全局入口；顶部铃铛改为**通知中心**，混合“消息”和“系统提醒”，消息项显示发送人 / 未读数并直达对应会话。课程详情老师组、教师课程学生名单、学生工作台快捷入口提供上下文入口。页面为会话列表 + 当前会话双栏，展示课程上下文、在线状态、未读、已读回执与「发起聊天」联系人窗口；`?role=` 可切换学生 / 教师 / 管理员三种原型身份，`?contact=` 可从入口直达联系人。当前只表达 **1:1 文本私聊**；群聊、附件、撤回、举报、消息保留期与实时通道尚未定稿（见 §7）。
+- **全局搜索**（`search.html`，V1.7）：顶部导航加入搜索栏，`Ctrl K` / `/` 聚焦；下拉按课程 / 任务 / 报告 / 题库 / 训练模板分组显示前 3 条，支持类型筛选、最近 / 热门搜索、关键词高亮与「查看全部」。独立结果页 `search.html?q=&type=&role=` 展示当前身份可见范围；学生可搜全校课程（可跨专业加入；M2 契约 2026-12-05 变更）、任务、本人报告、自己创建的模板；教师只搜自己的课程与课程任务、可搜全校题库、自己的训练模板，不搜报告；管理员不设置搜索；成员不纳入。报告索引学生 / 任务 / 分数 / 正文。Elasticsearch + Kafka 为课程要求；ES 单节点 + Docker、按对象拆分索引、IK 分词；同步采用 Debezium + Kafka Connect；字段与权限过滤见 §7。
 - **设计系统页**：把组件状态集中在一页，便于后续拆分为 `tokens.css` / `base.css` / `element-overrides.css`。
 
 ## 5. 如何迭代
@@ -162,13 +166,68 @@ python3 -m http.server 4173 --directory docs/prototype
 
 ## 7. 未覆盖 / 待确认
 
-- [ ] 学生工作台是否作为正式路由；
+- [x] 学生工作台是否作为正式路由；2026-11-29 已落地 `/student`（`StudentHomePage.vue`）；
 - [ ] 老师组独立页面（课程详情内已展示成员）；
 - [ ] 训练记录列表 / 详情 / 回看选中页面的完整页面（当前在训练页右侧展示最近记录）；
 - [ ] 移动端 / 平板（按 09 §13 不做）；
+- [x] 全局搜索范围：成员不纳入；学生可搜全校课程（可跨专业加入；M2 契约 2026-12-05 变更）、本人报告、任务、自己创建的模板；教师只搜自己的课程与课程任务、可搜全校题库、自己的训练模板，不搜报告；管理员不设置搜索；消息 / 通知 / 录像 / 转写 / OCR / 材料正文 / 答案要点不纳入；报告索引学生 / 任务 / 分数 / 正文；
+- [x] 搜索字段与排序：标题 > 描述 > 正文；需要拼音、同义词、错别字容忍、IK 中文分词；
+- [x] Elasticsearch + Kafka 为课程要求：ES 单节点、加入 Docker、按对象拆分索引；同步采用 Debezium + Kafka Connect；权限过滤 / 重建 / 降级待设计；
+- [x] 教师训练模板只搜自己的；学生训练记录不纳入；教师任务只搜自己的课程任务（不再有全校任务入口）；
+- [ ] 中文分词插件 / 拼音插件 / 同义词词库 / 错别字容忍方案的具体选型；
+- [ ] 搜索交互：搜索栏常驻还是折叠、Ctrl K / `/`、最近搜索 / 热门搜索、空结果建议、分页 / 无限滚动、结果预览；
+- [ ] 消息模块范围：仅 1:1 还是需要课程群聊；是否允许学生之间私聊；管理员是否可发起会话；跨校 / 跨课程边界；
+- [ ] 消息能力：附件 / 图片、撤回、举报、敏感词、免打扰、已读回执是否落库、消息保留期与清理策略；
+- [ ] 消息实时通道：复用现有课堂 WebSocket 还是新增 `/ws/v1/messages`；离线消息、重连补拉与多端同步；
+- [ ] 消息数据模型：会话 / 参与者 / 消息 / 已读游标；是否需要审计与后台处置入口；
 - [ ] 真实图表库（ECharts）与雷达 / 柱状图落地方案；
 - [ ] 无障碍审计与键盘全流程走查（原型已有 focus-visible / reduced-motion / 语义标签，但未做正式审计）；
 - [ ] 原型中的静态数据与 09 / 02 的 DTO 字段逐项对齐（尤其报告、评分、训练记录）。
+
+## 7.1 实现状态（2026-11-29）
+
+> 由架构 owner 统一核对；详细变更与验证见 [2026-11-29 前端路由契约与原型对齐](../team/evidence/2026-11-29-frontend-route-contract-and-prototype.md) 与 [2026-11-29 全站前端按原型重建](../team/evidence/2026-11-29-frontend-prototype-rebuild.md)。
+> `✅` 已按原型落地；`◐` 主体已落地、仍有已知差距；`⬜` 未落地。
+>
+> **2026-11-29 全站重建**：`tokens.css` / `site.css` 已原样导入前端，页面级原型 CSS 抽取到 `frontend/src/styles/pages/`；AppShell、登录 / 注册、学生工作台、任务、课前检查、课程、教师任务 / 评分、题库、训练、成绩、报告、管理员与 403/404 均按本原型重做。现有 API 不足的静态演示字段使用真实字段回退，未伪造数据、未改后端契约。
+
+| 原型页 | 路由 / 组件 | 状态 |
+|---|---|---|
+| `login.html` | `/login` · `LoginView.vue` | ✅ |
+| `register.html` | `/register` · `RegisterView.vue` | ✅ |
+| `security.html` | `/settings/security` · `SecurityView.vue` | ✅ |
+| `errors.html` | `/403`、`/404` · 错误页 | ✅ |
+| `student-home.html` | `/student` · `StudentHomePage.vue` | ✅ 下一件事 / 课程进度 / 最近反馈 / 能力画像 / 快捷入口 |
+| `courses.html` | `/courses` · `CourseListPage.vue` | ✅ |
+| `course-detail.html` | `/courses/:id` · `CourseDetailPage.vue`（含当前任务 / 我的成绩 / 课程任务） | ✅ |
+| `student-tasks.html` | `/student/tasks` · `StudentTasksPage.vue` | ✅ |
+| `student-task-detail.html` | `/student/tasks/:id` · `StudentTaskDetailPage.vue`（含设备 / 共享窗口检查） | ✅ |
+| `classroom.html` | `/student/sessions/:id/classroom` · `ClassroomPage.vue` | ✅ |
+| `interview.html` | `/student/sessions/:id/interview` · `InterviewPage.vue` | ✅ |
+| `review.html` | `/student/sessions/:id/review` · `ReviewPage.vue` | ✅ |
+| `report.html` | `/evaluations/:id/report`、`/submissions/:id/report` · 报告组件 | ✅ |
+| `student-results.html` | `/student/results` · `StudentResultsPage.vue`（按课程聚合） | ✅ |
+| `student-course-results.html` | `/student/results/courses/:courseId` · `StudentCourseResultsPage.vue` | ✅ |
+| `student-training.html` | `/student/training` · `TrainingHomePage.vue` | ✅ |
+| `training-config.html` | `/student/training/config` · `TrainingConfigPage.vue` | ✅ |
+| `student-template-editor.html` | `/student/training/my-templates/new`、`/:templateId/edit` | ✅ |
+| `teacher-tasks.html` | `/teacher/courses/:id/tasks` · `TeacherTaskListPage.vue` | ✅ |
+| `task-editor.html` | `/teacher/courses/:id/tasks/new`、`/:taskId` · `TeacherTaskEditorPage.vue` | ✅ 布局 B / sticky 摘要 / 训练模板引用窗口 |
+| `grading.html` | `/teacher/courses/:id/tasks/:taskId/grading` | ✅ |
+| `stats.html` | `/teacher/courses/:id/tasks/:taskId/stats` | ✅ |
+| `question-bank.html` | `/teacher/question-bank` · `QuestionBankPage.vue` | ✅ |
+| `teacher-training.html` | `/teacher/training/templates` | ✅ |
+| `teacher-template-detail.html` | `/teacher/training/templates/:templateId` | ✅ 发布记录 + 关联任务 |
+| `teacher-template-editor.html` | `/teacher/training/templates/new` | ✅ |
+| `admin-org.html` | `/admin/org` · `OrgView.vue` | ✅ |
+| `admin-teachers.html` | `/admin/teachers` · `TeachersView.vue` | ✅ |
+| `teacher-course-create.html` | `/courses/new` · `CourseCreatePage.vue` | ✅ 课程名称 / 编码 / 简介、专业范围、建课老师组、预览与确认 |
+| `question-categories.html` | `/teacher/question-bank/categories` | ✅ |
+| `teacher-course-students.html` | `/teacher/courses/:id/students` | ✅ 含学生成绩抽屉 |
+| `admin-course-detail.html` | `/admin/courses/:id` · `AdminCourseDetailPage.vue` | ✅ 概览 / 学生 / 老师组 / 元数据变更 |
+| `student-training.html#records` | `/student/training/records` | ✅ 独立记录页 |
+
+- 正式验收仍需 E2E-01—06 与无障碍审计；原型静态数据的字段对齐见 09 / 02 / 07。
 
 ## 8. 归属与评审
 
@@ -215,6 +274,33 @@ python3 -m http.server 4173 --directory docs/prototype
 - 未做：正式无障碍审计、跨浏览器（Safari / Firefox）验证、真实 API / 权限 / 上传 / 评测联调。
 - 说明：密集元信息在原型中使用 9—11px 的字号；落地到 Vue 时需按 09 §5.2「中文正文最小 12px」复核，必要时增大行高或减少列。
 
+### 9.1 消息中心验证（2026-12-05）
+
+- 静态服务器：`python3 -m http.server 4173 --directory docs/prototype`，`messages.html` 返回 200。
+- 结构检查：35 个 HTML 页面；无重复 `id`；全部本地 `href` / `src` 缺失 0。
+- Playwright（Chromium headless，1440 × 1000）：
+  - 学生视图：顶部消息入口未读 `3`，会话列表 3 条，默认打开「王宁」；点击「李静」切换会话；输入并回车后消息追加到本地线程。
+  - 发起聊天：打开联系人窗口，搜索「陈岚」并点击，自动创建会话并切到「陈岚」，会话列表变为 4 条。
+  - 教师视图：未读 `4`，默认打开「林小雨」；管理员视图：未读 `1`，默认打开「王宁」。
+  - 深链：`messages.html?role=teacher&contact=wangyutong` 直接打开「王雨桐」并创建会话。
+  - 通知中心：顶部铃铛打开后显示“消息 / 系统提醒”两组；消息项带未读数与发送人，点击直达对应会话；未读总数 = 消息 + 系统。
+  - 控制台 / 页面错误：0。
+- 入口检查：`course-detail.html` 老师组「消息」、`teacher-course-students.html` 6 行「消息」、`student-home.html` 快捷入口均指向 `messages.html`；顶部导航消息图标与账号菜单「消息中心」在全部页面注入。
+- 未做：移动端 / 平板适配、正式无障碍审计、跨浏览器验证、真实消息后端 / 权限 / 实时通道联调。
+
+### 9.2 全局搜索验证（2026-12-05）
+
+- 结构检查：36 个 HTML 页面；无重复 `id`；本地 `href` / `src` 缺失 0。
+- Playwright（Chromium headless，1440 × 1000）：
+  - 导航搜索栏可见；输入「荷塘」后下拉出现课程 / 任务 / 报告 3 组、3 条结果，关键词高亮。
+  - `Ctrl K` 聚焦搜索栏；`/` 也可聚焦；`Esc` 关闭下拉。
+  - 点「查看全部 3 条结果」进入 `search.html?role=student&q=荷塘`；独立结果页显示 3 组结果。
+  - 类型筛选「任务」后只显示 1 条；结果页无结果的类型筛选自动隐藏。
+  - 学生搜「数学」返回跨专业可加入课程，结果动作为「查看并加入」；搜「停顿」命中本人报告正文片段。
+  - 教师视图 `?role=teacher&q=英语` 返回自己的课程 / 课程任务、`q=教育理念` 返回全校题库，不出现学生报告；不出现其他教师课程任务。
+  - 管理员端不显示搜索栏；直接访问 `search.html?role=admin` 显示「管理员端暂不启用全局搜索」提示。
+  - 无结果查询显示空态；最近搜索按角色隔离；控制台 / 页面错误 0。
+
 ## 10. 迭代记录
 
 | 日期 | 修改人 | 内容 | 影响页面 |
@@ -226,3 +312,5 @@ python3 -m http.server 4173 --directory docs/prototype
 | 2026-11-17 | 当前使用者（整合授权） | V1.4：课程详情移除页内角色 / 课程切换；教师课程详情与任务列表增加删除任务；教师模板列表 / 详情、学生模板卡片 / 编辑页增加删除模板 | 课程详情 / 课程任务 / 训练模板 |
 | 2026-11-17 | 当前使用者（整合授权） | V1.5：管理员专业 / 班级新增与编辑改为弹窗；新增管理员课程详情、教师课程学生管理；移除学生课程成绩页内课程切换条 | 管理员组织 / 课程 / 学生管理 / 成绩 |
 | 2026-11-18 | 当前使用者（整合授权） | V1.5 契约口径：任务软删除保留回放 / 报告 / 评分；模板删除软删除、自动下架、释放额度并清理训练记录 / 材料；学生副本与任务快照保留 | 课程任务 / 训练模板 |
+| 2026-12-05 | 当前使用者（架构 Owner） | V1.6：新增消息中心原型（`messages.html`）与全局消息入口；顶部铃铛通知中心混合消息与系统提醒，消息通知直达会话；课程老师组、教师学生名单、学生工作台增加直达会话入口；只表达 1:1 文本私聊与课程上下文，群聊 / 附件 / 撤回 / 已读落库等待评审 | 消息中心 / 顶部导航 / 通知中心 / 课程详情 / 课程学生 / 学生工作台 |
+| 2026-12-05 | 当前使用者（架构 Owner） | V1.7：导航加入全局搜索栏 + 分组下拉结果 + 独立结果页 `search.html`；学生全校课程（可跨专业加入）/ 本人报告（含正文）/ 任务 / 自己的模板，教师自己的课程与课程任务 / 全校题库 / 自己的模板，管理员不启用；成员 / 消息 / 录像 / 转写 / OCR / 材料 / 答案要点不纳入；支持类型筛选、最近 / 热门搜索、关键词高亮；Elasticsearch/Kafka 为课程要求，IK、单节点、按对象拆分索引 | 顶部导航 / 全局搜索 / 搜索页 / 原型地图 |

@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +19,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class TrainingClassroomJdbcAdapter implements TrainingClassroomPort {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(TrainingClassroomJdbcAdapter.class);
+
     private final JdbcTemplate jdbcTemplate;
 
     public TrainingClassroomJdbcAdapter(JdbcTemplate jdbcTemplate) {
@@ -61,7 +67,7 @@ public class TrainingClassroomJdbcAdapter implements TrainingClassroomPort {
 
     @Override
     public void updateStatus(UUID sessionId, String status, Instant endedAt, Long durationMs) {
-        jdbcTemplate.update("""
+        int updated = jdbcTemplate.update("""
                 UPDATE m3_classroom.sessions
                 SET status = ?,
                     ended_at = COALESCE(?, ended_at),
@@ -73,6 +79,10 @@ public class TrainingClassroomJdbcAdapter implements TrainingClassroomPort {
                 endedAt == null ? null : Timestamp.from(endedAt),
                 durationMs,
                 sessionId);
+        if (updated == 0) {
+            log.warn("Training session status update affected 0 rows session={} status={}",
+                    sessionId, status);
+        }
     }
 
     @Override

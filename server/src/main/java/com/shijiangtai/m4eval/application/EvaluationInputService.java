@@ -22,6 +22,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class EvaluationInputService {
+
+    private static final Logger log = LoggerFactory.getLogger(EvaluationInputService.class);
 
     private static final int MAX_TEXTS = 500;
     private static final int MAX_FRAMES = 200;
@@ -189,6 +193,8 @@ public class EvaluationInputService {
                     stream.offsetMs(),
                     stream.mime()));
         }
+        log.debug("evaluation_manifest_recordings evaluation={} streams={}",
+                evaluation.id(), views.size());
         return views;
     }
 

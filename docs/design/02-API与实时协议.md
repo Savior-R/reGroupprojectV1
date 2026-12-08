@@ -1,7 +1,7 @@
 # 02 API 与实时协议
 
 > 上位文档：[需求规格说明书](../requirements/需求规格说明书.md)、[00 总体设计](00-总体设计.md)、[01 数据模型与迁移](01-数据模型与迁移.md)
-> 版本：V2.0（对话与教师意图事件）　状态：第一版契约冻结　更新日期：2026-11-21
+> 版本：V2.4（M2 跨专业选课 / M10 搜索高亮与深分页）　状态：第一版契约冻结　更新日期：2026-12-06
 > 范围：M1—M7；M8 暂缓
 > 风格：REST / JSON + WebSocket + Redis Streams；Java 提供公开 API，Python 只提供内部 AI API
 
@@ -105,13 +105,14 @@ location = /_auth {
 - 页面刷新、浏览器崩溃、Java 重启不做恢复；只有控制 WS 传输中断且页面仍存活时允许 grace。
 - 感知 WS 断线不进入 grace，只影响 ASR / OCR；录制继续，M4 标记 partial。
 - 30 秒未重连：写 `session.failed`，清理临时录像；后续 ticket 返回 409 `SESSION_FAILED`。
+- M9 聊天 WS 使用独立 ticket：`POST /api/v1/chat/ws-ticket` 绑定 `account_id`，握手 `/ws/v1/chat?ticket=...`；ticket 30 秒一次性，失败关闭 4001。聊天 WS 只推送，不承载发送命令。
 
 ## 3. 接口权限
 
 - `m1_auth.api_permissions` 存接口目录；`m1_auth.account_type_permissions` 存账号类型映射；seed 只读。
 - Spring Security 自定义 `AuthorizationManager` 按 `method + path_pattern` 匹配，默认拒绝；公开接口白名单。
 - 资源级权限仍在 service 层：
-  - 学生只能看本校、本专业课程；只能操作自己的课程关系。
+  - 学生可看本校全部启用课程（跨专业可加入）；只能操作自己的课程关系。
   - 教师可只读检索本校课程；只有本组课程可管理、查看任务 / 名单 / 统计；任务、提交、报告按课程老师组校验。
   - 管理员只能管理本校元数据；不能创建课程；不能访问 M7 评分 / 统计 / 导出。
   - M5 题库按 `school_id` 隔离。
@@ -192,6 +193,9 @@ location = /_auth {
 | `teacher_eval:export` | — | ✓ | — |
 | `student_result:read` | ✓ | — | — |
 | `ws:session` | ✓ | — | — |
+| `chat:use` | ✓ | ✓ | ✓ |
+| `notification:read` | ✓ | ✓ | ✓ |
+| `search:use` | ✓ | ✓ | — |
 
 > 表中“本人 / 本课程”只是粗粒度说明，具体资源级校验在 service 层完成。管理员一律不能访问 M7 评分、统计、导出。
 
@@ -277,7 +281,9 @@ POST /api/v1/auth/oauth/wechat/register
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | GET | `/api/v1/courses` | `course:read` | 课程列表；按角色过滤 |
-| POST | `/api/v1/courses` | `course:create` | 教师创建课程 |
+| GET | `/api/v1/courses/teacher-candidates` | `course:read` | 建课老师组候选；`major_ids` 必填，同校同专业教师 |
+| GET | `/api/v1/courses/{course_id}/audit-logs` | `course:read` | 最近课程元数据变更；`limit` 默认 3，最大 50；老师组 / 管理员可读 |
+| POST | `/api/v1/courses` | `course:create` | 教师创建课程；`name` / `major_ids` 必填，`code` / `description` / `teacher_ids` / `end_at` 可选 |
 | GET | `/api/v1/courses/{course_id}` | `course:read` | 课程详情 |
 | PATCH | `/api/v1/courses/{course_id}` | `course:manage` | 编辑名称 / `end_at` |
 | POST | `/api/v1/courses/{course_id}/archive` | `course:archive` | 管理员归档 |
@@ -291,6 +297,8 @@ POST /api/v1/auth/oauth/wechat/register
 | DELETE | `/api/v1/courses/{course_id}/students/{account_id}` | `course:members:manage` | 移出学生 |
 | POST | `/api/v1/courses/{course_id}/join` | `course:join` | 学生加入 |
 | POST | `/api/v1/courses/{course_id}/leave` | `course:leave` | 学生退出 |
+
+- 2026-12-05 契约变更：学生可检索本校全部启用课程并跨专业加入；`course_majors` 不再作为学生可见性 / 加入 / 拉人校验条件，仅用于课程分类与教师创建 / 老师组校验。
 
 ### 4.3 M3 课堂与录制
 
@@ -418,6 +426,39 @@ POST /api/v1/auth/oauth/wechat/register
 - `GET /submissions/{submission_id}/result` 返回 `session_id`，前端据此进入 `/student/sessions/{session_id}/review`；报告入口使用 `/submissions/{submission_id}/report`，不再直接打开内部 API URL。
 - `GET /tasks/{task_id}/grading-submissions` 的每行新增 `session_id`，教师评分页据此内嵌 M3 回放；M3 仍按课程老师组 + 已提交校验访问。
 
+### 4.8 M9 消息与通知
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/v1/chat/contacts` | `chat:use` | 可聊天联系人（同校 + 共享课程 / 管理员规则） |
+| GET | `/api/v1/chat/conversations` | `chat:use` | 会话列表、最后消息、未读数、在线状态 |
+| POST | `/api/v1/chat/conversations` | `chat:use` | 打开或创建与 `peer_account_id` 的会话 |
+| GET | `/api/v1/chat/conversations/{conversation_id}/messages` | `chat:use` | 消息历史，`before` / `limit` 翻页 |
+| POST | `/api/v1/chat/conversations/{conversation_id}/messages` | `chat:use` | 发送文本消息，`client_message_id` 幂等 |
+| POST | `/api/v1/chat/conversations/{conversation_id}/read` | `chat:use` | 推进当前账号已读游标 |
+| POST | `/api/v1/chat/ws-ticket` | `chat:use` | 一次性 WebSocket ticket（30 秒） |
+| GET | `/api/v1/notifications` | `notification:read` | 通知列表（消息 + 系统）与未读计数 |
+| GET | `/api/v1/notifications/unread-count` | `notification:read` | 导航栏铃铛计数 |
+| POST | `/api/v1/notifications/read-all` | `notification:read` | 全部已读（会话 + 系统通知） |
+| POST | `/api/v1/notifications/{notification_id}/read` | `notification:read` | 单条已读；`message:<conversation_id>` 表示会话 |
+
+- 会话对规范化 `user_low < user_high`；同一对用户同校唯一。
+- 联系人 / 会话不返回邮箱、手机号等 PII；消息正文不写日志。
+- 非参与者统一 404 `CHAT_CONVERSATION_NOT_FOUND`；跨校 / 无共享课程 / 自己与自己 403 `CHAT_NOT_ELIGIBLE`。
+- 详细 DTO 与时序见 [17 M9 消息与通知](17-M9-消息与通知.md)。
+
+### 4.9 M10 全局搜索
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/v1/search` | `search:use` | `q` / `type` / `page` / `size` / `cursor`；按角色范围返回分组结果、计数、高亮、`has_more` / `next_cursor` |
+| GET | `/api/v1/search/suggest` | `search:use` | 可选；标题建议，v1 可先不实现 |
+
+- 学生：本校全部课程、本人任务 / 报告 / 模板；教师：自己的课程与任务、全校题库、自己的模板；管理员无 `search:use`，API 403。
+- 深分页：`page * size` 超过 `max-result-window`（默认 10,000）后必须回传上一页的 `next_cursor`；后端用 `search_after`，不支持任意跳页。
+- ES / Kafka 不可用返回 503 `SEARCH_UNAVAILABLE`；不返回未授权计数或正文。
+- 详细索引与同步见 [18 M10 全局搜索](18-M10-全局搜索.md)。
+
 ## 5. 内部 API
 
 ### 5.1 Java 内部接口
@@ -432,6 +473,7 @@ POST /api/v1/auth/oauth/wechat/register
 | GET | `/internal/evaluations/{evaluation_id}/input/events` | Python worker | 事件分页 |
 | POST | `/internal/evaluations/{evaluation_id}/result` | Python worker | 回传评测结果；幂等 |
 | POST | `/internal/evaluations/{evaluation_id}/fail` | Python worker | 回传失败 / partial |
+| POST | `/internal/search/reindex` | 运维 / M10 indexer | 全量重建 ES 索引；可选 `type=course|task|report|question|template`；内部令牌保护，不经 Nginx 公网路由 |
 
 - 内部接口只接受内网 / service token；不经过 Nginx 公网路由。
 - `result` 请求体：
@@ -618,6 +660,29 @@ WS /ws/v1/sessions/{session_id}/perception?ticket=...  # 感知通道：二进�
 - 客户端在 grace 内显示“连接中断，30 秒内重连”；页面刷新 / 录制器丢失按 failed 处理。
 - 30 秒内重连成功：`session.resumed` + 补发事件；超过 30 秒：关闭 4002，session failed。
 
+### 6.6 M9 聊天 WebSocket
+
+连接：`/ws/v1/chat?ticket=<one-time-ticket>`；ticket 由 `POST /api/v1/chat/ws-ticket` 获取，30 秒一次性。握手失败允许完成，handler 关闭 4001。
+
+客户端 → 服务端：
+
+```json
+{"type":"ping"}
+```
+
+服务端 → 客户端：
+
+```json
+{"type":"connected","account_id":"uuid"}
+{"type":"pong"}
+{"type":"message.created","conversation_id":"uuid","message":{"id":"uuid","sender_account_id":"uuid","body":"...","created_at":"...","read":false}}
+{"type":"conversation.read","conversation_id":"uuid","reader_account_id":"uuid"}
+```
+
+- 只推送，不发消息；发送统一走 REST，保证校验、幂等与事务。
+- 无序号与重放；断线后前端重新拉取会话与消息。
+- 在线状态为进程内连接态，不持久化。
+
 ## 7. Redis Streams 协议
 
 ### 7.1 评测任务
@@ -666,6 +731,11 @@ Idempotency-Key: {job_id}
   "trace_id": "uuid"
 }
 ```
+
+- 所有应用响应带 `X-Trace-Id` 响应头，值与响应体 `trace_id`、服务端日志 MDC 一致；Nginx 限流 429 也返回该头。
+- 请求方可带 `X-Trace-Id`；合法格式为 `[A-Za-z0-9._-]{1,64}`，缺失或非法时由服务端生成，避免日志注入。
+- Nginx 优先沿用调用方传入的 `X-Trace-Id`，缺失时用 `$request_id` 生成并透传给 Java；Java 调 Python 内部接口时继续透传。
+- Python 内部接口同时接受 `X-Trace-Id` / `X-Request-Id`；详细约定见 [16 日志与可观测](16-日志与可观测.md)。
 
 ### 8.2 HTTP 状态码
 
@@ -780,6 +850,10 @@ Idempotency-Key: {job_id}
 | `AI_SCORE_NOT_READY` | 409 | AI 分未完成，无法计算最终分 |
 | `DATA_INCONSISTENT` | 422 | M3 / M4 数据缺失或 ID 不一致 |
 | `EXPORT_TOO_LARGE` | 422 | 导出超过 10000 行 |
+| `CHAT_NOT_ELIGIBLE` | 403 | 不同校 / 无共享课程 / 自己与自己，不能建立会话 |
+| `CHAT_CONVERSATION_NOT_FOUND` | 404 | 会话不存在或当前账号不是参与者 |
+| `CHAT_MESSAGE_INVALID` | 422 | 消息为空或超过 2000 字 |
+| `SEARCH_UNAVAILABLE` | 503 | Elasticsearch / Kafka 搜索依赖不可用 |
 
 ### 8.3 分页
 

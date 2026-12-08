@@ -24,6 +24,8 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -38,6 +40,9 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnProperty(name = "m3.storage", havingValue = "minio")
 public class MinioRecordingObjectStorage implements RecordingObjectStorage {
+
+    private static final Logger log = LoggerFactory.getLogger(MinioRecordingObjectStorage.class);
+
     private static final String DEFAULT_REGION = "us-east-1";
 
     private final MinioProperties properties;
@@ -58,6 +63,8 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                 .region(region)
                 .credentials(properties.accessKey(), properties.secretKey())
                 .build();
+        log.info("MinIO 录制存储已启用 endpoint={} presign_endpoint={} bucket={} region={}",
+                properties.endpoint(), presignEndpoint(properties), properties.bucket(), region);
     }
 
     @Override
@@ -72,6 +79,7 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                     properties.bucket(), null, objectKey, headers, null))
                     .result()
                     .uploadId();
+            log.debug("minio_multipart_created object_key={}", objectKey);
             return new MultipartUpload(uploadId, objectKey, RecordingStream.DEFAULT_PART_SIZE);
         } catch (Exception exception) {
             throw unavailable(exception);
@@ -81,6 +89,8 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
     @Override
     public String presignPart(String objectKey, String uploadId, int partNumber, Duration ttl) {
         try {
+            log.debug("minio_presign_part object_key={} part={} ttl_s={}",
+                    objectKey, partNumber, ttl.toSeconds());
             return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.PUT)
                     .bucket(properties.bucket())
@@ -103,6 +113,8 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                     .toArray(Part[]::new);
             await(internalClient.completeMultipartUploadAsync(
                     properties.bucket(), null, objectKey, uploadId, minioParts, null, null));
+            log.debug("minio_multipart_completed object_key={} parts={}",
+                    objectKey, parts.size());
         } catch (Exception exception) {
             throw unavailable(exception);
         }
@@ -121,6 +133,7 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
     @Override
     public String presignGet(String objectKey, Duration ttl) {
         try {
+            log.debug("minio_presign_get object_key={} ttl_s={}", objectKey, ttl.toSeconds());
             return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET)
                     .bucket(properties.bucket())
@@ -139,6 +152,8 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                     .bucket(properties.bucket())
                     .object(objectKey)
                     .build()));
+            log.debug("minio_stat object_key={} bytes={} content_type={}",
+                    objectKey, response.size(), response.contentType());
             return new ObjectStat(response.size(), response.contentType());
         } catch (Exception exception) {
             throw unavailable(exception);
@@ -152,6 +167,7 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                     .bucket(properties.bucket())
                     .object(objectKey)
                     .build()));
+            log.debug("minio_recording_delete object_key={}", objectKey);
         } catch (Exception exception) {
             throw unavailable(exception);
         }
@@ -171,6 +187,7 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                 if (!exists) {
                     await(internalClient.makeBucket(
                             MakeBucketArgs.builder().bucket(properties.bucket()).build()));
+                    log.info("MinIO 录制存储 bucket 已创建 bucket={}", properties.bucket());
                 }
                 bucketReady.set(true);
             } catch (Exception exception) {
@@ -207,6 +224,8 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
         if (cause instanceof DomainException domainException) {
             return domainException;
         }
+        log.warn("minio_recording_operation_failed bucket={} cause={}",
+                properties.bucket(), cause.getClass().getSimpleName());
         Map<String, Object> details = new HashMap<>();
         details.put("cause", cause.getClass().getSimpleName());
         if (properties.bucket() != null) {

@@ -390,6 +390,14 @@ onMounted(load)
                   <strong>{{ teacher.username || teacher.account_id }}</strong>
                   <p class="course-detail__hint">{{ teacher.status === 'active' ? '课程教师' : '已移除' }}</p>
                 </div>
+                <ElButton
+                  v-if="teacher.account_id !== auth.accountId"
+                  link
+                  type="primary"
+                  @click="router.push({ path: '/messages', query: { peer: teacher.account_id } })"
+                >
+                  消息
+                </ElButton>
               </li>
               <li v-if="teachers.length === 0" class="course-detail__hint">暂无老师组信息。</li>
             </ul>

@@ -20,8 +20,8 @@ public class MockMailSender implements MailSender {
     @Override
     public void send(String to, String subject, String textBody) {
         messages.add(new SentMessage(to, subject, textBody));
-        // 只记录收件人与主题，正文含验证码，不进日志
-        log.info("[mock-mail] to={} subject={}（正文含验证码，不打印）", to, subject);
+        // 不记录收件人与正文：前者是 PII，后者含验证码
+        log.info("[mock-mail] 验证码邮件已模拟发送 subject={}（收件人与正文不打印）", subject);
     }
 
     public List<SentMessage> sentMessages() {

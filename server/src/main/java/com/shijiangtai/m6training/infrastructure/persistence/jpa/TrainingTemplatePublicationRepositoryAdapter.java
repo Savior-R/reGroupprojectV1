@@ -159,8 +159,11 @@ public class TrainingTemplatePublicationRepositoryAdapter
         }
         Long total = jdbcTemplate.queryForObject(
                 "SELECT count(*) " + from, Long.class, parameters.toArray());
-        List<Object> pageParameters = new ArrayList<>(parameters);
+        // Placeholder order follows the final SELECT: the EXISTS subquery comes before FROM,
+        // so its owner id is the first parameter, then the student/course filters.
+        List<Object> pageParameters = new ArrayList<>();
         pageParameters.add(studentAccountId);
+        pageParameters.addAll(parameters);
         pageParameters.add(safeSize);
         pageParameters.add((long) (safePage - 1) * safeSize);
         List<PublicationRow> rows = jdbcTemplate.query(

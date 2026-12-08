@@ -25,12 +25,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class QuestionBankApplicationServiceImpl implements QuestionBankApplicationService {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(QuestionBankApplicationServiceImpl.class);
+
     private final CategoryRepository categoryRepository;
     private final QuestionRepository questionRepository;
     private final LibraryRepository libraryRepository;
@@ -85,6 +91,8 @@ public class QuestionBankApplicationServiceImpl implements QuestionBankApplicati
         } catch (DataIntegrityViolationException exception) {
             throw duplicateName(category.name());
         }
+        log.info("Category created school={} category={} account={}",
+                schoolId, category.id(), manager.accountId().value());
         return CategoryView.of(category);
     }
 
@@ -109,6 +117,8 @@ public class QuestionBankApplicationServiceImpl implements QuestionBankApplicati
         } catch (DataIntegrityViolationException exception) {
             throw duplicateName(category.name());
         }
+        log.info("Category updated school={} category={} account={}",
+                schoolId, categoryId, manager.accountId().value());
         return CategoryView.of(category);
     }
 
@@ -157,6 +167,8 @@ public class QuestionBankApplicationServiceImpl implements QuestionBankApplicati
                 manager.accountId().value(),
                 clockProvider.now());
         questionRepository.save(question);
+        log.info("Question created school={} question={} category={} account={}",
+                schoolId, question.id(), category.id(), manager.accountId().value());
         return QuestionView.of(question, category.name());
     }
 
@@ -181,6 +193,8 @@ public class QuestionBankApplicationServiceImpl implements QuestionBankApplicati
                 .findBySchoolAndId(schoolId, question.categoryId())
                 .map(Category::name)
                 .orElse("");
+        log.info("Question updated school={} question={} account={}",
+                schoolId, questionId, manager.accountId().value());
         return QuestionView.of(question, categoryName);
     }
 
@@ -192,6 +206,8 @@ public class QuestionBankApplicationServiceImpl implements QuestionBankApplicati
         Library library = libraryRepository.findBySchoolId(manager.schoolId().value())
                 .orElseThrow(() -> new DomainException(
                         ErrorCode.INTERNAL_ERROR, "题库初始化失败"));
+        log.info("Demo question bank initialized school={} seed_version={}",
+                manager.schoolId().value(), library.seedVersion());
         return new DemoInitView(true, library.seedVersion());
     }
 

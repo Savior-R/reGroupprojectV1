@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     ai_mock: bool = False
     service_token: str = ""
+    log_level: str = "INFO"
 
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"

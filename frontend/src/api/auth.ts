@@ -1,5 +1,9 @@
 import axios from 'axios'
 import type { AxiosInstance } from 'axios'
+import { createLogger } from '../utils/logger'
+import { TRACE_HEADER, createTraceId } from '../utils/trace'
+
+const log = createLogger('auth-api')
 
 /**
  * M1 认证 API 客户端（02 §4.1）。
@@ -31,9 +35,37 @@ export function setToken(token: string | null): void {
 
 export const authClient: AxiosInstance = axios.create({ baseURL: '/api/v1' })
 
+/**
+ * Endpoints that must not carry an existing Bearer token.
+ *
+ * Spring Security's resource-server filter tries to decode any Authorization
+ * header before the endpoint is dispatched. A stale / expired token therefore
+ * turns a correct login POST into 401 `invalid_token`, even though the login
+ * endpoint itself is public. Never attach the old token to these calls.
+ */
+const PUBLIC_AUTH_PATHS = [
+  '/auth/login',
+  '/auth/login/email',
+  '/auth/register',
+  '/auth/email/code',
+  '/auth/oauth/wechat/qr',
+  '/auth/oauth/wechat/status',
+  '/auth/oauth/wechat/exchange',
+  '/auth/oauth/wechat/register',
+] as const
+
+export function isPublicAuthPath(url: string | undefined): boolean {
+  const path = (url ?? '').split('?')[0] ?? ''
+  return PUBLIC_AUTH_PATHS.some((publicPath) => path === publicPath)
+    || path.startsWith('/public/')
+}
+
 authClient.interceptors.request.use((config) => {
+  if (!config.headers.has(TRACE_HEADER)) {
+    config.headers.set(TRACE_HEADER, createTraceId())
+  }
   const token = getToken()
-  if (token) {
+  if (token && !isPublicAuthPath(config.url)) {
     config.headers.set('Authorization', `Bearer ${token}`)
   }
   return config
@@ -47,10 +79,24 @@ authClient.interceptors.request.use((config) => {
  */
 authClient.interceptors.response.use(
   (response) => response,
-  (error: { response?: { data?: { message?: string } }; message?: string }) => {
-    const message = error.response?.data?.message
-    if (message) {
-      error.message = message
+  (error: unknown) => {
+    if (axios.isAxiosError(error)) {
+      const message = (error.response?.data as { message?: string } | undefined)?.message
+      if (message) {
+        error.message = message
+      }
+      const status = error.response?.status
+      const context = {
+        method: error.config?.method?.toUpperCase(),
+        path: (error.config?.url ?? '').split('?')[0],
+        status,
+      }
+      // 4xx 是业务可预期错误，降为 debug；网络 / 5xx 才需要 warn。
+      if (status == null || status >= 500) {
+        log.warn('auth_api_request_failed', context)
+      } else {
+        log.debug('auth_api_request_failed', context)
+      }
     }
     return Promise.reject(error)
   },

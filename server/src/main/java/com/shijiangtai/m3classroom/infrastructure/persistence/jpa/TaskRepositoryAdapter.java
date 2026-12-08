@@ -88,6 +88,7 @@ public class TaskRepositoryAdapter implements TaskRepository {
         entity.setClosedAt(task.closedAt());
         entity.setDeletedAt(task.deletedAt());
         entity.setDeletedBy(task.deletedBy() == null ? null : task.deletedBy().value());
+        entity.setSourceTrainingTemplateId(task.sourceTrainingTemplateId());
         entity.setCreatedAt(task.createdAt());
         entity.setUpdatedAt(task.updatedAt());
         return entity;
@@ -144,6 +145,7 @@ public class TaskRepositoryAdapter implements TaskRepository {
                 entity.getClosedAt(),
                 entity.getDeletedAt(),
                 entity.getDeletedBy() == null ? null : new AccountId(entity.getDeletedBy()),
+                entity.getSourceTrainingTemplateId(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());
     }

@@ -10,6 +10,8 @@ import java.util.UUID;
 public record CourseDetailView(
         UUID id,
         String name,
+        String code,
+        String description,
         UUID schoolId,
         UUID createdBy,
         String status,

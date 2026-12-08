@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElAlert, ElEmpty, ElTag } from 'element-plus'
 import { getTexts } from '../../api/replay'
 import type { SessionText } from '../../api/replay'
 import type { ClassroomStudentState } from '../../utils/classroomReducer'
@@ -13,7 +12,6 @@ import type { ClassroomStudentState } from '../../utils/classroomReducer'
  * bumps `refreshToken`. The live ASR tail is rendered separately until the
  * final row is persisted.
  */
-
 const props = withDefaults(
   defineProps<{
     sessionId: string
@@ -42,21 +40,64 @@ const visibleTexts = computed(() =>
     .sort((left, right) => left.at_ms - right.at_ms),
 )
 
-function speakerName(text: SessionText): string {
-  if (text.speaker_type === 'teacher') {
-    return '教师'
+interface DialogueGroup {
+  key: string
+  dialogueId: string | null
+  turn: number | null
+  texts: SessionText[]
+}
+
+const dialogueGroups = computed<DialogueGroup[]>(() => {
+  const groups: DialogueGroup[] = []
+  let current: DialogueGroup | null = null
+  for (const text of visibleTexts.value) {
+    if (text.dialogue_id && current?.dialogueId === text.dialogue_id) {
+      current.texts.push(text)
+      current.turn = Math.max(current.turn ?? 1, text.turn ?? 1)
+      continue
+    }
+    current = {
+      key: text.dialogue_id ?? `solo-${text.id}`,
+      dialogueId: text.dialogue_id ?? null,
+      turn: text.turn ?? null,
+      texts: [text],
+    }
+    groups.push(current)
   }
-  if (text.speaker_type === 'student') {
+  return groups
+})
+
+function dialogueLabel(group: DialogueGroup): string {
+  return `对话 · 第 ${group.turn ?? 1} 轮`
+}
+
+function speakerName(text: SessionText): string {
+  if (text.speaker_type === 'teacher' || text.speaker_type === 'examiner') {
+    return text.speaker_type === 'examiner' ? '考官' : '教师'
+  }
+  if (text.speaker_type === 'student' || text.speaker_type === 'candidate') {
+    if (text.speaker_type === 'candidate') {
+      return '考生'
+    }
     const student = text.speaker_ref ? props.students[text.speaker_ref] : null
     return student?.name ?? '学生'
   }
-  if (text.speaker_type === 'examiner') {
-    return '考官'
-  }
-  if (text.speaker_type === 'candidate') {
-    return '考生'
-  }
   return text.speaker_type || '对话'
+}
+
+function speakerInitial(text: SessionText): string {
+  const name = speakerName(text)
+  return name === '教师' || name === '考官' ? '师' : name.slice(0, 1)
+}
+
+function lineClass(text: SessionText): string {
+  if (text.speaker_type === 'teacher' || text.speaker_type === 'examiner') {
+    return 'dialogue-line dialogue-line--teacher'
+  }
+  if (text.speaker_type === 'student' || text.speaker_type === 'candidate') {
+    return 'dialogue-line dialogue-line--student'
+  }
+  return 'dialogue-line dialogue-line--system'
 }
 
 function kindLabel(text: SessionText): string {
@@ -88,7 +129,6 @@ async function load(): Promise<void> {
   error.value = ''
   try {
     const result = await getTexts(props.sessionId)
-    // A slow initial request must not overwrite a newer refresh with old rows.
     if (generation !== loadGeneration) {
       return
     }
@@ -146,124 +186,104 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="dialogue-panel" data-testid="dialogue-panel" aria-label="课堂对话">
-    <header class="dialogue-panel__header">
-      <h2 class="dialogue-panel__title">课堂对话</h2>
-      <ElTag v-if="liveText" type="warning" size="small">识别中</ElTag>
-    </header>
+  <div class="dialogue-panel" data-testid="dialogue-panel" aria-label="课堂对话">
+    <div class="dialogue-live">实时转写中 · 仅本人与课程老师组可见</div>
 
-    <ElAlert v-if="error" class="dialogue-panel__state" type="warning" :closable="false">
-      <template #title>{{ error }}</template>
-    </ElAlert>
-    <p v-else-if="loading" class="dialogue-panel__state">加载对话…</p>
-    <ElEmpty
-      v-else-if="visibleTexts.length === 0 && !liveText"
-      class="dialogue-panel__state"
-      description="提问后，教师和学生的对话会显示在这里"
-      :image-size="40"
-    />
+    <div v-if="error" class="alert alert--warning dialogue-panel__state">
+      {{ error }}
+    </div>
+    <p v-else-if="loading" class="field-hint dialogue-panel__state">加载对话…</p>
+    <p v-else-if="visibleTexts.length === 0 && !liveText" class="field-hint dialogue-panel__state">
+      提问后，教师和学生的对话会显示在这里
+    </p>
 
     <div ref="scroller" class="dialogue-panel__scroll">
-      <article
-        v-for="text in visibleTexts"
-        :key="text.id"
-        class="dialogue-panel__row"
-        :class="`dialogue-panel__row--${text.speaker_type}`"
+      <section
+        v-for="group in dialogueGroups"
+        :key="group.key"
+        class="dialogue-group"
+        :data-dialogue-id="group.dialogueId ?? undefined"
       >
-        <div class="dialogue-panel__meta">
-          <span class="dialogue-panel__speaker">{{ speakerName(text) }}</span>
-          <ElTag v-if="kindLabel(text)" size="small" type="info">{{ kindLabel(text) }}</ElTag>
-          <span class="dialogue-panel__time">{{ formatTime(text.at_ms) }}</span>
-        </div>
-        <p class="dialogue-panel__text">{{ text.text }}</p>
-      </article>
+        <header v-if="group.dialogueId" class="dialogue-group__head">
+          {{ dialogueLabel(group) }}
+        </header>
+        <article
+          v-for="text in group.texts"
+          :key="text.id"
+          :class="lineClass(text)"
+        >
+          <span class="avatar avatar--sm">{{ speakerInitial(text) }}</span>
+          <div class="dialogue-line__body">
+            <div class="dialogue-line__head">
+              <strong>{{ speakerName(text) }}</strong>
+              <span v-if="kindLabel(text)" class="badge badge--outline dialogue-panel__kind">{{ kindLabel(text) }}</span>
+              <span v-if="text.turn" class="dialogue-panel__turn">第 {{ text.turn }} 轮</span>
+              <span>{{ formatTime(text.at_ms) }}</span>
+            </div>
+            <p class="dialogue-line__text">{{ text.text }}</p>
+          </div>
+        </article>
+      </section>
 
-      <article v-if="liveText" class="dialogue-panel__row dialogue-panel__row--teacher">
-        <div class="dialogue-panel__meta">
-          <span class="dialogue-panel__speaker">教师</span>
-          <ElTag size="small" type="warning">识别中</ElTag>
+      <article v-if="liveText" class="dialogue-line dialogue-line--teacher dialogue-line--live">
+        <span class="avatar avatar--sm">师</span>
+        <div class="dialogue-line__body">
+          <div class="dialogue-line__head">
+            <strong>教师</strong>
+            <span class="badge badge--warning dialogue-panel__kind">识别中</span>
+          </div>
+          <p class="dialogue-line__text">{{ liveText }}</p>
         </div>
-        <p class="dialogue-panel__text dialogue-panel__text--live">{{ liveText }}</p>
       </article>
     </div>
-  </section>
+  </div>
 </template>
 
 <style scoped>
 .dialogue-panel {
   display: flex;
+  min-height: 0;
   flex-direction: column;
-  min-height: 200px;
-  max-height: 360px;
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.55);
-}
-
-.dialogue-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
-}
-
-.dialogue-panel__title {
-  margin: 0;
-  font-size: 14px;
+  gap: 8px;
 }
 
 .dialogue-panel__state {
-  margin: 12px;
+  margin: 0;
+  font-size: 10px;
 }
 
 .dialogue-panel__scroll {
+  min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 10px 12px;
 }
 
-.dialogue-panel__row {
-  margin-bottom: 12px;
-  padding-left: 10px;
-  border-left: 2px solid rgba(148, 163, 184, 0.35);
+.dialogue-group {
+  margin-bottom: 8px;
 }
 
-.dialogue-panel__row--student {
-  border-left-color: #60a5fa;
+.dialogue-group__head {
+  margin: 2px 0 7px;
+  color: var(--stage-faint);
+  font-size: 8.5px;
 }
 
-.dialogue-panel__row--teacher {
-  border-left-color: #fbbf24;
+.dialogue-panel__kind {
+  height: 16px;
+  padding: 0 5px;
+  font-size: 8px;
 }
 
-.dialogue-panel__meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
+.dialogue-panel__turn {
+  color: var(--stage-faint);
+  font-size: 8px;
 }
 
-.dialogue-panel__speaker {
-  font-size: 12px;
-  color: #cbd5e1;
+.dialogue-line--live {
+  margin-top: 6px;
 }
 
-.dialogue-panel__time {
-  margin-left: auto;
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.dialogue-panel__text {
-  margin: 0;
-  color: #e5e7eb;
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-
-.dialogue-panel__text--live {
-  color: #fbbf24;
+.dialogue-line--live .dialogue-line__text {
+  color: var(--stage-amber);
 }
 </style>

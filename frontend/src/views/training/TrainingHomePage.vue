@@ -1,57 +1,79 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  ElAlert,
-  ElButton,
-  ElEmpty,
-  ElMessage,
-  ElMessageBox,
-  ElRadioButton,
-  ElRadioGroup,
-  ElTag,
-} from 'element-plus'
+import { ElMessage } from 'element-plus'
+import AppIcon from '../../components/common/AppIcon.vue'
+import AppModal from '../../components/common/AppModal.vue'
+import AppPagination from '../../components/common/AppPagination.vue'
+import EmptyState from '../../components/common/EmptyState.vue'
+import ErrorState from '../../components/common/ErrorState.vue'
+import LoadingState from '../../components/common/LoadingState.vue'
 import { ApiError } from '../../types/api'
 import {
   deleteMyTemplate,
   listMyTemplates,
   listStudentTemplates,
+  listTrainingRecords,
 } from './api'
-import {
-  formatDuration,
-  formatSeconds,
-  levelLabel,
-  sourceLabel,
-} from './format'
+import { formatDuration, formatSeconds, levelLabel, sourceLabel } from './format'
 import type {
   StudentTemplateCard,
   TrainingLevel,
+  TrainingRecordView,
   TrainingTemplateSummary,
 } from './types'
 
-/** Student training entry (08 §12.2): teacher publications, my templates, free training. */
+/** Student training entry (08 §12.2), laid out from `student-training.html`. */
 
 const router = useRouter()
 const level = ref<TrainingLevel>('progressive')
 const publications = ref<StudentTemplateCard[]>([])
 const myTemplates = ref<TrainingTemplateSummary[]>([])
+const records = ref<TrainingRecordView[]>([])
 const loading = ref(false)
 const errorMessage = ref('')
+const deleteTarget = ref<TrainingTemplateSummary | null>(null)
+const deleting = ref(false)
+
+const myTemplateQuota = 30
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback
 }
 
+const recordsThisWeek = computed(() => {
+  const now = new Date()
+  const day = now.getDay() || 7
+  const start = new Date(now)
+  start.setHours(0, 0, 0, 0)
+  start.setDate(now.getDate() - day + 1)
+  return records.value.filter((record) => new Date(record.selected_at) >= start).length
+})
+
+const averageTrainingScore = computed(() => {
+  const scores = records.value
+    .map((record) => record.total_score)
+    .filter((score): score is number => typeof score === 'number')
+  if (scores.length === 0) {
+    return null
+  }
+  return Math.round((scores.reduce((sum, score) => sum + score, 0) / scores.length) * 10) / 10
+})
+
+const recentRecords = computed(() => records.value.slice(0, 3))
+
 async function load(): Promise<void> {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [published, mine] = await Promise.all([
+    const [published, mine, recordPage] = await Promise.all([
       listStudentTemplates(level.value, null, 1, 50),
       listMyTemplates({ role: 'student', level: level.value, status: 'active', size: 50 }),
+      listTrainingRecords(1, 50).catch(() => ({ items: [], total: 0, page: 1, size: 50 })),
     ])
     publications.value = published.items
     myTemplates.value = mine.items
+    records.value = recordPage.items
   } catch (error) {
     errorMessage.value = errorText(error, '训练模板加载失败，请重试。')
   } finally {
@@ -94,22 +116,25 @@ function editMyTemplate(template: TrainingTemplateSummary): void {
   })
 }
 
-async function removeMyTemplate(template: TrainingTemplateSummary): Promise<void> {
-  try {
-    await ElMessageBox.confirm(
-      '删除后不可恢复；关联的训练记录、录像、报告与参考材料会清理；已复制的学生副本不受影响。',
-      `删除「${template.name}」`,
-      { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
-    )
-  } catch {
+function openDelete(template: TrainingTemplateSummary): void {
+  deleteTarget.value = template
+}
+
+async function confirmDelete(): Promise<void> {
+  const target = deleteTarget.value
+  if (!target) {
     return
   }
+  deleting.value = true
   try {
-    await deleteMyTemplate(template.template_id)
+    await deleteMyTemplate(target.template_id)
     ElMessage.success('模板已删除')
+    deleteTarget.value = null
     await load()
   } catch (error) {
     errorMessage.value = errorText(error, '删除失败，请重试。')
+  } finally {
+    deleting.value = false
   }
 }
 
@@ -125,311 +150,353 @@ function openRecords(): void {
   void router.push('/student/training/records')
 }
 
+function openRecord(record: TrainingRecordView): void {
+  if (record.report_available) {
+    void router.push(`/student/training/records/${record.record_id}/report`)
+    return
+  }
+  void router.push(`/student/training/records/${record.record_id}`)
+}
+
+function shortDate(value: string): string {
+  return new Date(value).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
+}
+
+function recordScore(record: TrainingRecordView): string {
+  return record.total_score == null ? '…' : record.total_score.toFixed(1)
+}
+
 watch(level, () => void load())
 onMounted(load)
 </script>
 
 <template>
-  <div class="training-home">
-    <header class="training-home__header">
-      <div>
-        <h1>训练</h1>
-        <p>选择教师发布的模板，或用自己的模板、自由配置开始一次模拟课堂。</p>
+  <div class="page">
+    <header class="page-head">
+      <div class="page-head__main">
+        <p class="eyebrow">TRAINING / 训练</p>
+        <h1 class="page-title">训练</h1>
+        <p class="page-lead">选择教师发布的模板，或创建 / 复制自己的模板；训练配置可引用全部我的模板，再自由调整。</p>
       </div>
-      <div class="training-home__header-actions">
-        <ElButton @click="openRecords">训练记录</ElButton>
-        <ElButton type="primary" plain @click="startFree">自由训练</ElButton>
+      <div class="head-actions">
+        <button type="button" class="btn btn--secondary" @click="openRecords">
+          <AppIcon name="clock" />训练记录
+        </button>
+        <button type="button" class="btn btn--primary" @click="startFree">
+          <AppIcon name="sparkles" />自由训练
+        </button>
       </div>
     </header>
 
-    <ElRadioGroup v-model="level" class="level-switch">
-      <ElRadioButton value="progressive">进阶</ElRadioButton>
-      <ElRadioButton value="mock_exam">模拟考核</ElRadioButton>
-    </ElRadioGroup>
+    <div class="stat-strip training-stat-strip">
+      <div class="stat">
+        <div class="stat__label">本周训练</div>
+        <div class="stat__value">{{ recordsThisWeek }}</div>
+        <div class="stat__meta">最近 1 个月训练记录</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">教师模板</div>
+        <div class="stat__value">{{ publications.length }}</div>
+        <div class="stat__meta">当前档位可见</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">我的模板</div>
+        <div class="stat__value">{{ myTemplates.length }} <small>/ {{ myTemplateQuota }}</small></div>
+        <div class="stat__meta">含复制与自建</div>
+      </div>
+      <div class="stat">
+        <div class="stat__label">训练平均分</div>
+        <div class="stat__value stat__value--brand">{{ averageTrainingScore ?? '—' }}</div>
+        <div class="stat__meta">最近记录</div>
+      </div>
+    </div>
 
-    <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon>
-      <template #title>{{ errorMessage }}</template>
-      <ElButton size="small" @click="load">重试</ElButton>
-    </ElAlert>
+    <ErrorState
+      v-if="errorMessage"
+      title="训练模板加载失败"
+      :message="errorMessage"
+      @retry="load"
+    />
+    <LoadingState v-else-if="loading" text="正在加载训练模板…" />
 
-    <p v-if="loading" class="state">加载中…</p>
-
-    <template v-else>
-      <section class="group">
-        <div class="group__head">
-          <h2>教师发布模板</h2>
-          <span>{{ levelLabel(level) }} · 目标课程已发布的训练模板</span>
+    <div v-else class="training-layout">
+      <div class="training-main">
+        <div class="level-row">
+          <div class="segmented" role="tablist" aria-label="训练档位">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="level === 'progressive'"
+              @click="level = 'progressive'"
+            >
+              进阶
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="level === 'mock_exam'"
+              @click="level = 'mock_exam'"
+            >
+              模拟考核
+            </button>
+          </div>
+          <span class="level-note">进阶：15—20 分钟，有提示；模拟考核：固定 20 分钟，到点自动结束。</span>
         </div>
 
-        <ElEmpty
-          v-if="publications.length === 0"
-          description="当前课程暂无教师模板，可自由训练或从零创建个人模板"
-        />
-        <div v-else class="card-grid">
-          <article v-for="card in publications" :key="card.publication_id" class="training-card">
-            <div class="training-card__head">
+        <section>
+          <div class="section-head">
+            <div>
+              <h2>教师发布模板</h2>
+              <p>来自当前课程的教师模板 · 不显示参考材料与权重</p>
+            </div>
+            <span class="count-badge"><AppIcon name="layers" />{{ publications.length }} 个</span>
+          </div>
+
+          <EmptyState
+            v-if="publications.length === 0"
+            description="当前档位暂无教师模板，可自由训练或从零创建个人模板"
+            icon="layers"
+          />
+          <div v-else class="template-grid">
+            <article
+              v-for="(card, index) in publications"
+              :key="card.publication_id"
+              class="template-card"
+              :class="{ 'template-card--recommended': index === 0 && !card.copied }"
+            >
+              <div class="template-card__top">
+                <span class="template-card__icon">
+                  <AppIcon :name="card.training_level === 'mock_exam' ? 'target' : 'book-open'" />
+                </span>
+                <span
+                  class="badge"
+                  :class="card.copied ? '' : index === 0 ? 'badge--accent' : 'badge--outline'"
+                >
+                  {{ card.copied ? '已复制' : index === 0 ? '推荐' : levelLabel(card.training_level) }}
+                </span>
+              </div>
               <h3>{{ card.name }}</h3>
-              <div class="training-card__badges">
-                <ElTag v-if="card.copied" type="success" effect="plain">已复制</ElTag>
-                <ElTag class="training-tag" effect="dark">
-                  训练 · {{ levelLabel(card.training_level) }}
-                </ElTag>
+              <p class="template-card__course">{{ card.course_name }} · {{ levelLabel(card.training_level) }}</p>
+              <div class="template-card__meta">
+                <span><AppIcon name="clock" />{{ formatDuration(card.duration_ms) }}</span>
+                <span><AppIcon name="users" />{{ card.virtual_student_count }} 名学生</span>
+                <span><AppIcon name="camera" />三路录制</span>
+              </div>
+              <div class="template-card__foot">
+                <button type="button" class="btn btn--primary btn--sm" @click="startPublication(card)">
+                  开始训练
+                </button>
+                <span class="spacer"></span>
+                <button
+                  type="button"
+                  class="btn btn--ghost btn--sm"
+                  :disabled="card.copied"
+                  @click="copyPublication(card)"
+                >
+                  {{ card.copied ? '已复制' : '复制到我的模板' }}
+                </button>
+              </div>
+            </article>
+          </div>
+          <div class="list-foot">
+            <span class="list-foot__info">共 {{ publications.length }} 个教师模板 · 当前档位 {{ levelLabel(level) }}</span>
+            <AppPagination :page="1" :page-size="Math.max(1, publications.length)" :total="publications.length" />
+          </div>
+        </section>
+
+        <section>
+          <div class="section-head">
+            <div>
+              <h2>我的模板</h2>
+              <p>自己创建或从教师模板复制；训练配置可引用全部模板并自由修改</p>
+            </div>
+            <span class="count-badge"><AppIcon name="layers" />{{ myTemplates.length }} / {{ myTemplateQuota }}</span>
+          </div>
+          <div class="template-grid">
+            <article
+              v-for="template in myTemplates"
+              :key="template.template_id"
+              class="template-card template-card--mine"
+            >
+              <div class="template-card__top">
+                <span class="template-card__icon">
+                  <AppIcon :name="template.source_type === 'template' ? 'refresh' : 'edit'" />
+                </span>
+                <span class="badge badge--success">{{ template.status }}</span>
+              </div>
+              <h3>{{ template.name }}</h3>
+              <p class="template-card__course">
+                {{ sourceLabel(template.source_type) }} · {{ levelLabel(template.training_level) }} ·
+                {{ formatSeconds(template.duration_seconds) }} · {{ template.virtual_student_count }} 名学生
+              </p>
+              <div class="template-card__meta">
+                <span><AppIcon name="refresh" />更新于 {{ shortDate(template.updated_at) }}</span>
+                <span><AppIcon name="layers" />{{ sourceLabel(template.source_type) }}</span>
+              </div>
+              <div class="template-card__foot">
+                <button type="button" class="btn btn--primary btn--sm" @click="startMyTemplate(template)">
+                  开始训练
+                </button>
+                <button type="button" class="btn btn--ghost btn--sm" @click="referenceMyTemplate(template)">
+                  引用配置
+                </button>
+                <span class="spacer"></span>
+                <button type="button" class="btn btn--ghost btn--sm" @click="editMyTemplate(template)">编辑</button>
+                <button type="button" class="btn btn--ghost btn--sm action-danger" @click="openDelete(template)">
+                  删除
+                </button>
+              </div>
+            </article>
+
+            <div class="create-card">
+              <span class="create-card__icon"><AppIcon name="plus" /></span>
+              <h3>从零创建模板</h3>
+              <p>设置课题、档位、时长与虚拟学生；保存后可在训练配置中引用，并继续自由修改。</p>
+              <button type="button" class="btn btn--secondary btn--sm" @click="createMyTemplate">新建模板</button>
+            </div>
+          </div>
+          <div class="list-foot">
+            <span class="list-foot__info">共 {{ myTemplates.length }} 个我的模板 · 当前档位 {{ levelLabel(level) }}</span>
+            <AppPagination :page="1" :page-size="Math.max(1, myTemplates.length)" :total="myTemplates.length" />
+          </div>
+        </section>
+
+        <section id="free">
+          <div class="free-card">
+            <span class="free-card__icon"><AppIcon name="sparkles" /></span>
+            <div class="free-card__body">
+              <h2>自由训练</h2>
+              <p>空白开始，或引用我的模板带入课题、时长与虚拟学生；带入后所有配置都可以自由修改。</p>
+            </div>
+            <button type="button" class="btn btn--primary" @click="startFree">
+              <AppIcon name="arrow-right" />开始自由训练
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="side-stack">
+        <section class="side-card">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h2 class="card-title">训练路径</h2>
+              <p class="card-sub">进阶 → 模拟考核</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="path">
+              <div class="path-step" :class="{ 'is-active': level === 'progressive' }">
+                <span class="path-step__mark">1</span>
+                <div><strong>进阶训练</strong><span>有提示、可调整虚拟学生；先练稳课堂结构。</span></div>
+              </div>
+              <div class="path-step" :class="{ 'is-active': level === 'mock_exam' }">
+                <span class="path-step__mark">2</span>
+                <div><strong>模拟考核</strong><span>固定 20 分钟，到点自动结束；用于检验真实水平。</span></div>
               </div>
             </div>
-            <p class="training-card__topic">{{ card.topic }}</p>
-            <p class="training-card__meta">
-              {{ card.course_name }} · {{ formatDuration(card.duration_ms) }} ·
-              {{ card.virtual_student_count }} 名学生
-            </p>
-            <div class="training-card__actions">
-              <ElButton type="primary" @click="startPublication(card)">开始训练</ElButton>
-              <ElButton :disabled="card.copied" @click="copyPublication(card)">
-                {{ card.copied ? '已复制' : '复制并调整' }}
-              </ElButton>
-            </div>
-          </article>
-        </div>
-      </section>
+          </div>
+        </section>
 
-      <section class="group">
-        <div class="group__head">
-          <h2>我的模板</h2>
-          <span>{{ levelLabel(level) }} · 共 {{ myTemplates.length }} / 30 个我的模板</span>
-        </div>
-
-        <div class="card-grid">
-          <article class="training-card training-card--mine">
-            <div class="create-card">
-              <h3>新建模板</h3>
-              <p>从零配置课题、时长、权重与虚拟学生。</p>
-              <ElButton type="primary" plain @click="createMyTemplate">从零创建</ElButton>
+        <section class="side-card" id="records">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h2 class="card-title">最近记录</h2>
+              <p class="card-sub">每条保留 1 个月</p>
             </div>
-          </article>
-
-          <article
-            v-for="template in myTemplates"
-            :key="template.template_id"
-            class="training-card training-card--mine"
-          >
-            <div class="training-card__head">
-              <h3>{{ template.name }}</h3>
-              <ElTag type="info" effect="plain">{{ sourceLabel(template.source_type) }}</ElTag>
+            <button type="button" class="chip" @click="openRecords">全部</button>
+          </div>
+          <div class="card-body side-records">
+            <div v-if="recentRecords.length === 0" class="field-hint">暂无训练记录。</div>
+            <div v-else class="record-list">
+              <button
+                v-for="record in recentRecords"
+                :key="record.record_id"
+                type="button"
+                class="record"
+                @click="openRecord(record)"
+              >
+                <span class="record__score" :class="{ 'record__score--muted': record.total_score == null }">
+                  {{ recordScore(record) }}
+                </span>
+                <div class="record__main">
+                  <strong>{{ record.topic }} · {{ levelLabel(record.training_level) }}</strong>
+                  <span>{{ shortDate(record.selected_at) }} · {{ record.status === 'evaluated' ? '已完成' : '评测中' }} · 剩 {{ record.remaining_days }} 天</span>
+                </div>
+                <span v-if="record.report_available" class="btn btn--ghost btn--xs">报告</span>
+                <span v-else class="badge badge--warning">等待</span>
+              </button>
             </div>
-            <p class="training-card__topic">{{ template.topic }}</p>
-            <p class="training-card__meta">
-              {{ levelLabel(template.training_level) }} ·
-              {{ formatSeconds(template.duration_seconds) }} ·
-              {{ template.virtual_student_count }} 名学生
-            </p>
-            <div class="training-card__actions training-card__actions--wrap">
-              <ElButton type="primary" @click="startMyTemplate(template)">开始训练</ElButton>
-              <ElButton @click="referenceMyTemplate(template)">引用配置</ElButton>
-              <ElButton text @click="editMyTemplate(template)">编辑</ElButton>
-              <ElButton text type="danger" @click="removeMyTemplate(template)">删除</ElButton>
-            </div>
-          </article>
-        </div>
-      </section>
+          </div>
+        </section>
 
-      <section class="free-card">
+        <section class="side-card">
+          <div class="card-head">
+            <div class="card-head__main">
+              <h2 class="card-title">模板额度</h2>
+              <p class="card-sub">个人模板 · active</p>
+            </div>
+            <span class="badge">{{ myTemplates.length }} / {{ myTemplateQuota }}</span>
+          </div>
+          <div class="card-body">
+            <div class="quota"><span>已使用</span><strong>{{ myTemplates.length }} / {{ myTemplateQuota }}</strong></div>
+            <p class="field-hint quota-note">创建、复制共用同一额度；教师模板发布到课程后仍归教师所有。</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <AppModal
+      :model-value="deleteTarget !== null"
+      title="删除我的模板"
+      subtitle="仅删除自己的模板；教师发布的原模板不受影响。"
+      @update:model-value="deleteTarget = null"
+    >
+      <div class="alert alert--danger">
+        <AppIcon name="alert-triangle" />
         <div>
-          <h2>自由训练</h2>
-          <p>自选课题、可选参考材料、自定义虚拟学生；可引用我的模板带入配置。</p>
+          删除「<strong>{{ deleteTarget?.name }}</strong>」后，训练配置中将不再出现该模板；该模板关联的训练记录、录像 / 报告与参考材料会一并清理。此操作不可撤销。
         </div>
-        <ElButton type="primary" @click="startFree">开始自由训练</ElButton>
-      </section>
-    </template>
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn--secondary" @click="deleteTarget = null">取消</button>
+        <button type="button" class="btn btn--danger-solid" :disabled="deleting" @click="confirmDelete">
+          {{ deleting ? '删除中…' : '删除模板' }}
+        </button>
+      </template>
+    </AppModal>
   </div>
 </template>
 
+<style scoped src="../../styles/pages/student-training.css"></style>
+
 <style scoped>
-.training-home {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 24px;
-  display: grid;
-  gap: 20px;
+.training-stat-strip {
+  margin-bottom: 22px;
 }
 
-.training-home__header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
+.side-records {
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
-.training-home__header h1 {
-  margin: 0 0 6px;
-  color: var(--m1-text-primary);
-  font-family: var(--m1-font-serif);
+.record {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
 }
 
-.training-home__header p {
-  margin: 0;
-  color: var(--m1-text-secondary);
+.record:hover {
+  background: var(--brand-wash);
 }
 
-.training-home__header-actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
+.record__score--muted {
+  color: var(--warning);
 }
 
-.level-switch {
-  justify-self: start;
-}
-
-.state {
-  color: var(--m1-text-secondary);
-}
-
-.group {
-  display: grid;
-  gap: 12px;
-}
-
-.group__head {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.group__head h2 {
-  margin: 0;
-  color: var(--m1-text-primary);
-  font-size: 18px;
-}
-
-.group__head span {
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 14px;
-}
-
-.training-card {
-  border: 1px solid var(--m1-border);
-  border-radius: 14px;
-  background: var(--m1-bg-surface);
-  padding: 16px;
-  display: grid;
-  gap: 8px;
-  box-shadow: var(--m1-shadow-card);
-  transition: box-shadow 0.18s ease, transform 0.18s ease;
-}
-
-.training-card:hover {
-  box-shadow: var(--m1-shadow-pop);
-  transform: translateY(-1px);
-}
-
-.training-card--mine {
-  border-style: dashed;
-}
-
-.training-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.training-card__head h3 {
-  margin: 0;
-  color: var(--m1-text-primary);
-  font-size: 16px;
-}
-
-.training-card__badges {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.training-tag {
-  border: 1px solid var(--m1-accent);
-  background: var(--m1-accent-soft);
-  color: var(--m1-accent);
-}
-
-.training-card__topic {
-  margin: 0;
-  color: var(--m1-text-regular);
-  font-size: 13px;
-}
-
-.training-card__meta {
-  margin: 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.training-card__actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.training-card__actions--wrap {
-  flex-wrap: wrap;
-}
-
-.create-card {
-  display: grid;
-  gap: 8px;
-  align-content: center;
-  min-height: 150px;
-}
-
-.create-card h3 {
-  margin: 0;
-  color: var(--m1-text-primary);
-  font-size: 16px;
-}
-
-.create-card p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-  font-size: 12px;
-}
-
-.create-card .el-button {
-  justify-self: start;
-}
-
-.free-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
-  border: 1px solid var(--m1-accent);
-  border-radius: 14px;
-  background: var(--m1-accent-soft);
-}
-
-.free-card h2 {
-  margin: 0 0 4px;
-  color: var(--m1-text-primary);
-  font-size: 17px;
-}
-
-.free-card p {
-  margin: 0;
-  color: var(--m1-text-secondary);
-  font-size: 13px;
-}
-
-@media (max-width: 720px) {
-  .training-home__header,
-  .free-card {
-    flex-direction: column;
-    align-items: stretch;
-  }
+.quota-note {
+  margin-top: 10px;
+  line-height: 1.6;
 }
 </style>

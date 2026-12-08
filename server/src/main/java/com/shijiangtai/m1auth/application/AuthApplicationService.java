@@ -149,6 +149,7 @@ public class AuthApplicationService {
             audit(AuthLoginEvent.failure(
                     UUID.randomUUID(), AuthLoginEvent.LoginMethod.PASSWORD, null, ip, userAgent,
                     clock.instant()));
+            log.warn("密码登录失败 reason=account_not_found method=password");
             throw new DomainException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
         }
 
@@ -158,12 +159,15 @@ public class AuthApplicationService {
             audit(AuthLoginEvent.loginFailure(
                     UUID.randomUUID(), account.id(), AuthLoginEvent.LoginMethod.PASSWORD, null,
                     ip, userAgent, clock.instant()));
+            log.warn("密码登录失败 account_id={} reason=bad_password method=password",
+                    account.id().value());
             throw new DomainException(ErrorCode.UNAUTHORIZED, LOGIN_FAILED);
         }
 
         audit(new AuthLoginEvent(UUID.randomUUID(), account.id(),
                 AuthLoginEvent.EventType.LOGIN, AuthLoginEvent.LoginMethod.PASSWORD, null,
                 true, ip, userAgent, clock.instant()));
+        log.info("密码登录成功 account_id={} method=password", account.id().value());
         return issue(account);
     }
 

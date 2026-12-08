@@ -1,10 +1,10 @@
 package com.shijiangtai.m2course.api.error;
 
 import com.shijiangtai.shared.domain.ErrorCode;
+import com.shijiangtai.shared.infrastructure.web.TraceId;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -79,8 +79,7 @@ public class M2ExceptionHandler {
     }
 
     private String traceId(HttpServletRequest request) {
-        String traceId = request.getHeader("X-Trace-Id");
-        return traceId == null || traceId.isBlank() ? UUID.randomUUID().toString() : traceId;
+        return TraceId.resolve(request);
     }
 
     /** 与 docs/design/02 §8.1 的错误响应体保持一致。 */

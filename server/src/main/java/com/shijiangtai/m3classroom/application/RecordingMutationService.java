@@ -170,6 +170,8 @@ class RecordingMutationService {
             abortCreatedMultipart(upload);
             throw exception;
         }
+        log.info("recording_stream_started session={} stream={} object_key={}",
+                sessionId.value(), type.wireValue(), upload.objectKey());
         return new MultipartUploadView(
                 upload.uploadId(), upload.objectKey(), upload.partSize());
     }
@@ -252,6 +254,9 @@ class RecordingMutationService {
             markStreamFailed(session.id(), type, now);
             throw recordingLost(exception, now);
         }
+        log.info("recording_stream_completed session={} stream={} bytes={} duration_ms={} parts={}",
+                sessionId.value(), type.wireValue(), command.size(), command.durationMs(),
+                command.parts().size());
         return toView(recording.stream(type).orElseThrow());
     }
 
@@ -292,6 +297,8 @@ class RecordingMutationService {
         } catch (RuntimeException exception) {
             throw recordingLost(exception, now);
         }
+        log.info("recording_stream_aborted session={} stream={}",
+                sessionId.value(), type.wireValue());
         return Optional.of(now);
     }
 

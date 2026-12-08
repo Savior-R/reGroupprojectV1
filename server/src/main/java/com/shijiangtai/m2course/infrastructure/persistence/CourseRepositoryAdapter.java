@@ -38,8 +38,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class CourseRepositoryAdapter implements CourseRepository {
     private static final String SELECT_COURSE = """
-            SELECT c.id, c.school_id, c.name, c.created_by, c.status, c.end_at, c.archived_at,
-                   c.created_at, c.updated_at
+            SELECT c.id, c.school_id, c.name, c.code, c.description, c.created_by, c.status,
+                   c.end_at, c.archived_at, c.created_at, c.updated_at
               FROM m2_course.courses c
             """;
 
@@ -47,6 +47,8 @@ public class CourseRepositoryAdapter implements CourseRepository {
             rs.getObject("id", UUID.class),
             rs.getObject("school_id", UUID.class),
             rs.getString("name"),
+            rs.getString("code"),
+            rs.getString("description"),
             rs.getObject("created_by", UUID.class),
             rs.getString("status"),
             instant(rs, "end_at"),
@@ -66,16 +68,18 @@ public class CourseRepositoryAdapter implements CourseRepository {
     public Course save(Course course) {
         int updated = jdbc.update("""
                 UPDATE m2_course.courses
-                   SET name = :name, status = :status, end_at = :endAt, archived_at = :archivedAt,
+                   SET name = :name, code = :code, description = :description,
+                       status = :status, end_at = :endAt, archived_at = :archivedAt,
                        updated_at = :updatedAt
                  WHERE id = :id
                 """, courseParams(course));
         if (updated == 0) {
             jdbc.update("""
-                    INSERT INTO m2_course.courses (id, school_id, name, created_by, status, end_at,
-                                                   archived_at, created_at, updated_at)
-                    VALUES (:id, :schoolId, :name, :createdBy, :status, :endAt, :archivedAt,
-                            :createdAt, :updatedAt)
+                    INSERT INTO m2_course.courses (id, school_id, name, code, description,
+                                                   created_by, status, end_at, archived_at,
+                                                   created_at, updated_at)
+                    VALUES (:id, :schoolId, :name, :code, :description, :createdBy, :status,
+                            :endAt, :archivedAt, :createdAt, :updatedAt)
                     """, courseParams(course));
         }
         syncMajors(course);
@@ -100,6 +104,19 @@ public class CourseRepositoryAdapter implements CourseRepository {
                 """, new MapSqlParameterSource()
                 .addValue("schoolId", schoolId.value())
                 .addValue("name", name), Integer.class);
+        return count != null && count > 0;
+    }
+
+    @Override
+    public boolean existsCodeInSchool(SchoolId schoolId, String code) {
+        if (code == null || code.isBlank()) {
+            return false;
+        }
+        Integer count = jdbc.queryForObject("""
+                SELECT count(*) FROM m2_course.courses WHERE school_id = :schoolId AND code = :code
+                """, new MapSqlParameterSource()
+                .addValue("schoolId", schoolId.value())
+                .addValue("code", code), Integer.class);
         return count != null && count > 0;
     }
 
@@ -183,6 +200,8 @@ public class CourseRepositoryAdapter implements CourseRepository {
                         new SchoolId(row.schoolId()),
                         new AccountId(row.createdBy()),
                         row.name(),
+                        row.code(),
+                        row.description(),
                         CourseStatus.valueOf(row.status().toUpperCase(java.util.Locale.ROOT)),
                         row.endAt(),
                         row.archivedAt(),
@@ -287,6 +306,8 @@ public class CourseRepositoryAdapter implements CourseRepository {
                 .addValue("id", course.id().value())
                 .addValue("schoolId", course.schoolId().value())
                 .addValue("name", course.name())
+                .addValue("code", course.code())
+                .addValue("description", course.description())
                 .addValue("createdBy", course.createdBy().value())
                 .addValue("status", course.status().name().toLowerCase(java.util.Locale.ROOT))
                 .addValue("endAt", course.endAt() == null ? null : java.sql.Timestamp.from(course.endAt()))
@@ -305,6 +326,8 @@ public class CourseRepositoryAdapter implements CourseRepository {
             UUID id,
             UUID schoolId,
             String name,
+            String code,
+            String description,
             UUID createdBy,
             String status,
             Instant endAt,

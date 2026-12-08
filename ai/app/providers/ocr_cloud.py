@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
 import httpx
 
 from app.providers.base import OCRResult, ProviderError
+
+logger = logging.getLogger(__name__)
 
 
 class OCRCloudProvider:
@@ -65,11 +68,27 @@ class OCRCloudProvider:
         try:
             response = await self._post(payload, timeout_s)
         except httpx.TimeoutException as exc:
+            logger.warning(
+                "ocr_call_failed provider=dashscope model=%s cause=timeout timeout_s=%s",
+                payload["model"],
+                timeout_s,
+            )
             raise ProviderError("TIMEOUT", "OCR request timed out", retryable=True) from exc
         except httpx.HTTPError as exc:
+            logger.warning(
+                "ocr_call_failed provider=dashscope model=%s cause=%s",
+                payload["model"],
+                type(exc).__name__,
+            )
             raise ProviderError("TRANSPORT_ERROR", str(exc), retryable=True) from exc
 
         if response.status_code >= 400:
+            logger.warning(
+                "ocr_call_failed provider=dashscope model=%s status=%s latency_ms=%s",
+                payload["model"],
+                response.status_code,
+                int((time.perf_counter() - started) * 1000),
+            )
             raise self._error_from_response(response)
 
         try:
@@ -83,10 +102,17 @@ class OCRCloudProvider:
                 status_code=response.status_code,
             ) from exc
 
+        latency_ms = int((time.perf_counter() - started) * 1000)
+        logger.debug(
+            "ocr_call_completed provider=dashscope model=%s status=%s latency_ms=%s",
+            payload["model"],
+            response.status_code,
+            latency_ms,
+        )
         return OCRResult(
             text=self._extract_text(content),
             model_version=str(data.get("model") or payload["model"]),
-            latency_ms=int((time.perf_counter() - started) * 1000),
+            latency_ms=latency_ms,
         )
 
     async def _post(self, payload: dict[str, Any], timeout_s: float) -> httpx.Response:
