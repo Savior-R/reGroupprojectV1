@@ -38,6 +38,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +56,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class SubmissionServiceImpl implements SubmissionService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(SubmissionServiceImpl.class);
 
     private static final String SUBMISSION_CREATED = "submission.created";
 
@@ -171,6 +175,9 @@ public class SubmissionServiceImpl implements SubmissionService {
                 assignment.classIdSnapshot() == null
                         ? null : assignment.classIdSnapshot().value(),
                 now));
+        LOG.info("submission_created submission={} session={} task={} student={}",
+                submission.id(), sessionId.value(), task.id().value(),
+                student.accountId().value());
 
         return toView(submission);
     }

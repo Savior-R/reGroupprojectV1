@@ -8,3 +8,13 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shijiangtai_demo?stringtype=unspecified
       # demo 环境不需要真实 SMTP；否则 /actuator/health 会因为 mail 检查变 DOWN。
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+
+  # search profile（M10）在 demo 下必须读取同一个 demo 数据库，否则 CDC / 全量重建
+  # 会用空库 shijiangtai 覆盖索引。
+  search-indexer:
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shijiangtai_demo?stringtype=unspecified
+
+  connect-init:
+    environment:
+      POSTGRES_DB: shijiangtai_demo

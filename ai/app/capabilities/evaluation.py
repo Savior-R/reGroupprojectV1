@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -33,6 +34,8 @@ from app.schemas.evaluation import (
     Manifest,
     TextItem,
 )
+
+logger = logging.getLogger(__name__)
 
 FILLER_WORDS = ("嗯", "啊", "那个", "就是", "然后", "这个", "额")
 MAX_ISSUES_PER_DIMENSION = 5
@@ -177,15 +180,25 @@ class EvaluationCapability:
         if pending:
             await asyncio.gather(*pending, return_exceptions=True)
         outcomes: list[_DimensionOutcome] = []
-        for task in tasks:
+        for dimension, task in zip(dimensions, tasks, strict=True):
             if task in done and not task.cancelled():
                 try:
                     outcomes.append(task.result())
-                except Exception:
+                except Exception as exc:
+                    logger.warning(
+                        "evaluation_dimension_failed dimension=%s cause=%s",
+                        dimension,
+                        type(exc).__name__,
+                    )
                     outcomes.append(
                         _DimensionOutcome(None, [], [], ["DIMENSION_FAILED"], Usage())
                     )
             else:
+                logger.warning(
+                    "evaluation_dimension_timeout dimension=%s deadline_s=%s",
+                    dimension,
+                    timeout_s,
+                )
                 outcomes.append(
                     _DimensionOutcome(None, [], [], ["DIMENSION_TIMEOUT"], Usage())
                 )
@@ -200,6 +213,11 @@ class EvaluationCapability:
                 timeout=self._dimension_timeout_s,
             )
         except asyncio.TimeoutError:
+            logger.warning(
+                "evaluation_dimension_timeout dimension=%s timeout_s=%s",
+                dimension,
+                self._dimension_timeout_s,
+            )
             return _DimensionOutcome(None, [], [], ["DIMENSION_TIMEOUT"], Usage())
 
     async def _evaluate_dimension(
@@ -216,6 +234,12 @@ class EvaluationCapability:
                 return await self._board(context)
             return await self._time(context)
         except ProviderError as exc:
+            logger.warning(
+                "evaluation_dimension_provider_error dimension=%s code=%s retryable=%s",
+                dimension,
+                exc.code,
+                exc.retryable,
+            )
             return _DimensionOutcome(
                 None,
                 [],
@@ -223,7 +247,12 @@ class EvaluationCapability:
                 ["INVALID_MODEL_OUTPUT"],
                 Usage(),
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "evaluation_dimension_failed dimension=%s cause=%s",
+                dimension,
+                type(exc).__name__,
+            )
             return _DimensionOutcome(None, [], [], ["DIMENSION_FAILED"], Usage())
 
     # ------------------------------------------------------------------ content
@@ -668,6 +697,11 @@ class EvaluationCapability:
                 return _DimensionOutput.model_validate(payload), response.usage or Usage()
             except Exception as exc:  # JSON decode or schema validation
                 last_error = exc
+                logger.debug(
+                    "evaluation_json_retry attempt=%s cause=%s",
+                    attempt + 1,
+                    type(exc).__name__,
+                )
         raise ProviderError(
             "INVALID_LLM_JSON",
             f"model did not return valid JSON after 2 attempts: {last_error}",
@@ -687,6 +721,11 @@ class EvaluationCapability:
                 return payload, response.usage or Usage()
             except Exception as exc:  # JSON decode or shape validation
                 last_error = exc
+                logger.debug(
+                    "evaluation_json_retry attempt=%s cause=%s",
+                    attempt + 1,
+                    type(exc).__name__,
+                )
         raise ProviderError(
             "INVALID_LLM_JSON",
             f"model did not return valid JSON after 2 attempts: {last_error}",

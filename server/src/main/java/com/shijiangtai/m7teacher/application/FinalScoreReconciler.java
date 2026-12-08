@@ -33,15 +33,22 @@ public class FinalScoreReconciler {
             fixedDelayString = "${m7.reconcile.fixed-delay-ms:300000}",
             initialDelayString = "${m7.reconcile.initial-delay-ms:60000}")
     public void reconcile() {
+        int scanned = 0;
+        int recomputed = 0;
         for (UUID submissionId : upstream.findRecentSubmissionIds(BATCH)) {
+            scanned++;
             try {
                 if (finalScoreService.stale(submissionId)) {
                     finalScoreService.recompute(submissionId);
+                    recomputed++;
                 }
             } catch (RuntimeException exception) {
                 log.warn("M7 reconcile failed for submission {}: {}",
                         submissionId, exception.getMessage());
             }
+        }
+        if (recomputed > 0) {
+            log.info("M7 reconcile completed scanned={} recomputed={}", scanned, recomputed);
         }
     }
 }

@@ -37,10 +37,11 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,6 +54,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class CourseApplicationServiceImpl implements CourseApplicationService {
+
+    private static final Logger log = LoggerFactory.getLogger(CourseApplicationServiceImpl.class);
+
     private final CourseRepository courseRepository;
     private final CourseMemberRepository memberRepository;
     private final M1DirectoryPort directory;
@@ -137,6 +141,9 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         auditLogRepository.record(
                 course.id(), user.accountId(), "COURSE_CREATED",
                 "创建课程「" + course.name() + "」", now);
+        log.info("课程创建成功 course_id={} school_id={} account_id={} major_count={}",
+                course.id().value(), user.schoolId().value(), user.accountId().value(),
+                majorIds.size());
         return toDetail(user, course, now);
     }
 
@@ -195,6 +202,8 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
                     course.id(), user.accountId(), "COURSE_UPDATED",
                     "修改课程" + String.join(" / ", changed), now);
         }
+        log.info("课程更新成功 course_id={} account_id={} changed_fields={}",
+                course.id().value(), user.accountId().value(), changed);
         return toDetail(user, course, now);
     }
 
@@ -214,6 +223,8 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
                 course.id(), user.accountId(), "COURSE_ARCHIVED",
                 "归档课程「" + course.name() + "」", now);
         eventPublisher.publishAfterCommit(new CourseArchivedEvent(course.id()));
+        log.info("课程归档成功 course_id={} account_id={}",
+                course.id().value(), user.accountId().value());
     }
 
     @Override
@@ -231,6 +242,8 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         auditLogRepository.record(
                 course.id(), user.accountId(), "COURSE_RESTORED",
                 "恢复课程「" + course.name() + "」", now);
+        log.info("课程恢复成功 course_id={} account_id={}",
+                course.id().value(), user.accountId().value());
     }
 
     @Override
@@ -248,11 +261,8 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         Instant now = clock.now();
         Course course = loadCourse(courseId);
         CoursePolicy.requireSameSchool(user, course.schoolId());
-        if (user.type() == AccountType.STUDENT) {
-            Optional<MajorId> studentMajor = studentMajor(user);
-            if (studentMajor.isEmpty() || !course.isVisibleToStudent(studentMajor.get())) {
-                throw new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "课程不存在");
-            }
+        if (user.type() == AccountType.STUDENT && course.isArchived()) {
+            throw new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "课程不存在");
         }
         return toDetail(user, course, now);
     }
@@ -264,18 +274,11 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         Instant now = clock.now();
         StatusFilter filter = parseStatus(query.status());
 
-        Optional<MajorId> studentMajor = Optional.empty();
         CourseSearchCriteria criteria;
         switch (user.type()) {
-            case STUDENT -> {
-                studentMajor = studentMajor(user);
-                if (studentMajor.isEmpty()) {
-                    return new PageResult<>(List.of(), 0, query.page(), query.size());
-                }
-                criteria = new CourseSearchCriteria(
-                        user.schoolId(), query.keyword(), false, CourseStatus.ACTIVE, null,
-                        null, studentMajor.get(), query.page(), query.size());
-            }
+            case STUDENT -> criteria = new CourseSearchCriteria(
+                    user.schoolId(), query.keyword(), false, CourseStatus.ACTIVE, null,
+                    null, null, query.page(), query.size());
             case TEACHER -> criteria = new CourseSearchCriteria(
                     user.schoolId(), query.keyword(), false, filter.status(), filter.ended(),
                     "all".equalsIgnoreCase(query.scope()) ? null : user.accountId(),
@@ -374,10 +377,6 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
                 .orElseThrow(() -> new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "课程不存在"));
     }
 
-    private Optional<MajorId> studentMajor(CurrentUser user) {
-        return directory.findStudent(user.accountId()).map(M1DirectoryPort.StudentSnapshot::majorId);
-    }
-
     private CourseCardView toCard(
             CurrentUser user,
             Course course,
@@ -416,8 +415,7 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
         boolean joined = user.type() == AccountType.STUDENT
                 && memberRepository.hasActiveStudent(course.id(), user.accountId());
         boolean open = !course.isArchived() && !course.isEnded(now);
-        boolean studentVisible = user.type() == AccountType.STUDENT
-                && studentMajor(user).map(course::isVisibleToStudent).orElse(false);
+        boolean studentVisible = user.type() == AccountType.STUDENT && !course.isArchived();
         return new CourseDetailView(
                 course.id().value(),
                 course.name(),

@@ -745,6 +745,10 @@ public final class SessionActor {
         }
         cancelAllTasks();
         notifyStatusChanged();
+        if (END_REASON_TIMEOUT.equals(reason)) {
+            LOG.info("session_auto_ended session={} reason=timeout",
+                    session.id().value());
+        }
         return events;
     }
 
@@ -782,6 +786,10 @@ public final class SessionActor {
         }
         cancelAllTasks();
         notifyStatusChanged();
+        if (InterviewStateMachine.REASON_TIMEOUT.equals(reason)) {
+            LOG.info("session_auto_ended session={} reason=timeout mode=interview",
+                    session.id().value());
+        }
         return events;
     }
 
@@ -841,6 +849,7 @@ public final class SessionActor {
         }
         Instant now = clock.now();
         session.fail(reason, now);
+        LOG.warn("session_failed session={} reason={}", session.id().value(), reason.wireValue());
         windowGeneration++;
         RuntimeException flushFailure = null;
         try {

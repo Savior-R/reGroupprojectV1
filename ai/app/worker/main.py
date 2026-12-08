@@ -97,6 +97,18 @@ async def main() -> int:
         logger.error("invalid worker configuration: %s", exc)
         return 2
 
+    logger.info(
+        "eval_worker_starting model=%s mock=%s consumer=%s stream=%s "
+        "worker_concurrency=%s llm_concurrency=%s job_timeout_s=%s",
+        model,
+        settings.ai_mock,
+        settings.consumer(),
+        settings.stream,
+        settings.worker_concurrency,
+        settings.llm_concurrency,
+        settings.job_timeout_s,
+    )
+
     http = httpx.AsyncClient()
     try:
         capability = EvaluationCapability(

@@ -44,11 +44,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TaskPublishServiceImpl implements TaskPublishService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(TaskPublishServiceImpl.class);
     private final TaskRepository taskRepository;
     private final TaskAssignmentRepository assignmentRepository;
     private final CourseQueryPort courseQueryPort;
@@ -111,6 +115,8 @@ public class TaskPublishServiceImpl implements TaskPublishService {
                 new TaskId(idGenerator.nextId()), command.courseId(), teacher.accountId(),
                 draft, command.sourceTrainingTemplateId(), clockProvider.now());
         taskRepository.save(task);
+        LOG.info("task_prepared task={} course={} teacher={}",
+                task.id().value(), command.courseId().value(), teacher.accountId().value());
         return TaskViewMapper.toView(task);
     }
 
@@ -158,6 +164,10 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             eventPublisher.publish(new TaskPublishedEvent(
                     task.id().value(), task.courseId().value(), course.schoolId(), now,
                     assignments.size()));
+            LOG.info("task_created_published task={} course={} teacher={} mode={} "
+                            + "assignments={}",
+                    task.id().value(), task.courseId().value(), teacher.accountId().value(),
+                    draft.mode(), assignments.size());
             return TaskViewMapper.toView(task);
         } catch (RuntimeException exception) {
             materialFactory.deleteQuietly(material);
@@ -218,6 +228,9 @@ public class TaskPublishServiceImpl implements TaskPublishService {
                 if (oldMaterial != null && oldMaterial != newMaterial) {
                     afterCommitPort.afterCommit(() -> materialFactory.deleteQuietly(oldMaterial));
                 }
+                LOG.info("task_republished task={} course={} teacher={} mode={}",
+                        task.id().value(), task.courseId().value(),
+                        teacher.accountId().value(), newDraft.mode());
                 return TaskViewMapper.toView(task);
             } catch (RuntimeException exception) {
                 materialFactory.deleteQuietly(createdMaterial);
@@ -263,6 +276,9 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             eventPublisher.publish(new TaskPublishedEvent(
                     task.id().value(), task.courseId().value(), course.schoolId(), now,
                     assignments.size()));
+            LOG.info("task_published task={} course={} teacher={} assignments={}",
+                    task.id().value(), task.courseId().value(), teacher.accountId().value(),
+                    assignments.size());
             return TaskViewMapper.toView(task);
         });
     }
@@ -276,6 +292,8 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             accessPolicy.requireTeacherCourse(teacher, task.courseId());
             task.close(clockProvider.now());
             taskRepository.save(task);
+            LOG.info("task_closed task={} course={} teacher={}",
+                    taskId.value(), task.courseId().value(), teacher.accountId().value());
             return null;
         });
     }

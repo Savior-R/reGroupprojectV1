@@ -93,7 +93,7 @@ class CourseRepositoryIT extends M2PostgresIT {
         List<Course> byTeacher = courseRepository.search(criteria("M2 检索", false, null, null));
         assertThat(byTeacher).extracting(Course::name).containsExactly("M2 检索-我在组");
 
-        // 学生视角：专业命中 + 含归档；includeArchived=false 时归档必须消失。
+        // 可选专业过滤（课程分类 / 兼容用途）；includeArchived=false 时归档必须消失。
         List<Course> byMajor = courseRepository.search(
                 criteria("M2 检索", true, null, new MajorId(MAJOR)));
         assertThat(byMajor).extracting(Course::name)

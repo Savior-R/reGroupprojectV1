@@ -79,15 +79,13 @@ class CourseTest {
     }
 
     @Test
-    void archivedCourseIsHiddenFromStudentsAndReadOnly() {
+    void archivedCourseIsReadOnlyAndRestorable() {
         Course course = Course.create(
                 new CourseId(UUID.randomUUID()), SCHOOL, TEACHER, "课程",
                 List.of(new MajorId(UUID.randomUUID())), null, NOW);
-        MajorId major = course.majorIds().iterator().next();
 
         course.archive(NOW);
         assertThat(course.isArchived()).isTrue();
-        assertThat(course.isVisibleToStudent(major)).isFalse();
         assertThatThrownBy(() -> course.addTeacher(new AccountId(UUID.randomUUID()), NOW))
                 .isInstanceOf(DomainException.class)
                 .extracting(exception -> ((DomainException) exception).code())
@@ -95,6 +93,5 @@ class CourseTest {
 
         course.restoreToActive(NOW);
         assertThat(course.isArchived()).isFalse();
-        assertThat(course.isVisibleToStudent(major)).isTrue();
     }
 }

@@ -34,10 +34,10 @@ public class SmtpMailSender implements MailSender {
         message.setText(textBody);
         try {
             mailSender.send(message);
-            log.info("验证码邮件已发送 to={}", to);
+            log.info("验证码邮件已发送");
         } catch (MailException e) {
-            // 不打印正文，避免验证码进日志
-            log.warn("验证码邮件发送失败 to={} cause={}", to, e.getClass().getSimpleName());
+            // 不打印收件人与正文，避免 PII / 验证码进日志
+            log.warn("验证码邮件发送失败 cause={}", e.getClass().getSimpleName());
             throw new MailSendException("邮件服务不可用", e);
         }
     }

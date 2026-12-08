@@ -124,6 +124,8 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
                 now));
         templateRepository.save(template);
         attachMaterial(template.id(), material);
+        log.info("Training template created template={} owner={} role={} level={}",
+                template.id(), ownerId, role, level);
         return detail(template);
     }
 
@@ -191,6 +193,8 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
                 now);
         templateRepository.save(copy);
         attachMaterial(copy.id(), copiedMaterial);
+        log.info("Training template copied source={} copy={} owner={} publication={}",
+                source.id(), copy.id(), studentId, publication.id());
         return detail(copy);
     }
 
@@ -242,6 +246,8 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
             if (command.name() != null) {
                 template.rename(command.name(), clock.now());
                 templateRepository.save(template);
+                log.info("Training template renamed template={} owner={}",
+                        template.id(), user.accountId().value());
             }
             return detail(template);
         }
@@ -286,6 +292,8 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
                 clock.now());
         templateRepository.save(template);
         attachMaterial(template.id(), newMaterial);
+        log.info("Training template updated template={} owner={} level={}",
+                template.id(), user.accountId().value(), level);
         return detail(template);
     }
 
@@ -299,6 +307,8 @@ public class TrainingTemplateServiceImpl implements TrainingTemplateService {
             return;
         }
         lifecycle.archiveAndClean(template, clock.now());
+        log.info("Training template deleted template={} owner={}",
+                template.id(), user.accountId().value());
     }
 
     @Override

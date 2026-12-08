@@ -36,9 +36,11 @@ public class EvaluationReconciler {
     public void reconcile() {
         List<UUID> submissions = evaluationRepository
                 .findSubmissionIdsWithoutEvaluation(BATCH);
+        int created = 0;
         for (UUID submissionId : submissions) {
             try {
                 applicationService.getOrCreateForSubmission(submissionId);
+                created++;
             } catch (RuntimeException exception) {
                 log.warn("reconcile submission {} failed: {}",
                         submissionId, exception.getMessage());
@@ -49,10 +51,16 @@ public class EvaluationReconciler {
         for (UUID trainingRecordId : trainingRecords) {
             try {
                 applicationService.getOrCreateForTrainingRecord(trainingRecordId);
+                created++;
             } catch (RuntimeException exception) {
                 log.warn("reconcile training record {} failed: {}",
                         trainingRecordId, exception.getMessage());
             }
+        }
+        if (created > 0) {
+            log.info("evaluation_reconciled created={} submissions_scanned={} "
+                            + "training_records_scanned={}",
+                    created, submissions.size(), trainingRecords.size());
         }
     }
 }

@@ -1,6 +1,9 @@
 import axios from 'axios'
 import type { AxiosInstance } from 'axios'
+import { createLogger } from '../utils/logger'
 import { TRACE_HEADER, createTraceId } from '../utils/trace'
+
+const log = createLogger('auth-api')
 
 /**
  * M1 认证 API 客户端（02 §4.1）。
@@ -76,10 +79,24 @@ authClient.interceptors.request.use((config) => {
  */
 authClient.interceptors.response.use(
   (response) => response,
-  (error: { response?: { data?: { message?: string } }; message?: string }) => {
-    const message = error.response?.data?.message
-    if (message) {
-      error.message = message
+  (error: unknown) => {
+    if (axios.isAxiosError(error)) {
+      const message = (error.response?.data as { message?: string } | undefined)?.message
+      if (message) {
+        error.message = message
+      }
+      const status = error.response?.status
+      const context = {
+        method: error.config?.method?.toUpperCase(),
+        path: (error.config?.url ?? '').split('?')[0],
+        status,
+      }
+      // 4xx 是业务可预期错误，降为 debug；网络 / 5xx 才需要 warn。
+      if (status == null || status >= 500) {
+        log.warn('auth_api_request_failed', context)
+      } else {
+        log.debug('auth_api_request_failed', context)
+      }
     }
     return Promise.reject(error)
   },

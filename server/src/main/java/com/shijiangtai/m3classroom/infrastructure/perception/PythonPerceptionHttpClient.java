@@ -23,6 +23,8 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -39,6 +41,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty(name = "m3.ai.base-url")
 public class PythonPerceptionHttpClient
         implements OcrClient, TeacherSpeechClassifier, ContentClient {
+
+    private static final Logger log = LoggerFactory.getLogger(PythonPerceptionHttpClient.class);
 
     private static final String OCR_PATH = "/internal/v1/ocr";
     private static final String CLASSIFY_PATH = "/internal/v1/classroom/classify";
@@ -63,6 +67,8 @@ public class PythonPerceptionHttpClient
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(properties.asrConnectTimeout())
                 .build();
+        log.info("Python 感知适配器已启用 base_url={} ocr_timeout={} classify_timeout={}",
+                baseUrl, properties.ocrTimeout(), properties.classifyTimeout());
     }
 
     @Override
@@ -202,24 +208,40 @@ public class PythonPerceptionHttpClient
             builder.header(TraceIdFilter.HEADER_NAME, traceId);
         }
 
+        long startedAt = System.nanoTime();
         HttpResponse<String> response;
         try {
             response = httpClient.send(
                     builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            log.warn("python_perception_call_failed path={} duration_ms={} cause=interrupted",
+                    path, elapsedMs(startedAt));
             throw new RuntimeException(unavailableMessage, exception);
         } catch (IOException exception) {
+            log.warn("python_perception_call_failed path={} duration_ms={} cause={}",
+                    path, elapsedMs(startedAt), exception.getClass().getSimpleName());
             throw new RuntimeException(unavailableMessage, exception);
         }
+        long elapsedMs = elapsedMs(startedAt);
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            log.warn("python_perception_call_failed path={} status={} duration_ms={}",
+                    path, response.statusCode(), elapsedMs);
             throw new RuntimeException(unavailableMessage);
         }
+        log.debug("python_perception_call path={} status={} duration_ms={}",
+                path, response.statusCode(), elapsedMs);
         try {
             return objectMapper.readTree(response.body());
         } catch (RuntimeException exception) {
+            log.warn("python_perception_response_invalid path={} duration_ms={}",
+                    path, elapsedMs);
             throw new RuntimeException(unavailableMessage, exception);
         }
+    }
+
+    private static long elapsedMs(long startedAt) {
+        return (System.nanoTime() - startedAt) / 1_000_000;
     }
 
     private static String requiredText(JsonNode node, String field) {

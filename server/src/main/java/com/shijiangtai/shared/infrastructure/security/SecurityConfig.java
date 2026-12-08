@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import javax.crypto.spec.SecretKeySpec;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,6 +40,8 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableWebSecurity
 public class SecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     private static final String[] PUBLIC_POST = {
             "/api/v1/auth/register",
             "/api/v1/auth/login",
@@ -59,8 +63,8 @@ public class SecurityConfig {
      * 内部链路（02 §2.2）：只允许携带 {@code X-Internal-Token} 的调用，
      * 不经过 JWT 与 api_permissions；token 空则拒绝一切。
      *
-     * <p>匹配范围收窄为 {@code /internal/auth/**}——Java 侧只对外提供
-     * {@code /internal/auth/verify} 一个内部端点；{@code /internal/v1/*} 属于
+     * <p>匹配范围为 {@code /internal/auth/**} 与 M10 的
+     * {@code /internal/search/**}（重建索引）；{@code /internal/v1/*} 属于
      * Python AI 服务的路径，Java 在那些路径上只是客户端，不应拦截
      * （否则会挡住 IT 中模拟 Python 服务的 WS 处理器）。
      */
@@ -69,8 +73,13 @@ public class SecurityConfig {
     public SecurityFilterChain internalSecurityFilterChain(
             HttpSecurity http, @Value("${m1.internal-token:}") String internalToken)
             throws Exception {
+        if (internalToken == null || internalToken.isBlank()) {
+            log.warn("M1 内部令牌未配置：/internal/auth/**、/internal/search/** 将拒绝所有请求（fail closed）");
+        } else {
+            log.info("M1 内部认证已启用：/internal/auth/**、/internal/search/** 需要 X-Internal-Token");
+        }
         http
-                .securityMatcher("/internal/auth/**")
+                .securityMatcher("/internal/auth/**", "/internal/search/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -136,6 +145,9 @@ public class SecurityConfig {
                         // M1 范围启用表驱动授权（RBAC）
                         .requestMatchers("/api/v1/admin/**").access(permissionManager)
                         .requestMatchers("/api/v1/auth/**").access(permissionManager)
+                        .requestMatchers("/api/v1/chat/**", "/api/v1/notifications/**")
+                                .access(permissionManager)
+                        .requestMatchers("/api/v1/search/**").access(permissionManager)
                         // M2—M7 路径暂用「登录即可」，待各自 owner 核对 api_permissions
                         // 后再逐个切到 access(permissionManager)，避免漏配导致误拒
                         .anyRequest().authenticated())

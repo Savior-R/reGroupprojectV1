@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from collections.abc import AsyncIterator
 from typing import Any
@@ -8,6 +9,8 @@ from typing import Any
 import httpx
 
 from app.providers.base import LLMChunk, LLMResponse, ProviderError, Usage
+
+logger = logging.getLogger(__name__)
 
 
 class DeepSeekProvider:
@@ -57,11 +60,27 @@ class DeepSeekProvider:
         try:
             response = await self._post(payload, timeout_s)
         except httpx.TimeoutException as exc:
+            logger.warning(
+                "llm_call_failed provider=deepseek model=%s cause=timeout timeout_s=%s",
+                payload["model"],
+                timeout_s,
+            )
             raise ProviderError("TIMEOUT", "DeepSeek request timed out", retryable=True) from exc
         except httpx.HTTPError as exc:
+            logger.warning(
+                "llm_call_failed provider=deepseek model=%s cause=%s",
+                payload["model"],
+                type(exc).__name__,
+            )
             raise ProviderError("TRANSPORT_ERROR", str(exc), retryable=True) from exc
 
         if response.status_code >= 400:
+            logger.warning(
+                "llm_call_failed provider=deepseek model=%s status=%s latency_ms=%s",
+                payload["model"],
+                response.status_code,
+                int((time.perf_counter() - started) * 1000),
+            )
             raise self._error_from_response(response)
 
         try:
@@ -80,6 +99,15 @@ class DeepSeekProvider:
             prompt_tokens=int(usage_data.get("prompt_tokens", 0)),
             completion_tokens=int(usage_data.get("completion_tokens", 0)),
             total_tokens=int(usage_data.get("total_tokens", 0)),
+        )
+        logger.debug(
+            "llm_call_completed provider=deepseek model=%s status=%s latency_ms=%s "
+            "prompt_tokens=%s completion_tokens=%s",
+            payload["model"],
+            response.status_code,
+            int((time.perf_counter() - started) * 1000),
+            usage.prompt_tokens,
+            usage.completion_tokens,
         )
         return LLMResponse(
             text=str(text),

@@ -26,6 +26,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TrainingTemplatePublicationServiceImpl
         implements TrainingTemplatePublicationService {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(TrainingTemplatePublicationServiceImpl.class);
+
     private final TrainingTemplateRepository templateRepository;
     private final TrainingTemplatePublicationRepository publicationRepository;
     private final TrainingTemplateLifecycle lifecycle;
@@ -103,6 +109,8 @@ public class TrainingTemplatePublicationServiceImpl
             throw publicationExists();
         }
         TrainingConfigSnapshot config = template.config();
+        log.info("Training template published publication={} template={} course={} teacher={}",
+                publication.id(), template.id(), course.id(), teacherId);
         return new TrainingPublicationView(
                 publication.id(),
                 template.id(),
@@ -138,6 +146,8 @@ public class TrainingTemplatePublicationServiceImpl
         publication.unpublish(TrainingUnpublishReason.MANUAL, clock.now());
         publicationRepository.save(publication);
         lifecycle.cancelPreparingSessions(publication.templateId(), clock.now());
+        log.info("Training template unpublished publication={} template={} reason=manual teacher={}",
+                publication.id(), publication.templateId(), user.accountId().value());
     }
 
     @Override

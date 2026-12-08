@@ -186,6 +186,7 @@ public final class PerceptionWebSocketHandler extends AbstractWebSocketHandler {
                 connection.bind(sessionId, actor);
                 connectionRegistry.register(sessionId, socket, actor, connection::freeze);
             }
+            LOG.info("perception_ws_connected session={}", sessionId.value());
         } catch (RuntimeException exception) {
             LOG.warn("Failed to register perception connection for session {}: {}",
                     sessionId.value(), exception.toString());
@@ -660,6 +661,7 @@ public final class PerceptionWebSocketHandler extends AbstractWebSocketHandler {
             SessionId boundSession = sessionId;
             if (boundSession != null) {
                 connectionRegistry.unregister(boundSession, socket);
+                LOG.info("perception_ws_closed session={}", boundSession.value());
             }
             AsrSession current;
             synchronized (asrLock) {

@@ -11,6 +11,8 @@ import com.shijiangtai.shared.domain.SchoolId;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class OrgApplicationService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrgApplicationService.class);
 
     private final OrganizationRepository organization;
     private final ProfileRepository profiles;
@@ -59,7 +63,9 @@ public class OrgApplicationService {
         organization.findMajorByName(schoolId, major.name()).ifPresent(existing -> {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "专业名称已存在");
         });
-        return toView(organization.saveMajor(major));
+        MajorView view = toView(organization.saveMajor(major));
+        log.info("专业创建成功 school_id={} major_id={}", schoolId.value(), major.id());
+        return view;
     }
 
     /** 编辑：改名或停用 / 启用。停用前检查是否为教师最后一个有效专业（03 §3.5）。 */
@@ -91,7 +97,10 @@ public class OrgApplicationService {
                 major = major.enable(clock.instant());
             }
         }
-        return toView(organization.saveMajor(major));
+        MajorView view = toView(organization.saveMajor(major));
+        log.info("专业更新成功 school_id={} major_id={} active={}",
+                schoolId.value(), majorId, major.isActive());
+        return view;
     }
 
     // ---------------------------------------------------------------- classes
@@ -117,7 +126,10 @@ public class OrgApplicationService {
                 .ifPresent(existing -> {
                     throw new DomainException(ErrorCode.VALIDATION_ERROR, "该专业年级下班名已存在");
                 });
-        return toView(organization.saveClass(schoolClass));
+        ClassView view = toView(organization.saveClass(schoolClass));
+        log.info("班级创建成功 school_id={} class_id={} major_id={}",
+                schoolId.value(), schoolClass.id(), majorId);
+        return view;
     }
 
     /** 编辑：已有学生的班级禁止改专业 / 年级，空班级可改（FR-M1-04）。 */
@@ -161,7 +173,9 @@ public class OrgApplicationService {
         if (Boolean.FALSE.equals(active)) {
             updated = updated.disable(clock.instant());
         }
-        return toView(organization.saveClass(updated));
+        ClassView view = toView(organization.saveClass(updated));
+        log.info("班级更新成功 school_id={} class_id={}", schoolId.value(), classId);
+        return view;
     }
 
     // ----------------------------------------------------------------- 选项

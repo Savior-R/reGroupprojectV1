@@ -27,6 +27,8 @@ import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class OrgImportService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrgImportService.class);
 
     private static final int MAX_ROWS = 500;
     private static final long MAX_BYTES = 5L * 1024 * 1024;
@@ -87,6 +91,7 @@ public class OrgImportService {
 
         organization.upsertMajors(
                 schoolId, rows.stream().map(row -> row.value("name")).toList(), clock.instant());
+        log.info("专业导入完成 school_id={} rows={}", schoolId.value(), rows.size());
         return new ImportResult(rows.size(), rows.size(), 0, List.of());
     }
 
@@ -163,6 +168,7 @@ public class OrgImportService {
         failIfAny(errors, rows.size());
 
         organization.upsertClasses(schoolId, accepted, clock.instant());
+        log.info("班级导入完成 school_id={} rows={}", schoolId.value(), accepted.size());
         return new ImportResult(rows.size(), accepted.size(), 0, List.of());
     }
 

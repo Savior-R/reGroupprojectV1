@@ -14,6 +14,8 @@ import com.shijiangtai.shared.application.CurrentUser;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class GradingConfigService {
+
+    private static final Logger log = LoggerFactory.getLogger(GradingConfigService.class);
 
     private final GradingConfigRepository configRepository;
     private final TeacherScoreRepository teacherScoreRepository;
@@ -102,6 +106,8 @@ public class GradingConfigService {
                     user.accountId().value(), now));
         }
         finalScoreService.recomputeTask(taskId);
+        log.info("Grading config updated task={} operator={} version={} mode={}",
+                taskId, user.accountId().value(), saved.configVersion(), saved.scoringMode());
         return toView(context, saved, hasScores(taskId));
     }
 
@@ -121,6 +127,8 @@ public class GradingConfigService {
             configRepository.update(config.unlocked(user.accountId().value(), now));
         }
         int recomputed = finalScoreService.recomputeTask(taskId);
+        log.info("Teacher scores cleared task={} operator={} deleted={} recomputed={}",
+                taskId, user.accountId().value(), deleted, recomputed);
         return new ClearScoresView(deleted, true, recomputed);
     }
 

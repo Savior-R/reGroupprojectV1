@@ -378,6 +378,13 @@ onMounted(() => {
                     <td class="xs faint">{{ formatDate(student.joined_at) }}</td>
                     <td><span :class="statusBadge(student.status)">{{ STATUS_LABELS[student.status] }}</span></td>
                     <td class="actions">
+                      <router-link
+                        v-if="student.status === 'active'"
+                        class="btn btn--ghost btn--xs"
+                        :to="{ path: '/messages', query: { peer: student.account_id } }"
+                      >
+                        消息
+                      </router-link>
                       <button v-if="isTeacher" type="button" class="btn btn--ghost btn--xs" @click="openGrades(student)">详情</button>
                       <button v-if="student.status === 'active'" type="button" class="btn btn--ghost btn--xs action-danger" @click="openRemove(student)">移出</button>
                     </td>
@@ -427,7 +434,7 @@ onMounted(() => {
           <div class="card-body side-tips">
             <span>· 移出课程只解除本课程关系；学生账号与其他课程不受影响。</span>
             <span>· 已提交的任务、录像与报告按保留规则只读保留。</span>
-            <span>· 添加学生只显示本校、同专业范围内的学生。</span>
+            <span>· 添加学生只显示本校学生；学生可跨专业加入。</span>
           </div>
         </section>
       </aside>

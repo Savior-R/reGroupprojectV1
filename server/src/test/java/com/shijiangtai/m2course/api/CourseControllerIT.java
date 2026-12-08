@@ -198,14 +198,18 @@ class CourseControllerIT extends M2PostgresIT {
     }
 
     @Test
-    void studentOutsideMajorCannotJoin() throws Exception {
-        // 直接落库：教师专业范围只有 MAJOR，走 API 建 MAJOR2 课程会先在专业校验处 422。
-        Course course = persistCourse("M2 专业不符", MAJOR2, FUTURE, TEACHER);
+    void studentFromOtherMajorCanJoin() throws Exception {
+        // 2026-12-05 契约：学生可跨专业加入本校课程。
+        Course course = persistCourse("M2 跨专业加入", MAJOR2, FUTURE, TEACHER);
 
         mockMvc.perform(as(post("/api/v1/courses/{id}/join", course.id().value().toString()),
                         STUDENT, SCHOOL, "STUDENT"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("COURSE_MAJOR_MISMATCH"));
+                .andExpect(status().isNoContent());
+        mockMvc.perform(as(get("/api/v1/courses/{id}", course.id().value().toString()),
+                        STUDENT, SCHOOL, "STUDENT"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.joined").value(true))
+                .andExpect(jsonPath("$.can_join").value(false));
     }
 
     @Test
@@ -328,16 +332,18 @@ class CourseControllerIT extends M2PostgresIT {
     }
 
     @Test
-    void studentListOnlyShowsOwnMajorCourses() throws Exception {
+    void studentListShowsAllSchoolCourses() throws Exception {
         createCourseViaApi("M2 列表-本专业", MAJOR);
         persistCourse("M2 列表-其他专业", MAJOR2, FUTURE, TEACHER);
 
-        mockMvc.perform(as(get("/api/v1/courses"), STUDENT, SCHOOL, "STUDENT"))
+        mockMvc.perform(as(get("/api/v1/courses"), STUDENT, SCHOOL, "STUDENT")
+                        .param("keyword", "M2 列表"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items", hasSize(1)))
-                .andExpect(jsonPath("$.items[0].name").value("M2 列表-本专业"))
-                .andExpect(jsonPath("$.items[0].joined").value(false))
-                .andExpect(jsonPath("$.total").value(1));
+                .andExpect(jsonPath("$.items", hasSize(2)))
+                .andExpect(jsonPath("$.items[*].name",
+                        org.hamcrest.Matchers.containsInAnyOrder(
+                                "M2 列表-本专业", "M2 列表-其他专业")))
+                .andExpect(jsonPath("$.total").value(2));
     }
 
     @Test
@@ -395,6 +401,22 @@ class CourseControllerIT extends M2PostgresIT {
                 .andExpect(jsonPath("$.total").value(2))
                 .andExpect(jsonPath("$.items[0].join_method").value("class"))
                 .andExpect(jsonPath("$.items[0].class_name").value("2024 M2 测试班级"));
+    }
+
+    @Test
+    void teacherCanAddStudentFromOtherMajor() throws Exception {
+        Course course = persistCourse("M2 跨专业拉人", MAJOR2, FUTURE, TEACHER);
+
+        mockMvc.perform(as(post("/api/v1/courses/{id}/students/account",
+                                course.id().value().toString()), TEACHER, SCHOOL, "TEACHER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"student_account_id\": \"" + STUDENT + "\"}"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(as(get("/api/v1/courses/{id}", course.id().value().toString()),
+                        TEACHER, SCHOOL, "TEACHER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.student_count").value(1));
     }
 
     @Test

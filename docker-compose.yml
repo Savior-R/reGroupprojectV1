@@ -14,6 +14,15 @@ services:
     # 开机 / Docker Desktop 重启后自动拉起；数据在命名卷 postgres-data 中
     restart: unless-stopped
     logging: *default-logging
+    # M10：Debezium 逻辑复制需要 logical WAL；另外两个参数给复制槽 / 发送进程留余量。
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_replication_slots=4"
+      - "-c"
+      - "max_wal_senders=4"
     environment:
       POSTGRES_DB: shijiangtai
       POSTGRES_USER: shijiangtai
@@ -140,6 +149,9 @@ services:
       M3_MINIO_BUCKET: shijiangtai
       M3_AI_BASE_URL: http://ai:8001
       M3_AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-service-token}
+      # M10：ES 只在 search profile 启动；未启动时搜索接口按契约返回 503。
+      M10_ELASTICSEARCH_URL: ${M10_ELASTICSEARCH_URL:-http://elasticsearch:9200}
+      M10_ES_READ_TIMEOUT: "${M10_ES_READ_TIMEOUT:-PT30S}"
       # Java 应用日志级别；容器日志统一走 stdout，由下面的 logging 轮转。
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
     logging: *default-logging
@@ -190,8 +202,186 @@ services:
     depends_on:
       app: { condition: service_started }
 
+  # ==========================================================================
+  # M10 全局搜索（课程要求：Elasticsearch +   + Kafka Connect + Debezium）
+  #
+  # 默认不启动，避免 8 GB 演示机被搜索基础设施拖慢：
+  #   docker compose --profile search up -d
+  # 首次启动会构建 ES 镜像并安装 IK / 拼音插件；连接器注册脚本读取
+  # M10_POSTGRES_DB / POSTGRES_PASSWORD，demo 栈由 scripts/compose.demo.yml 覆盖。
+  # ==========================================================================
+  elasticsearch:
+    profiles: ["search"]
+    build:
+      context: ./infra/search/elasticsearch
+      args:
+        ES_IMAGE: ${M10_ES_IMAGE:-docker.elastic.co/elasticsearch/elasticsearch}
+        ES_VERSION: ${M10_ES_VERSION:-8.15.3}
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: ${M10_ES_JAVA_OPTS:--Xms1g -Xmx1g}
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    ports: ["9200:9200"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: *default-logging
+
+  kafka:
+    profiles: ["search"]
+    image: ${M10_KAFKA_IMAGE:-apache/kafka:3.9.1}
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 1
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+    logging: *default-logging
+
+  connect:
+    profiles: ["search"]
+    image: ${M10_DEBEZIUM_IMAGE:-quay.io/debezium/connect:3.7.1.Final}
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: shijiangtai-connect
+      CONFIG_STORAGE_TOPIC: shijiangtai.connect.configs
+      OFFSET_STORAGE_TOPIC: shijiangtai.connect.offsets
+      STATUS_STORAGE_TOPIC: shijiangtai.connect.status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      LOG_LEVEL: INFO
+    ports: ["8083:8083"]
+    depends_on:
+      kafka: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    logging: *default-logging
+
+  connect-init:
+    profiles: ["search"]
+    image: ${M10_CONNECT_INIT_IMAGE:-python:3.12-alpine}
+    environment:
+      KAFKA_CONNECT_URL: http://connect:8083
+      CONNECTOR_NAME: shijiangtai-search
+      POSTGRES_DB: ${M10_POSTGRES_DB:-shijiangtai}
+      POSTGRES_USER: shijiangtai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shijiangtai_dev}
+      # 10M 深分页 demo 可设为 no_data：先由 search-indexer 全量重建，
+      # 避免 Connector 再对同一批数据做一次 initial snapshot。
+      DEBEZIUM_SNAPSHOT_MODE: "${M10_DEBEZIUM_SNAPSHOT_MODE:-initial}"
+    volumes:
+      - ./infra/search/connect:/connect:ro
+    command: ["python", "/connect/register.py"]
+    depends_on:
+      connect: { condition: service_healthy }
+      # 业务 schema 已由 Flyway 建好后再注册 Connector，避免 initial snapshot 抢跑。
+      app: { condition: service_healthy }
+    restart: "no"
+    logging: *default-logging
+
+  # 独立 indexer 进程：同镜像、无 Web 服务，消费 Kafka 并写 ES。
+  # reindex-on-start=true 让首次启动不依赖 Connect snapshot 即可搜索。
+  search-indexer:
+    profiles: ["search"]
+    build: ./server
+    # 与 app 共用密钥 / 内部令牌，避免非 Web 进程因空 JWT 配置启动失败。
+    env_file:
+      - ./server/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${M10_POSTGRES_DB:-shijiangtai}?stringtype=unspecified
+      SPRING_DATASOURCE_USERNAME: shijiangtai
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-shijiangtai_dev}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      M10_INDEXER_ENABLED: "true"
+      M10_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Direct relaxed-binding key for the nested record; avoids relying on
+      # placeholder expansion for this critical bootstrap value.
+      M10_SEARCH_INDEXER_BOOTSTRAP_SERVERS: kafka:9092
+      M10_ELASTICSEARCH_URL: http://elasticsearch:9200
+      M10_ES_READ_TIMEOUT: "${M10_INDEXER_ES_READ_TIMEOUT:-PT60S}"
+      # 首次同步时显式设为 true；之后默认 false，直接复用 es-data 卷中的别名索引。
+      M10_INDEXER_REINDEX_ON_START: "${M10_INDEXER_REINDEX_ON_START:-false}"
+      M10_INDEXER_GROUP: shijiangtai-search-indexer
+      # 10M 课程全量重建使用批量查询 + _bulk；1000 条/页仍是可控的请求大小。
+      M10_INDEXER_PAGE_SIZE: "${M10_INDEXER_PAGE_SIZE:-1000}"
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
+    depends_on:
+      app: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    logging: *default-logging
+
+  # 深分页 demo 数据：默认 10,000,000 条合成课程，按批次提交。
+  # 只在显式 profile 下运行，避免普通 demo 被 10M 行拖慢：
+  #   docker compose --profile deep-search run --rm deep-search-seed
+  # 或使用 scripts/seed-deep-search.sh（会先检查 demo 数据库）。
+  deep-search-seed:
+    profiles: ["deep-search"]
+    image: postgres:18-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-shijiangtai_dev}
+    volumes:
+      - ./scripts/sql/m10_deep_courses.sql:/seed.sql:ro
+    command:
+      - "psql"
+      - "-h"
+      - "postgres"
+      - "-U"
+      - "shijiangtai"
+      - "-d"
+      - "shijiangtai_demo"
+      - "-v"
+      - "count=${M10_DEMO_COURSE_COUNT:-10000000}"
+      - "-v"
+      - "batch_size=${M10_DEMO_COURSE_BATCH_SIZE:-100000}"
+      - "-f"
+      - "/seed.sql"
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    logging: *default-logging
+
 volumes:
   postgres-data:
   redis-data:
   minio-data:
   gradle-cache:
+  es-data:
+  kafka-data:

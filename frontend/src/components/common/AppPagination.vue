@@ -12,9 +12,12 @@ const props = withDefaults(
     pageSize: number
     total: number
     label?: string
+    /** Optional hard cap for page-number navigation (deep pagination). */
+    maxPage?: number
   }>(),
   {
     label: '分页',
+    maxPage: 0,
   },
 )
 
@@ -22,7 +25,10 @@ const emit = defineEmits<{
   'update:page': [page: number]
 }>()
 
-const pageCount = computed(() => Math.max(1, Math.ceil(props.total / Math.max(1, props.pageSize))))
+const pageCount = computed(() => {
+  const natural = Math.max(1, Math.ceil(props.total / Math.max(1, props.pageSize)))
+  return props.maxPage > 0 ? Math.min(natural, Math.max(1, props.maxPage)) : natural
+})
 
 const pages = computed(() => {
   const count = pageCount.value

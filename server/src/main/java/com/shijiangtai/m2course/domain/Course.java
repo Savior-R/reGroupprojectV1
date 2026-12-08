@@ -241,15 +241,6 @@ public final class Course {
         return teachers.stream().filter(CourseTeacher::isActive).toList();
     }
 
-    /** 学生可见性：启用 + 专业在课程范围内；已结束仍可见，已归档不可见。 */
-    public boolean isVisibleToStudent(MajorId studentMajor) {
-        return !isArchived() && studentMajor != null && majorIds.contains(studentMajor);
-    }
-
-    public boolean coversMajor(MajorId majorId) {
-        return majorIds.contains(majorId);
-    }
-
     public boolean coversAnyMajor(Collection<MajorId> candidate) {
         return candidate.stream().anyMatch(majorIds::contains);
     }

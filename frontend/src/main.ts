@@ -37,6 +37,11 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
   logger.error('unhandled_rejection', { reason: errorSummary(event.reason) })
 })
+logger.info('app_started', {
+  mode: import.meta.env.MODE,
+  api_base: import.meta.env.VITE_API_BASE_URL ?? '(vite proxy)',
+  log_level: import.meta.env.VITE_LOG_LEVEL ?? '(default)',
+})
 // 页面刷新后按本地 JWT 同步一次 M2/M3 请求头身份（见 stores/auth.ts）。
 useAuthStore(pinia).syncFromToken()
 // 等路由解析完再挂载，避免首帧把 /login 当成 AppShell 而请求 /auth/me（无 token 时 401）。

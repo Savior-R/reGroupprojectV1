@@ -431,10 +431,39 @@ table {
     border-color var(--dur-1) var(--ease);
 }
 
-.icon-btn:hover {
+.icon-btn:hover,
+.icon-btn.is-active {
   background: var(--surface);
   border-color: var(--line);
   color: var(--text);
+}
+
+.icon-btn.is-active {
+  background: var(--brand-soft);
+  border-color: transparent;
+  color: var(--brand);
+}
+
+.icon-btn .count-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  box-shadow: 0 0 0 2px var(--paper-0);
+}
+
+.count-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 .icon-btn .has-dot::after {
@@ -557,6 +586,10 @@ table {
 .account-menu__item svg {
   width: 15px;
   height: 15px;
+}
+
+.account-menu__item .count-badge {
+  margin-left: auto;
 }
 
 /* ---------- Page scaffolding ---------- */

@@ -58,6 +58,7 @@ const viewRole = computed<Role>(() => {
 const isAdmin = computed(() => viewRole.value === 'admin')
 const isTeacher = computed(() => viewRole.value === 'teacher')
 const isStudent = computed(() => viewRole.value === 'student')
+const currentAccountId = computed(() => decodeJwt(getToken())?.sub ?? '')
 
 const courseId = computed(() => String(route.params.courseId ?? ''))
 const course = ref<CourseDetailView | null>(null)
@@ -596,6 +597,13 @@ onMounted(load)
                   <strong>{{ teacher.username || teacher.account_id }}</strong>
                   <span>课程老师组</span>
                 </div>
+                <router-link
+                  v-if="teacher.account_id !== currentAccountId"
+                  class="chip"
+                  :to="{ path: '/messages', query: { peer: teacher.account_id } }"
+                >
+                  消息
+                </router-link>
               </div>
               <div v-if="course.teachers.length === 0" class="field-hint">暂无老师组信息</div>
             </div>

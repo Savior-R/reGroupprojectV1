@@ -282,7 +282,7 @@ onMounted(async () => {
         <section class="form-card">
           <div class="form-card__head">
             <span class="form-card__num">02</span>
-            <div><h2>学生范围</h2><p>选择课程面向的专业与结课日期；学生需在范围内才能加入。</p></div>
+            <div><h2>学生范围</h2><p>选择课程面向的专业与结课日期；专业范围用于课程分类与教师校验，学生可跨专业加入。</p></div>
           </div>
           <div class="form-card__body">
             <span class="label">专业范围 <span class="req">*</span></span>

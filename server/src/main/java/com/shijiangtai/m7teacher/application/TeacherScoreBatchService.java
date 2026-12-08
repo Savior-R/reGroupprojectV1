@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -22,6 +24,8 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class TeacherScoreBatchService {
+
+    private static final Logger log = LoggerFactory.getLogger(TeacherScoreBatchService.class);
 
     private static final int MAX_ROWS = 100;
 
@@ -76,10 +80,15 @@ public class TeacherScoreBatchService {
                 results.add(new BatchRowView(submissionId, false, null, null,
                         exception.code().name(), exception.getMessage()));
             } catch (RuntimeException exception) {
+                log.warn("Teacher score batch row failed submission={} cause={}",
+                        submissionId, exception.getClass().getSimpleName());
                 results.add(new BatchRowView(submissionId, false, null, null,
                         M7ErrorCode.INTERNAL_ERROR.name(), "保存失败，请重试"));
             }
         }
+        log.info("Teacher scores batch saved task={} teacher={} total={} success={} failed={}",
+                taskId, teacher.accountId().value(), results.size(), success,
+                results.size() - success);
         return new BatchSaveView(success, results.size() - success, results);
     }
 }

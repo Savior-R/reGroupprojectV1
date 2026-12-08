@@ -76,6 +76,9 @@ public class TrainingTemplateReconciler {
             publication.unpublish(reason, now);
             publicationRepository.save(publication);
             lifecycle.cancelPreparingSessions(publication.templateId(), now);
+            log.info("Training publication auto-unpublished publication={} template={} "
+                            + "reason={}",
+                    publication.id(), publication.templateId(), reason);
         } catch (RuntimeException exception) {
             log.warn("Failed to auto-unpublish publication {}", publication.id(), exception);
         }

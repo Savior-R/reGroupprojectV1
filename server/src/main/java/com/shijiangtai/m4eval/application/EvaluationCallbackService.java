@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class EvaluationCallbackService {
+
+    private static final Logger log = LoggerFactory.getLogger(EvaluationCallbackService.class);
 
     private final EvaluationRepository evaluationRepository;
     private final EvaluationJobRepository jobRepository;
@@ -79,6 +83,8 @@ public class EvaluationCallbackService {
         job.markRunning(now);
         evaluationRepository.save(evaluation);
         jobRepository.save(job);
+        log.info("evaluation_started evaluation={} job={} attempt={}",
+                evaluation.id(), job.id(), command.attempt());
         return accepted(evaluation);
     }
 
@@ -129,6 +135,8 @@ public class EvaluationCallbackService {
         evaluationRepository.save(evaluation);
         jobRepository.save(job);
         publishTerminal(evaluation, command.attempt());
+        log.info("evaluation_completed evaluation={} job={} attempt={} status={}",
+                evaluation.id(), job.id(), command.attempt(), evaluation.status());
         return accepted(evaluation);
     }
 
@@ -175,6 +183,9 @@ public class EvaluationCallbackService {
         evaluationRepository.save(evaluation);
         jobRepository.save(job);
         publishTerminal(evaluation, command.attempt());
+        log.warn("evaluation_failed evaluation={} job={} attempt={} status={} code={}",
+                evaluation.id(), job.id(), command.attempt(), evaluation.status(),
+                command.errorCode());
         return accepted(evaluation);
     }
 

@@ -2,3 +2,5 @@ spring:
   flyway:
     locations: classpath:db/migration,classpath:db/demo
     placeholder-replacement: false
+    # Demo 库可能已经执行过 V900+，新增的 V2x 迁移需允许乱序；生产不启用。
+    out-of-order: true

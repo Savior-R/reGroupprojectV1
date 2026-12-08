@@ -586,6 +586,10 @@
       height: 14px;
     }
 
+    .quick-link .count-badge {
+      margin-left: auto;
+    }
+
     @media (max-width: 1180px) {
       .home-grid {
         grid-template-columns: minmax(0, 1fr);

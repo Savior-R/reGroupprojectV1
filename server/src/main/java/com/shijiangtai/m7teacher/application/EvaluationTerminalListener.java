@@ -31,6 +31,8 @@ public class EvaluationTerminalListener {
         }
         try {
             finalScoreService.recompute(event.sourceId());
+            log.debug("M7 final score recomputed for evaluation {} submission {}",
+                    event.evaluationId(), event.sourceId());
         } catch (RuntimeException exception) {
             log.warn("M7 final-score recompute failed for evaluation {} submission {}: {}",
                     event.evaluationId(), event.sourceId(), exception.getMessage());

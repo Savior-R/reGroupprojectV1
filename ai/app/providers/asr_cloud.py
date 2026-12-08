@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import uuid
 from collections.abc import AsyncIterator, Callable
 from typing import Any
@@ -9,6 +10,8 @@ from typing import Any
 import websockets
 
 from app.providers.base import ASRChunk, ASRConfig, ProviderError
+
+logger = logging.getLogger(__name__)
 
 
 class ASRCloudProvider:
@@ -49,6 +52,12 @@ class ASRCloudProvider:
             await websocket.send(json.dumps(self._run_task(task_id, config)))
 
             await self._wait_for_started(websocket)
+            logger.info(
+                "asr_task_started provider=dashscope task_id=%s model=%s sample_rate=%s",
+                task_id,
+                config.model or self._model,
+                config.sample_rate,
+            )
             sender = asyncio.create_task(self._send_audio(websocket, audio, task_id))
             try:
                 async for raw in websocket:
@@ -61,9 +70,14 @@ class ASRCloudProvider:
                         if chunk is not None:
                             yield chunk
                     elif event == "task-finished":
+                        logger.debug("asr_task_finished task_id=%s", task_id)
                         break
                     elif event == "task-failed":
-                        raise self._task_failed(message)
+                        error = self._task_failed(message)
+                        logger.warning(
+                            "asr_task_failed task_id=%s code=%s", task_id, error.code
+                        )
+                        raise error
             finally:
                 await sender
 

@@ -10,6 +10,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -19,6 +21,8 @@ import tools.jackson.databind.ObjectMapper;
  * <p>appid / secret 只从服务端配置读取；access_token 用完即弃，不落库、不返回前端。
  */
 public class WeChatOAuthProvider implements OAuthProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(WeChatOAuthProvider.class);
 
     private static final String AUTHORIZE_ENDPOINT =
             "https://open.weixin.qq.com/connect/qrconnect";
@@ -65,21 +69,21 @@ public class WeChatOAuthProvider implements OAuthProvider {
 
     @Override
     public OAuthUserInfo exchange(String code) {
-        JsonNode token = readJson(ACCESS_TOKEN_ENDPOINT
+        JsonNode token = readJson("access_token", ACCESS_TOKEN_ENDPOINT
                 + "?appid=" + encode(appId)
                 + "&secret=" + encode(appSecret)
                 + "&code=" + encode(code)
                 + "&grant_type=authorization_code");
-        requireNoError(token);
+        requireNoError("access_token", token);
 
         String accessToken = text(token, "access_token");
         String openId = text(token, "openid");
         String unionId = optionalText(token, "unionid");
 
-        JsonNode profile = readJson(USERINFO_ENDPOINT
+        JsonNode profile = readJson("userinfo", USERINFO_ENDPOINT
                 + "?access_token=" + encode(accessToken)
                 + "&openid=" + encode(openId));
-        requireNoError(profile);
+        requireNoError("userinfo", profile);
 
         return new OAuthUserInfo(
                 OAuthIdentity.PROVIDER_WECHAT,
@@ -90,15 +94,17 @@ public class WeChatOAuthProvider implements OAuthProvider {
                 optionalText(profile, "headimgurl"));
     }
 
-    private void requireNoError(JsonNode node) {
+    private void requireNoError(String step, JsonNode node) {
         JsonNode errcode = node.get("errcode");
         if (errcode != null && errcode.asInt() != 0) {
+            log.warn("wechat_api_error step={} errcode={}", step, errcode.asInt());
             throw new OAuthRejectedException(
                     "微信返回错误 errcode=" + errcode.asInt() + " errmsg=" + optionalText(node, "errmsg"));
         }
     }
 
-    private JsonNode readJson(String url) {
+    private JsonNode readJson(String step, String url) {
+        long startedAt = System.nanoTime();
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                     .timeout(Duration.ofSeconds(8))
@@ -106,14 +112,22 @@ public class WeChatOAuthProvider implements OAuthProvider {
                     .build();
             HttpResponse<String> response =
                     http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
             if (response.statusCode() != 200) {
+                log.warn("wechat_api_call_failed step={} status={} duration_ms={}",
+                        step, response.statusCode(), elapsedMs);
                 throw new OAuthUnavailableException("微信接口返回 " + response.statusCode());
             }
+            log.debug("wechat_api_call step={} status={} duration_ms={}",
+                    step, response.statusCode(), elapsedMs);
             return json.readTree(response.body());
         } catch (IOException | InterruptedException e) {
             if (e instanceof InterruptedException) {
                 Thread.currentThread().interrupt();
             }
+            log.warn("wechat_api_call_failed step={} duration_ms={} cause={}",
+                    step, (System.nanoTime() - startedAt) / 1_000_000,
+                    e.getClass().getSimpleName());
             throw new OAuthUnavailableException("微信接口不可用", e);
         }
     }

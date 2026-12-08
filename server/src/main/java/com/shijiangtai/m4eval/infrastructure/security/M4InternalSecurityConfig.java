@@ -1,5 +1,7 @@
 package com.shijiangtai.m4eval.infrastructure.security;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,12 +21,19 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @EnableWebSecurity
 public class M4InternalSecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(M4InternalSecurityConfig.class);
+
     @Bean
     @org.springframework.core.annotation.Order(0)
     public SecurityFilterChain m4InternalSecurityFilterChain(
             HttpSecurity http,
             @Value("${m4.service-token:${AI_SERVICE_TOKEN:dev-service-token}}")
             String serviceToken) throws Exception {
+        if ("dev-service-token".equals(serviceToken)) {
+            log.warn("M4 内部服务令牌使用开发默认值：生产环境必须配置 M4_SERVICE_TOKEN");
+        } else {
+            log.info("M4 内部评测接口已启用：/internal/evaluations/** 需要服务令牌");
+        }
         http
                 .securityMatcher("/internal/evaluations/**")
                 .csrf(AbstractHttpConfigurer::disable)

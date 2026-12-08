@@ -92,7 +92,10 @@ public class SchoolApplicationService {
                 .ifPresent(other -> {
                     throw new DomainException(ErrorCode.VALIDATION_ERROR, "学校名称已存在");
                 });
-        return toView(organization.saveSchool(school.rename(newName, clock.instant())));
+        SchoolView view = toView(organization.saveSchool(school.rename(newName, clock.instant())));
+        log.info("学校信息更新成功 school_id={} account_id={}",
+                schoolId.value(), principal.accountId().value());
+        return view;
     }
 
     /** 管理员接口的统一前置校验：必须是管理员且已建校。 */

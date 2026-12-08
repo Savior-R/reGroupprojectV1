@@ -20,12 +20,17 @@ import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class TrainingMaterialServiceImpl implements TrainingMaterialService {
+
+    private static final Logger log = LoggerFactory.getLogger(TrainingMaterialServiceImpl.class);
+
     private static final String FREE_OBJECT_PREFIX = "training-materials/";
     private static final String TEMPLATE_OBJECT_PREFIX = "training-template-materials/";
     private static final int MAX_FILENAME_LENGTH = 255;
@@ -80,11 +85,15 @@ public class TrainingMaterialServiceImpl implements TrainingMaterialService {
         try {
             materialStorage.delete(material.objectKey());
         } catch (RuntimeException exception) {
+            log.warn("Training material storage delete failed material={} cause={}",
+                    materialId, exception.getClass().getSimpleName());
             throw new TrainingException(TrainingError.SERVICE_UNAVAILABLE,
                     "材料存储不可用", Map.of("material_id", materialId.toString()));
         }
         material.markDeleted();
         materialRepository.save(material);
+        log.info("Training material deleted material={} owner={}",
+                materialId, user.accountId().value());
     }
 
     private TrainingMaterialView upload(
@@ -127,6 +136,8 @@ public class TrainingMaterialServiceImpl implements TrainingMaterialService {
         try {
             materialStorage.put(objectKey, content, mime);
         } catch (RuntimeException exception) {
+            log.warn("Training material storage put failed material={} cause={}",
+                    materialId, exception.getClass().getSimpleName());
             throw new TrainingException(TrainingError.SERVICE_UNAVAILABLE,
                     "材料存储不可用", Map.of("field", "file"));
         }
@@ -144,6 +155,8 @@ public class TrainingMaterialServiceImpl implements TrainingMaterialService {
                 now,
                 now.plus(24, ChronoUnit.HOURS));
         materialRepository.save(material);
+        log.info("Training material uploaded material={} owner={} usage={} bytes={}",
+                materialId, user.accountId().value(), usage, content.length);
         return new TrainingMaterialView(
                 material.id(),
                 material.filename(),

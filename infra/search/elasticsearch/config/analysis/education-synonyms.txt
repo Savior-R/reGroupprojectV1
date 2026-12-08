@@ -1,0 +1,6 @@
+# M10 education-term synonyms (requirements M10 §4 rule 11 / FR-M10-04).
+# One synonym group per line; ES expands them at both index and query time.
+试讲,模拟授课,模拟教学
+结构化面试,教资面试,教师资格面试
+教案,教学设计
+课堂,教室,课堂环境

@@ -105,9 +105,11 @@ public class EmailCodeService {
 
         try {
             mailSender.send(email.value(), SUBJECT, body(code));
+            log.info("验证码邮件已发送 purpose={}", purpose);
         } catch (MailSender.MailSendException e) {
             // 邮件失败不改变账号状态，也不回滚已写入的验证码（重发即可）
-            log.warn("验证码邮件发送失败 email={}", email.value());
+            log.warn("验证码邮件发送失败 purpose={} cause={}",
+                    purpose, e.getClass().getSimpleName());
             throw new DomainException(ErrorCode.SERVICE_UNAVAILABLE, "邮件服务暂不可用，请稍后重试");
         }
     }
@@ -118,17 +120,20 @@ public class EmailCodeService {
         Optional<Instant> lastSent = authMethods.findLastCodeCreatedAt(email);
         if (lastSent.isPresent()
                 && lastSent.get().plus(config.resendInterval()).isAfter(now)) {
+            log.warn("验证码发送被限流 scope=resend_interval");
             throw new DomainException(ErrorCode.RATE_LIMITED, "发送过于频繁，请稍后再试");
         }
 
         if (authMethods.countCodesByEmailSince(email, now.minus(Duration.ofHours(1)))
                 >= config.emailHourlyLimit()) {
+            log.warn("验证码发送被限流 scope=email_hourly");
             throw new DomainException(ErrorCode.RATE_LIMITED, "该邮箱今日发送次数过多，请稍后再试");
         }
 
         if (ip != null && !ip.isBlank()
                 && authMethods.countCodesByIpSince(ip, now.minus(Duration.ofHours(1)))
                 >= config.ipHourlyLimit()) {
+            log.warn("验证码发送被限流 scope=ip_hourly");
             throw new DomainException(ErrorCode.RATE_LIMITED, "请求过于频繁，请稍后再试");
         }
     }
@@ -146,6 +151,7 @@ public class EmailCodeService {
 
         if (found.isEmpty()) {
             auditFailure(null, requestIp, userAgent, now);
+            log.warn("邮箱验证码登录失败 reason=account_not_found method=email");
             throw unauthorized();
         }
 
@@ -153,17 +159,20 @@ public class EmailCodeService {
                 .findLatestCode(email, EmailLoginCode.Purpose.LOGIN)
                 .orElseThrow(() -> {
                     auditFailure(found.orElse(null), requestIp, userAgent, now);
+                    log.warn("邮箱验证码登录失败 reason=code_missing method=email");
                     return unauthorized();
                 });
 
         if (!stored.isUsable(now, properties.emailCode().maxAttempts())) {
             auditFailure(found.orElse(null), requestIp, userAgent, now);
+            log.warn("邮箱验证码登录失败 reason=code_unusable method=email");
             throw unauthorized();
         }
 
         if (!stored.matchesHash(hasher.hash(email, code))) {
             authMethods.updateCode(stored.withFailedAttempt());
             auditFailure(found.orElse(null), requestIp, userAgent, now);
+            log.warn("邮箱验证码登录失败 reason=code_mismatch method=email");
             throw unauthorized();
         }
 
@@ -172,6 +181,7 @@ public class EmailCodeService {
         auditWriter.write(new AuthLoginEvent(
                 UUID.randomUUID(), account.id(), AuthLoginEvent.EventType.LOGIN,
                 AuthLoginEvent.LoginMethod.EMAIL, null, true, requestIp, userAgent, now));
+        log.info("邮箱验证码登录成功 account_id={} method=email", account.id().value());
         return authService.issue(account);
     }
 
@@ -186,6 +196,7 @@ public class EmailCodeService {
         Instant now = clock.instant();
         if (!passwordHasher.matches(currentPassword, account.passwordHash())) {
             auditBind(account, false, requestIp, userAgent, now);
+            log.warn("邮箱绑定失败 account_id={} reason=bad_password", account.id().value());
             throw unauthorized();
         }
 
@@ -195,16 +206,20 @@ public class EmailCodeService {
                 .findLatestCode(email.value(), EmailLoginCode.Purpose.BIND)
                 .orElseThrow(() -> {
                     auditBind(account, false, requestIp, userAgent, now);
+                    log.warn("邮箱绑定失败 account_id={} reason=code_missing",
+                            account.id().value());
                     return new DomainException(ErrorCode.UNAUTHORIZED, "验证码无效或已过期");
                 });
 
         if (!stored.isUsable(now, properties.emailCode().maxAttempts())) {
             auditBind(account, false, requestIp, userAgent, now);
+            log.warn("邮箱绑定失败 account_id={} reason=code_unusable", account.id().value());
             throw new DomainException(ErrorCode.UNAUTHORIZED, "验证码无效或已过期");
         }
         if (!stored.matchesHash(hasher.hash(email.value(), code))) {
             authMethods.updateCode(stored.withFailedAttempt());
             auditBind(account, false, requestIp, userAgent, now);
+            log.warn("邮箱绑定失败 account_id={} reason=code_mismatch", account.id().value());
             throw new DomainException(ErrorCode.UNAUTHORIZED, "验证码无效或已过期");
         }
 
@@ -213,12 +228,15 @@ public class EmailCodeService {
                 .filter(other -> !other.id().equals(account.id()))
                 .ifPresent(other -> {
                     auditBind(account, false, requestIp, userAgent, now);
+                    log.warn("邮箱绑定失败 account_id={} reason=email_taken",
+                            account.id().value());
                     throw new DomainException(ErrorCode.EMAIL_TAKEN, "该邮箱已被使用");
                 });
 
         authMethods.updateCode(stored.consume(now));
         accounts.save(account.bindVerifiedEmail(email, now));
         auditBind(account, true, requestIp, userAgent, now);
+        log.info("邮箱绑定成功 account_id={}", account.id().value());
     }
 
     /** 解绑邮箱：需当前密码；解绑后不能再用验证码登录。 */
@@ -229,16 +247,19 @@ public class EmailCodeService {
         Instant now = clock.instant();
         if (!passwordHasher.matches(currentPassword, account.passwordHash())) {
             auditUnbind(account, false, requestIp, userAgent, now);
+            log.warn("邮箱解绑失败 account_id={} reason=bad_password", account.id().value());
             throw unauthorized();
         }
         if (!account.canLoginByEmail()) {
             auditUnbind(account, false, requestIp, userAgent, now);
+            log.warn("邮箱解绑失败 account_id={} reason=not_bound", account.id().value());
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "尚未绑定邮箱");
         }
         // 密码恒存在，解绑邮箱不会使账号失去所有登录方式；如未来支持清空密码，
         // 此处需改为「至少保留一种登录方式」校验（FR-M1-11）。
         accounts.save(account.unbindEmail(now));
         auditUnbind(account, true, requestIp, userAgent, now);
+        log.info("邮箱解绑成功 account_id={}", account.id().value());
     }
 
     // ------------------------------------------------------------------ 内部

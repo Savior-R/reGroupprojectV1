@@ -50,31 +50,44 @@ public class TrainingCleanupServiceImpl implements TrainingCleanupService {
             recordRepository.save(record);
             eventPublisher.publishEvent(new TrainingRecordCleanupRequestedEvent(record.id()));
         }
+        if (!expired.isEmpty()) {
+            log.info("Training records expired count={}", expired.size());
+        }
     }
 
     @Override
     public void cleanupPendingRecords() {
+        int cleaned = 0;
         for (TrainingRecord record : recordRepository.listPendingDeletion(BATCH)) {
             try {
                 cleanupExecutor.cleanupRecord(record.id());
+                cleaned++;
             } catch (RuntimeException exception) {
                 log.warn("Retrying training record cleanup for {}", record.id(), exception);
             }
+        }
+        if (cleaned > 0) {
+            log.info("Training records cleaned count={}", cleaned);
         }
     }
 
     @Override
     public void expireUnusedMaterials() {
         Instant now = clock.now();
+        int expired = 0;
         for (TrainingMaterial material
                 : materialRepository.listExpiredUploaded(now, BATCH)) {
             try {
                 materialStorage.delete(material.objectKey());
                 material.markExpired();
                 materialRepository.save(material);
+                expired++;
             } catch (RuntimeException exception) {
                 log.warn("Retrying training material expiry for {}", material.id(), exception);
             }
+        }
+        if (expired > 0) {
+            log.info("Training materials expired count={}", expired);
         }
     }
 }

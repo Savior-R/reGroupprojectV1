@@ -19,6 +19,7 @@ import {
 import type { StudentResultDetail, StudentResultRow } from '../grading/api'
 import { formatScore, statusLabel } from '../grading/ui'
 import { ApiError } from '../../types/api'
+import { useChatStore } from '../../stores/chat'
 
 /**
  * Student workbench (prototype `student-home.html`, FD-03).
@@ -29,6 +30,7 @@ import { ApiError } from '../../types/api'
  * backend endpoint is introduced.
  */
 
+const chatStore = useChatStore()
 const loading = ref(true)
 const errorMessage = ref('')
 const errorCode = ref('')
@@ -630,6 +632,12 @@ onMounted(load)
             <div class="quick-links">
               <router-link class="quick-link" to="/student/tasks"><AppIcon name="clipboard" />我的任务</router-link>
               <router-link class="quick-link" to="/student/training"><AppIcon name="sparkles" />训练</router-link>
+              <router-link class="quick-link" to="/messages">
+                <AppIcon name="message" />消息
+                <span v-if="chatStore.messageUnread > 0" class="count-badge">
+                  {{ chatStore.messageUnread }}
+                </span>
+              </router-link>
               <router-link class="quick-link" to="/student/results"><AppIcon name="chart" />我的成绩</router-link>
               <router-link class="quick-link" to="/courses"><AppIcon name="book" />课程</router-link>
             </div>
