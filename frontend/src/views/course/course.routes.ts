@@ -16,10 +16,11 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '课程' },
   },
   {
+    // 静态段必须排在 `/courses/:courseId` 之前，避免 `new` 被当成 courseId。
     path: '/courses/new',
     name: 'course-create',
     component: () => import('./CourseCreatePage.vue'),
-    meta: { requiresAuth: true, roles: ['teacher'], layout: 'app', title: '创建课程' },
+    meta: { requiresAuth: true, layout: 'app', title: '创建课程' },
   },
   {
     path: '/courses/:courseId',
@@ -34,23 +35,23 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '课程老师组' },
   },
   {
-    path: '/teacher/courses/:courseId/students',
-    name: 'teacher-course-students',
+    path: '/courses/:courseId/students',
+    name: 'course-students',
     component: () => import('./CourseStudentsPage.vue'),
-    meta: {
-      requiresAuth: true,
-      roles: ['teacher', 'admin'],
-      layout: 'app',
-      title: '课程学生',
-    },
+    meta: { requiresAuth: true, layout: 'app', title: '课程学生' },
   },
   {
-    // 设计 09 §4.1 的规范路径是 /teacher/courses/:id/students；
-    // 旧路径保留重定向，避免已有链接与书签失效。
-    path: '/courses/:courseId/students',
-    redirect: (to) => ({
-      name: 'teacher-course-students',
-      params: { courseId: to.params.courseId },
-    }),
+    // 管理员课程详情（03 §4.7）。页面与路由都在 M2 范围内，
+    // 不放 `views/admin/**`、不改 `app/router.ts`，避免跨模块。
+    path: '/admin/courses/:courseId',
+    name: 'admin-course-detail',
+    component: () => import('./AdminCourseDetailPage.vue'),
+    meta: {
+      requiresAuth: true,
+      adminOnly: true,
+      requiresSchool: true,
+      layout: 'app',
+      title: '课程详情',
+    },
   },
 ]

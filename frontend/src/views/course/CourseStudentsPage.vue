@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import AppIcon from '../../components/common/AppIcon.vue'
-import AppDrawer from '../../components/common/AppDrawer.vue'
-import AppModal from '../../components/common/AppModal.vue'
-import AppPagination from '../../components/common/AppPagination.vue'
-import EmptyState from '../../components/common/EmptyState.vue'
-import ErrorState from '../../components/common/ErrorState.vue'
-import LoadingState from '../../components/common/LoadingState.vue'
+import {
+  ElAlert,
+  ElButton,
+  ElCard,
+  ElDrawer,
+  ElInput,
+  ElMessage,
+  ElMessageBox,
+  ElOption,
+  ElPagination,
+  ElSelect,
+  ElSwitch,
+  ElTable,
+  ElTableColumn,
+  ElTag,
+} from 'element-plus'
 import { ApiError } from '../../types/api'
 import {
   addStudentByAccount,
@@ -19,14 +27,17 @@ import {
 import type { BatchAddStudentsResult, CourseStudentView } from '../../api/courses'
 import { listPublicClasses } from '../../api/auth'
 import type { ClassView } from '../../api/auth'
-import { listCourseTasks } from '../../api/tasks'
-import type { TaskCardView } from '../../api/tasks'
-import { listGradingSubmissions } from '../grading/api'
-import type { GradingRow } from '../grading/api'
-import { formatScore, statusLabel } from '../grading/ui'
+import { getCourseStats } from '../../views/grading/api'
 import { useAuthStore } from '../../stores/auth'
 
-/** 课程学生名单：按班级批量加人（允许部分成功）、按账号单个加人、移出学生、查看历史。 */
+/**
+ * 课程学生名单（M2-F-02，原型 teacher-course-students.html）。
+ *
+ * 保留既有能力：按班级批量加人、按账号加人、移出、含历史成员、关键字筛选。
+ * 原型中的「候选学生多选」「待处理申请」「学生成绩明细」后端没有对应接口，
+ * 这里改为：班级分布按已加载名单统计、学生详情抽屉只展示基本信息并引导到
+ * 任务评分页查看成绩，不造假数据。课程平均分取 `GET /courses/{id}/stats`。
+ */
 
 /** 后端 `student_account_id` 是 UUID，先在本地拦一次，避免把随手输入的文本发到接口换回 400。 */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -42,8 +53,6 @@ const page = ref(1)
 const size = ref(20)
 const includeHistory = ref(false)
 const keyword = ref('')
-const classFilter = ref('')
-const statusFilter = ref<'' | CourseStudentView['status']>('active')
 const classId = ref('')
 const studentAccountId = ref('')
 const loading = ref(false)
@@ -51,18 +60,11 @@ const errorMessage = ref('')
 const batchResult = ref<BatchAddStudentsResult | null>(null)
 const classes = ref<ClassView[]>([])
 
-const isTeacher = computed(() => auth.accountType === 'TEACHER')
+const averageFinal = ref<number | null>(null)
+const statsLoading = ref(false)
 
-const addStudentVisible = ref(false)
-const addSubmitting = ref(false)
-const removeTarget = ref<CourseStudentView | null>(null)
-const removeSubmitting = ref(false)
-
-const gradeDrawer = ref(false)
-const gradeStudent = ref<CourseStudentView | null>(null)
-const gradeLoading = ref(false)
-const gradeError = ref('')
-const gradeRows = ref<Array<{ task: TaskCardView; row: GradingRow }>>([])
+const drawerVisible = ref(false)
+const selected = ref<CourseStudentView | null>(null)
 
 const METHOD_LABELS: Record<CourseStudentView['join_method'], string> = {
   self: '自主加入',
@@ -77,54 +79,36 @@ const STATUS_LABELS: Record<CourseStudentView['status'], string> = {
   removed: '已移出',
 }
 
-const activeCount = computed(() => students.value.filter((student) => student.status === 'active').length)
-const classNames = computed(() => {
-  const names = new Set<string>()
-  for (const student of students.value) {
-    if (student.class_name) {
-      names.add(student.class_name)
-    }
-  }
-  return [...names]
-})
+/** 班级分布按当前已加载页统计；后端没有课程-班级分布接口，这里如实标注口径。 */
 const classDistribution = computed(() => {
   const counts = new Map<string, number>()
   for (const student of students.value) {
-    if (student.status !== 'active') {
+    if (student.status !== 'active' || !student.class_name) {
       continue
     }
-    const name = student.class_name || '未绑定班级'
-    counts.set(name, (counts.get(name) ?? 0) + 1)
+    counts.set(student.class_name, (counts.get(student.class_name) ?? 0) + 1)
   }
   return [...counts.entries()].map(([name, count]) => ({ name, count }))
 })
 
+const classCount = computed(() => classDistribution.value.length)
+
 function formatDate(value: string | null): string {
-  return value ? new Date(value).toLocaleDateString('zh-CN') : '—'
+  return value ? new Date(value).toLocaleString() : '—'
 }
 
-/** 当前页内的关键字 / 班级 / 状态筛选。 */
+/** 当前页内的关键字筛选：匹配姓名 / 账号 ID / 班级名。 */
 const displayedStudents = computed(() => {
   const text = keyword.value.trim().toLowerCase()
-  return students.value.filter((student) => {
-    const matchesKeyword =
-      !text ||
-      [student.username, student.account_id, student.class_name]
-        .filter(Boolean)
-        .some((field) => String(field).toLowerCase().includes(text))
-    const matchesClass = !classFilter.value || student.class_name === classFilter.value
-    const matchesStatus = !statusFilter.value || student.status === statusFilter.value
-    return matchesKeyword && matchesClass && matchesStatus
-  })
+  if (!text) {
+    return students.value
+  }
+  return students.value.filter((student) =>
+    [student.username, student.account_id, student.class_name]
+      .filter(Boolean)
+      .some((field) => String(field).toLowerCase().includes(text)),
+  )
 })
-
-function statusBadge(status: CourseStudentView['status']): string {
-  return status === 'active' ? 'badge badge--success' : 'badge badge--outline'
-}
-
-function avatarTone(index: number): string {
-  return ['avatar--cinnabar', 'avatar--gold', 'avatar--blue', 'avatar--ink'][index % 4]
-}
 
 async function load(): Promise<void> {
   loading.value = true
@@ -144,6 +128,18 @@ async function load(): Promise<void> {
   }
 }
 
+async function loadStats(): Promise<void> {
+  statsLoading.value = true
+  try {
+    const stats = await getCourseStats(courseId)
+    averageFinal.value = stats.summary.average_final
+  } catch {
+    averageFinal.value = null
+  } finally {
+    statsLoading.value = false
+  }
+}
+
 async function addByClass(): Promise<void> {
   const value = classId.value.trim()
   if (!value) {
@@ -156,7 +152,6 @@ async function addByClass(): Promise<void> {
       `批量加人完成：成功 ${batchResult.value.success}，跳过 ${batchResult.value.skipped}`,
     )
     classId.value = ''
-    addStudentVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '批量加人失败')
@@ -173,91 +168,47 @@ async function addByAccount(): Promise<void> {
     ElMessage.warning('账号 ID 需为 UUID 格式，例如 00000000-0000-0000-0000-000000000020')
     return
   }
-  addSubmitting.value = true
   try {
     await addStudentByAccount(courseId, value)
     ElMessage.success('已加入学生')
     studentAccountId.value = ''
-    addStudentVisible.value = false
     await load()
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '添加学生失败')
-  } finally {
-    addSubmitting.value = false
   }
 }
 
-function openRemove(student: CourseStudentView): void {
-  removeTarget.value = student
-}
-
-async function confirmRemove(): Promise<void> {
-  const target = removeTarget.value
-  if (!target) {
+async function remove(student: CourseStudentView): Promise<void> {
+  try {
+    await ElMessageBox.confirm(
+      `确认将「${student.username || student.account_id}」移出课程？移出后保留历史，学生可重新加入。`,
+      '移出学生',
+      { type: 'warning' },
+    )
+  } catch {
     return
   }
-  removeSubmitting.value = true
   try {
-    await removeStudent(courseId, target.account_id)
+    await removeStudent(courseId, student.account_id)
     ElMessage.success('已移出学生')
-    removeTarget.value = null
     await load()
   } catch (error) {
     ElMessage.error(error instanceof ApiError ? error.message : '移出学生失败')
-  } finally {
-    removeSubmitting.value = false
   }
+}
+
+function openDetail(student: CourseStudentView): void {
+  selected.value = student
+  drawerVisible.value = true
+}
+
+function openGrading(): void {
+  void router.push(`/teacher/courses/${courseId}/tasks`)
 }
 
 function onPageChange(next: number): void {
   page.value = next
   void load()
-}
-
-async function openGrades(student: CourseStudentView): Promise<void> {
-  gradeStudent.value = student
-  gradeDrawer.value = true
-  gradeLoading.value = true
-  gradeError.value = ''
-  gradeRows.value = []
-  try {
-    const taskPage = await listCourseTasks(courseId, { size: 50 })
-    const tasks = taskPage.items.filter((task) => task.status !== 'deleted')
-    const collected: Array<{ task: TaskCardView; row: GradingRow }> = []
-    let cursor = 0
-
-    async function worker(): Promise<void> {
-      while (cursor < tasks.length) {
-        const task = tasks[cursor]
-        cursor += 1
-        try {
-          const response = await listGradingSubmissions(task.task_id, {
-            keyword: student.username || student.account_id,
-            size: 100,
-          })
-          const row = response.items.find(
-            (item) => item.student_account_id === student.account_id,
-          )
-          if (row?.submission_id) {
-            collected.push({ task, row })
-          }
-        } catch {
-          // A single task outside the teacher's scope must not blank the drawer.
-        }
-      }
-    }
-
-    await Promise.all(
-      Array.from({ length: Math.min(4, tasks.length) }, () => worker()),
-    )
-    gradeRows.value = collected.sort((a, b) => a.task.topic.localeCompare(b.task.topic, 'zh-CN'))
-  } catch (error) {
-    gradeError.value = error instanceof ApiError
-      ? `${error.message}（${error.code}）`
-      : '学生成绩加载失败'
-  } finally {
-    gradeLoading.value = false
-  }
 }
 
 /** 本校班级下拉：M1 公开接口只返回启用中的班级，避免手填 UUID 填错。 */
@@ -277,324 +228,353 @@ function classLabel(item: ClassView): string {
   return `${prefix}${item.grade} ${item.name}`
 }
 
-function setStatusFilter(value: string): void {
-  statusFilter.value = value as '' | CourseStudentView['status']
-}
-
 onMounted(() => {
   void load()
+  void loadStats()
   void loadClasses()
 })
 </script>
 
 <template>
-  <div class="page">
-    <header class="page-head">
-      <div class="page-head__main">
-        <p class="eyebrow">COURSE STUDENTS / 课程学生</p>
-        <h1 class="page-title">学生管理</h1>
-        <p class="page-lead">{{ total }} 名在课学生 · {{ classNames.length }} 个班级。可查看学生课程概览、添加学生或移出课程。</p>
-      </div>
-      <div class="head-actions">
-        <button type="button" class="btn btn--secondary" @click="router.push(`/courses/${courseId}`)">
-          <AppIcon name="arrow-left" />返回课程
-        </button>
-        <button type="button" class="btn btn--primary" @click="addStudentVisible = true">
-          <AppIcon name="plus" />添加学生
-        </button>
-      </div>
-    </header>
-
-    <div class="stat-strip students-stat-strip">
-      <div class="stat"><div class="stat__label">在课学生</div><div class="stat__value">{{ activeCount }}</div><div class="stat__meta">{{ classNames.length }} 个班级</div></div>
-      <div class="stat"><div class="stat__label">已绑定班级</div><div class="stat__value">{{ students.filter((student) => student.class_id).length }}</div><div class="stat__meta">按班级加入</div></div>
-      <div class="stat"><div class="stat__label">历史成员</div><div class="stat__value">{{ students.filter((student) => student.status !== 'active').length }}</div><div class="stat__meta">已移出课程</div></div>
-      <div class="stat"><div class="stat__label">当前页展示</div><div class="stat__value">{{ displayedStudents.length }}</div><div class="stat__meta">共 {{ total }} 条</div></div>
-    </div>
-
-    <div class="students-layout">
-      <div class="students-main">
-        <div class="card">
-          <div class="card-head">
-            <div class="card-head__main">
-              <h2 class="card-title">在课学生</h2>
-              <p class="card-sub">只显示本课程学生；可搜索、筛选与查看成绩</p>
-            </div>
-            <span class="badge">{{ total }} 名学生</span>
-          </div>
-          <div class="student-toolbar">
-            <label class="input-affix">
-              <AppIcon name="search" />
-              <input v-model="keyword" class="input" type="search" placeholder="搜索姓名 / 账号 / 班级" aria-label="搜索学生">
-            </label>
-            <select v-model="classFilter" class="select" aria-label="班级筛选">
-              <option value="">全部班级</option>
-              <option v-for="name in classNames" :key="name" :value="name">{{ name }}</option>
-            </select>
-            <select :value="statusFilter" class="select" aria-label="状态筛选" @change="setStatusFilter(($event.target as HTMLSelectElement).value)">
-              <option value="">全部状态</option>
-              <option value="active">在课</option>
-              <option value="left">已退出</option>
-              <option value="removed">已移出</option>
-            </select>
-            <span class="filters__spacer"></span>
-            <label class="check-row student-history-toggle">
-              <input v-model="includeHistory" type="checkbox" hidden @change="load">
-              <span class="check-box"><AppIcon name="check" /></span>
-              <span>含历史成员</span>
-            </label>
-          </div>
-
-          <div v-if="batchResult" class="alert alert--info batch-alert">
-            <AppIcon name="info" />
-            <div>
-              <div class="alert__title">本次共 {{ batchResult.total }} 人：成功 {{ batchResult.success }}，跳过 {{ batchResult.skipped }}</div>
-              <p v-for="item in batchResult.errors" :key="item.account_id">{{ item.account_id }}：{{ item.reason }}</p>
-            </div>
-          </div>
-
-          <ErrorState v-if="errorMessage" title="学生名单加载失败" :message="errorMessage" @retry="load" />
-          <LoadingState v-else-if="loading" text="正在加载学生名单…" inline />
-          <EmptyState v-else-if="displayedStudents.length === 0" description="当前筛选下没有学生" icon="users" />
-          <template v-else>
-            <div class="table-wrap">
-              <table class="table">
-                <thead>
-                  <tr><th>学生</th><th>班级</th><th>加入方式</th><th>加入时间</th><th>状态</th><th class="actions">操作</th></tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(student, index) in displayedStudents" :key="student.account_id">
-                    <td>
-                      <div class="student-cell">
-                        <span class="avatar avatar--sm" :class="avatarTone(index)">{{ (student.username || '?').slice(0, 1) }}</span>
-                        <div class="student-cell__main">
-                          <strong>{{ student.username || student.account_id }}</strong>
-                          <span class="mono">{{ student.account_id }}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td>{{ student.class_name || '—' }}</td>
-                    <td>{{ METHOD_LABELS[student.join_method] }}</td>
-                    <td class="xs faint">{{ formatDate(student.joined_at) }}</td>
-                    <td><span :class="statusBadge(student.status)">{{ STATUS_LABELS[student.status] }}</span></td>
-                    <td class="actions">
-                      <router-link
-                        v-if="student.status === 'active'"
-                        class="btn btn--ghost btn--xs"
-                        :to="{ path: '/messages', query: { peer: student.account_id } }"
-                      >
-                        消息
-                      </router-link>
-                      <button v-if="isTeacher" type="button" class="btn btn--ghost btn--xs" @click="openGrades(student)">详情</button>
-                      <button v-if="student.status === 'active'" type="button" class="btn btn--ghost btn--xs action-danger" @click="openRemove(student)">移出</button>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="list-foot">
-              <span class="list-foot__info">共 {{ total }} 名学生 · 显示 {{ displayedStudents.length }} 条</span>
-              <AppPagination
-                v-model:page="page"
-                :page-size="size"
-                :total="total"
-                label="课程学生分页"
-                @update:page="onPageChange"
-              />
-            </div>
-          </template>
+  <div class="course-students">
+    <ElCard>
+      <template #header>
+        <div class="course-students__header">
+          <h1>学生管理</h1>
+          <ElButton @click="router.push(`/courses/${courseId}`)">返回课程</ElButton>
         </div>
-
-        <div class="alert alert--note">
-          <AppIcon name="info" />
-          <div><span>添加学生只对当前课程生效；移出课程不会删除学生账号与历史提交。</span></div>
-        </div>
-      </div>
-
-      <aside class="side-stack">
-        <section class="side-card">
-          <div class="card-head">
-            <div class="card-head__main"><h2 class="card-title">班级分布</h2><p class="card-sub">课程学生来源</p></div>
-            <span class="badge">{{ classDistribution.length }} 个班级</span>
-          </div>
-          <div class="card-body">
-            <div v-if="classDistribution.length === 0" class="field-hint">暂无班级分布数据。</div>
-            <div v-else class="class-dist">
-              <div v-for="row in classDistribution" :key="row.name" class="class-dist__row">
-                <span>{{ row.name }}</span><strong>{{ row.count }} 人</strong>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="side-card">
-          <div class="card-head">
-            <div class="card-head__main"><h2 class="card-title">操作提示</h2></div>
-          </div>
-          <div class="card-body side-tips">
-            <span>· 移出课程只解除本课程关系；学生账号与其他课程不受影响。</span>
-            <span>· 已提交的任务、录像与报告按保留规则只读保留。</span>
-            <span>· 添加学生只显示本校学生；学生可跨专业加入。</span>
-          </div>
-        </section>
-      </aside>
-    </div>
-
-    <AppModal v-model="addStudentVisible" title="添加学生" subtitle="按班级批量加入，或按学生账号 ID 单个加入">
-      <div class="add-student-form">
-        <label class="field">
-          <span class="label">按班级加入</span>
-          <select v-model="classId" class="select">
-            <option value="">选择班级</option>
-            <option v-for="item in classes" :key="item.id" :value="item.id">{{ classLabel(item) }}</option>
-          </select>
-        </label>
-        <button type="button" class="btn btn--secondary btn--sm" @click="addByClass">按班级加人</button>
-        <hr class="ink-rule">
-        <label class="field">
-          <span class="label">按账号加入</span>
-          <input v-model="studentAccountId" class="input" placeholder="学生账号 ID（UUID）">
-        </label>
-        <button type="button" class="btn btn--primary btn--sm" :disabled="addSubmitting" @click="addByAccount">
-          <AppIcon name="plus" />{{ addSubmitting ? '添加中…' : '按账号加人' }}
-        </button>
-      </div>
-      <template #footer>
-        <button type="button" class="btn btn--secondary" @click="addStudentVisible = false">关闭</button>
       </template>
-    </AppModal>
 
-    <AppModal
-      :model-value="removeTarget !== null"
-      title="移出课程"
-      subtitle="只解除本课程关系，不删除学生账号"
-      @update:model-value="removeTarget = null"
-    >
-      <div class="alert alert--danger">
-        <AppIcon name="alert-triangle" />
-        <div>将「<strong>{{ removeTarget?.username || removeTarget?.account_id }}</strong>」移出课程后，该学生不能再进入本课程；历史提交、录像与报告按保留规则只读保留。</div>
-      </div>
-      <template #footer>
-        <button type="button" class="btn btn--secondary" @click="removeTarget = null">取消</button>
-        <button type="button" class="btn btn--danger-solid" :disabled="removeSubmitting" @click="confirmRemove">
-          {{ removeSubmitting ? '移出中…' : '移出课程' }}
-        </button>
-      </template>
-    </AppModal>
-
-    <AppDrawer
-      v-model="gradeDrawer"
-      title="学生详情"
-      subtitle="课程内表现 · 只读"
-    >
-      <div v-if="gradeStudent" class="student-profile">
-        <span class="avatar avatar--lg avatar--cinnabar">{{ (gradeStudent.username || '?').slice(0, 1) }}</span>
-        <div class="student-profile__main">
-          <strong>{{ gradeStudent.username || gradeStudent.account_id }}</strong>
-          <span>{{ gradeStudent.class_name || '未绑定班级' }}</span>
+      <div class="course-students__stats">
+        <div class="course-students__stat">
+          <span class="course-students__stat-value">{{ total }}</span>
+          <span class="course-students__stat-label">在课学生</span>
         </div>
-        <span :class="statusBadge(gradeStudent.status)">{{ STATUS_LABELS[gradeStudent.status] }}</span>
-      </div>
-
-      <div class="drawer-section">
-        <h3>任务成绩</h3>
-        <p v-if="gradeLoading" class="field-hint">正在汇总该学生的课程任务成绩…</p>
-        <div v-else-if="gradeError" class="alert alert--danger"><AppIcon name="alert-triangle" /><span>{{ gradeError }}</span></div>
-        <EmptyState v-else-if="gradeRows.length === 0" description="该学生暂无已提交任务成绩" icon="chart" />
-        <div v-else class="table-wrap">
-          <table class="table table--compact">
-            <thead><tr><th>任务</th><th class="num">AI</th><th class="num">教师</th><th class="num">最终</th><th>状态</th></tr></thead>
-            <tbody>
-              <tr v-for="item in gradeRows" :key="item.task.task_id">
-                <td>{{ item.task.topic }}</td>
-                <td class="num">{{ formatScore(item.row.final?.ai_total ?? null) }}</td>
-                <td class="num">{{ formatScore(item.row.final?.teacher_total ?? null) }}</td>
-                <td class="num">{{ formatScore(item.row.final?.final_total ?? null) }}</td>
-                <td>{{ statusLabel(item.row.final?.status ?? null) }}</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="course-students__stat">
+          <span class="course-students__stat-value">{{ classCount }}</span>
+          <span class="course-students__stat-label">班级数（按已加载名单）</span>
+        </div>
+        <div class="course-students__stat">
+          <span class="course-students__stat-value">
+            {{ statsLoading ? '…' : averageFinal === null ? '—' : averageFinal.toFixed(1) }}
+          </span>
+          <span class="course-students__stat-label">课程平均分</span>
         </div>
       </div>
-      <p class="field-hint drawer-note">仅显示该学生已提交的任务；未完成评分的任务不显示最终分。</p>
-      <template #footer>
-        <button type="button" class="btn btn--secondary" @click="gradeDrawer = false">关闭</button>
-        <button
-          v-if="gradeStudent"
-          type="button"
-          class="btn btn--primary"
-          @click="router.push(`/teacher/courses/${courseId}/tasks`)"
+
+      <div class="course-students__toolbar">
+        <ElSelect
+          v-model="classId"
+          filterable
+          clearable
+          placeholder="选择班级批量加人"
+          class="course-students__input"
         >
-          <AppIcon name="chart" />查看课程任务
-        </button>
-      </template>
-    </AppDrawer>
+          <ElOption
+            v-for="item in classes"
+            :key="item.id"
+            :label="classLabel(item)"
+            :value="item.id"
+          />
+        </ElSelect>
+        <ElButton @click="addByClass">按班级加人</ElButton>
+        <ElInput v-model="studentAccountId" placeholder="学生账号 ID（UUID）" class="course-students__input" />
+        <ElButton @click="addByAccount">按账号加人</ElButton>
+        <ElInput
+          v-model="keyword"
+          clearable
+          placeholder="按姓名 / 账号 / 班级筛选"
+          class="course-students__input"
+        />
+        <ElSwitch v-model="includeHistory" active-text="含历史成员" @change="load" />
+      </div>
+
+      <ElAlert
+        v-if="batchResult"
+        class="course-students__batch"
+        type="info"
+        :closable="true"
+        :title="`本次共 ${batchResult.total} 人：成功 ${batchResult.success}，跳过 ${batchResult.skipped}`"
+      >
+        <p v-for="item in batchResult.errors" :key="item.account_id">
+          {{ item.account_id }}：{{ item.reason }}
+        </p>
+      </ElAlert>
+
+      <ElAlert v-if="errorMessage" type="error" :closable="false" show-icon :title="errorMessage" />
+      <p v-else-if="loading">加载中…</p>
+
+      <div v-else class="course-students__body">
+        <ElTable :data="displayedStudents" row-key="account_id" stripe>
+          <ElTableColumn prop="username" label="学生" min-width="140">
+            <template #default="{ row }">{{ row.username || row.account_id }}</template>
+          </ElTableColumn>
+          <ElTableColumn prop="account_id" label="账号 ID" min-width="240" />
+          <ElTableColumn label="班级" min-width="140">
+            <template #default="{ row }">{{ row.class_name || '—' }}</template>
+          </ElTableColumn>
+          <ElTableColumn label="加入方式" width="110">
+            <template #default="{ row }">{{ METHOD_LABELS[row.join_method as CourseStudentView['join_method']] }}</template>
+          </ElTableColumn>
+          <ElTableColumn label="状态" width="100">
+            <template #default="{ row }">
+              <ElTag :type="row.status === 'active' ? 'success' : 'info'" size="small">
+                {{ STATUS_LABELS[row.status as CourseStudentView['status']] }}
+              </ElTag>
+            </template>
+          </ElTableColumn>
+          <ElTableColumn label="加入时间" width="170">
+            <template #default="{ row }">{{ formatDate(row.joined_at) }}</template>
+          </ElTableColumn>
+          <ElTableColumn label="操作" width="190">
+            <template #default="{ row }">
+              <ElButton link type="primary" @click="openDetail(row as CourseStudentView)">详情</ElButton>
+              <ElButton
+                v-if="row.status === 'active'"
+                link
+                type="primary"
+                @click="router.push({ path: '/messages', query: { peer: row.account_id } })"
+              >
+                消息
+              </ElButton>
+              <ElButton
+                v-if="row.status === 'active'"
+                link
+                type="danger"
+                @click="remove(row as CourseStudentView)"
+              >
+                移出
+              </ElButton>
+            </template>
+          </ElTableColumn>
+        </ElTable>
+
+        <ElPagination
+          class="course-students__pagination"
+          layout="prev, pager, next, total"
+          :current-page="page"
+          :page-size="size"
+          :total="total"
+          @current-change="onPageChange"
+        />
+
+        <aside class="course-students__side">
+          <ElCard>
+            <template #header>
+              <h2>班级分布</h2>
+              <p class="course-students__hint">课程学生来源 · 按已加载名单统计</p>
+            </template>
+            <div v-for="item in classDistribution" :key="item.name" class="course-students__dist">
+              <span>{{ item.name }}</span>
+              <strong>{{ item.count }} 人</strong>
+            </div>
+            <p v-if="classDistribution.length === 0" class="course-students__hint">暂无班级数据。</p>
+          </ElCard>
+
+          <ElCard>
+            <template #header>
+              <h2>操作说明</h2>
+            </template>
+            <p class="course-students__hint">移出只解除本课程关系；已提交任务、录像与报告只读保留。</p>
+            <p class="course-students__hint">添加只显示本校学生；学生可跨专业加入。</p>
+            <p class="course-students__hint">学生个人成绩明细请在任务评分页查看。</p>
+            <ElButton class="course-students__side-btn" text type="primary" @click="openGrading">
+              前往任务评分
+            </ElButton>
+          </ElCard>
+        </aside>
+      </div>
+    </ElCard>
+
+    <ElDrawer v-model="drawerVisible" title="学生详情" size="400px">
+      <div v-if="selected" class="course-students__drawer">
+        <div class="course-students__drawer-head">
+          <span class="course-students__avatar">
+            {{ (selected.username || selected.account_id).slice(0, 1) }}
+          </span>
+          <div>
+            <strong>{{ selected.username || selected.account_id }}</strong>
+            <p class="course-students__hint">
+              {{ selected.class_name || '未绑定班级' }} · {{ selected.account_id }}
+            </p>
+          </div>
+          <ElTag size="small" :type="selected.status === 'active' ? 'success' : 'info'">
+            {{ STATUS_LABELS[selected.status] }}
+          </ElTag>
+        </div>
+        <dl class="course-students__facts">
+          <div><dt>加入方式</dt><dd>{{ METHOD_LABELS[selected.join_method] }}</dd></div>
+          <div><dt>加入时间</dt><dd>{{ formatDate(selected.joined_at) }}</dd></div>
+          <div><dt>退出时间</dt><dd>{{ formatDate(selected.left_at) }}</dd></div>
+        </dl>
+        <ElAlert
+          type="info"
+          :closable="false"
+          title="教师只能查看本课程内学生的成绩与提交；个人成绩明细请前往任务评分页查看。"
+        />
+        <ElButton type="primary" plain @click="openGrading">前往任务评分</ElButton>
+      </div>
+    </ElDrawer>
   </div>
 </template>
 
-<style scoped src="../../styles/pages/teacher-course-students.css"></style>
-
 <style scoped>
-.students-stat-strip {
-  margin-bottom: 22px;
+.course-students {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px;
 }
 
-.student-history-toggle {
-  white-space: nowrap;
-}
-
-.batch-alert {
-  margin: 12px 0;
-}
-
-.side-tips {
-  display: grid;
-  gap: 7px;
-  color: var(--text-3);
-  font-size: 9.5px;
-  line-height: 1.6;
-}
-
-.add-student-form {
-  display: grid;
+.course-students__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
-.drawer-note {
-  margin-top: 14px;
+.course-students__header h1 {
+  margin: 0;
+  font-size: 20px;
 }
 
-.student-profile {
+.course-students__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--el-fill-color-light);
+  border-radius: 6px;
+}
+
+.course-students__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.course-students__stat-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.course-students__stat-label {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.course-students__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.course-students__input {
+  max-width: 280px;
+}
+
+.course-students__batch {
+  margin-bottom: 16px;
+}
+
+.course-students__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 16px;
+  align-items: start;
+}
+
+.course-students__pagination {
+  grid-column: 1;
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+
+.course-students__side {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.course-students__side h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.course-students__hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.course-students__dist {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+
+.course-students__side-btn {
+  margin-top: 8px;
+}
+
+.course-students__drawer-head {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
 }
 
-.student-profile__main {
-  display: grid;
-  flex: 1;
-  gap: 3px;
+.course-students__drawer-head strong {
+  font-size: 16px;
 }
 
-.student-profile__main strong {
-  color: var(--text);
-  font-family: var(--font-serif);
-  font-size: 18px;
-}
-
-.student-profile__main span {
-  color: var(--text-3);
-  font-size: 10px;
-}
-
-.drawer-section {
-  margin-top: 18px;
-}
-
-.drawer-section h3 {
-  margin-bottom: 10px;
+.course-students__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--el-fill-color);
   font-size: 15px;
+}
+
+.course-students__facts {
+  margin: 0 0 16px;
+}
+
+.course-students__facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+
+.course-students__facts dt {
+  opacity: 0.7;
+}
+
+.course-students__facts dd {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .course-students__body {
+    grid-template-columns: 1fr;
+  }
+
+  .course-students__side {
+    grid-column: 1;
+    grid-row: auto;
+  }
 }
 </style>

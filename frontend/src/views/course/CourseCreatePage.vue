@@ -1,168 +1,73 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import AppIcon from '../../components/common/AppIcon.vue'
-import AppModal from '../../components/common/AppModal.vue'
-import { createCourse, listTeacherCandidates } from '../../api/courses'
-import type { TeacherBrief } from '../../api/courses'
-import { listPublicMajors, me } from '../../api/auth'
-import type { AccountView, MajorView } from '../../api/auth'
+import {
+  ElAlert,
+  ElButton,
+  ElCard,
+  ElDatePicker,
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElMessage,
+  ElOption,
+  ElSelect,
+} from 'element-plus'
+import { addTeacher, createCourse } from '../../api/courses'
+import type { CourseDetailView } from '../../api/courses'
+import { listPublicMajors } from '../../api/auth'
+import type { MajorView } from '../../api/auth'
 import { useAuthStore } from '../../stores/auth'
 import { ApiError } from '../../types/api'
 
 /**
- * Independent course-create page (03 §4.7, 09 §4.1), laid out from
- * `teacher-course-create.html`.
+ * 独立创建课程页（M2-F-01，原型 teacher-course-create.html，布局 B）。
  *
- * The backend `POST /courses` contract accepts name, code, description, major
- * scope, teacher group and optional end date; the creator is inserted into
- * `course_teachers` as the first active teacher.
+ * 契约边界：`POST /courses` 只接受 `{name, major_ids, end_at}`，创建者自动成为
+ * owner，学校与专业范围创建后不可改。原型中的课程代码 / 学期 / 简介 / 加入方式
+ * 后端没有对应字段，本页不渲染，避免造假数据。
+ *
+ * 老师组：后端没有教师检索接口（只有管理员的 `/admin/teachers`），因此额外成员
+ * 按仓库既有做法输入教师账号 UUID，创建成功后调用 `POST /courses/{id}/teachers`。
  */
 
 const router = useRouter()
 const auth = useAuthStore()
 
-const form = reactive({
-  name: '',
-  code: '',
-  description: '',
-  majorIds: [] as string[],
-  teacherIds: [] as string[],
-  endAt: '',
-})
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const account = ref<AccountView | null>(null)
-const majors = ref<MajorView[]>([])
-const teacherCandidates = ref<TeacherBrief[]>([])
-const selectedTeacherId = ref('')
-const loadingCandidates = ref(false)
-const candidateError = ref('')
-const loadingMajors = ref(false)
-const majorsError = ref('')
+const name = ref('')
+const majorIds = ref<string[]>([])
+const endAt = ref('')
+const teacherIds = ref<string[]>([])
+const teacherInput = ref('')
 const submitting = ref(false)
 const errorMessage = ref('')
-const fieldErrors = ref<string[]>([])
 const confirmVisible = ref(false)
 
-const selectedMajors = computed(() =>
-  majors.value.filter((major) => form.majorIds.includes(major.id)),
+const majors = ref<MajorView[]>([])
+const majorsLoading = ref(false)
+const majorsError = ref('')
+
+const ownerId = computed(() => auth.accountId || '—')
+
+const majorNames = computed(() =>
+  majorIds.value
+    .map((id) => majors.value.find((major) => major.id === id)?.name || id)
+    .join('、'),
 )
 
-const availableTeachers = computed(() =>
-  teacherCandidates.value.filter(
-    (teacher) =>
-      teacher.account_id !== account.value?.account_id &&
-      !form.teacherIds.includes(teacher.account_id),
-  ),
-)
+const teacherCount = computed(() => teacherIds.value.length + 1)
 
-const selectedTeachers = computed(() =>
-  teacherCandidates.value.filter((teacher) => form.teacherIds.includes(teacher.account_id)),
-)
-
-const canSubmit = computed(() => form.name.trim().length > 0 && form.majorIds.length > 0)
-
-function majorNames(): string {
-  return selectedMajors.value.map((major) => major.name).join('、') || '未选择'
-}
-
-function teacherNames(): string {
-  const names = [account.value?.username ?? '当前教师']
-  for (const teacher of selectedTeachers.value) {
-    if (teacher.username) {
-      names.push(teacher.username)
-    }
-  }
-  return names.join('、')
-}
-
-function toggleMajor(id: string): void {
-  const index = form.majorIds.indexOf(id)
-  if (index >= 0) {
-    form.majorIds.splice(index, 1)
-  } else {
-    form.majorIds.push(id)
-  }
-}
-
-async function loadTeacherCandidates(): Promise<void> {
-  if (form.majorIds.length === 0) {
-    teacherCandidates.value = []
-    form.teacherIds = []
-    selectedTeacherId.value = ''
-    return
-  }
-  loadingCandidates.value = true
-  candidateError.value = ''
-  try {
-    teacherCandidates.value = await listTeacherCandidates(form.majorIds)
-    const allowed = new Set(teacherCandidates.value.map((teacher) => teacher.account_id))
-    form.teacherIds = form.teacherIds.filter((id) => allowed.has(id))
-  } catch (error) {
-    candidateError.value = error instanceof ApiError
-      ? `教师候选加载失败：${error.message}`
-      : '教师候选加载失败'
-    teacherCandidates.value = []
-    form.teacherIds = []
-  } finally {
-    loadingCandidates.value = false
-  }
-}
-
-watch(
-  () => [...form.majorIds],
-  () => {
-    void loadTeacherCandidates()
-  },
-)
-
-function addTeacher(): void {
-  if (!selectedTeacherId.value) {
-    return
-  }
-  if (!form.teacherIds.includes(selectedTeacherId.value)) {
-    form.teacherIds.push(selectedTeacherId.value)
-  }
-  selectedTeacherId.value = ''
-}
-
-function removeTeacher(id: string): void {
-  form.teacherIds = form.teacherIds.filter((teacherId) => teacherId !== id)
-}
-
-function formatEndAt(): string {
-  return form.endAt || '不设置'
-}
-
-function validate(): boolean {
-  fieldErrors.value = []
-  if (!form.name.trim()) {
-    fieldErrors.value.push('请填写课程名称')
-  }
-  if (form.majorIds.length === 0) {
-    fieldErrors.value.push('请至少选择一个专业')
-  }
-  if (form.endAt && new Date(`${form.endAt}T23:59:59`).getTime() <= Date.now()) {
-    fieldErrors.value.push('课程结束时间必须晚于当前时间')
-  }
-  return fieldErrors.value.length === 0
-}
-
-function openConfirm(): void {
-  errorMessage.value = ''
-  if (!validate()) {
-    return
-  }
-  confirmVisible.value = true
-}
+const endDateText = computed(() => (endAt.value ? new Date(endAt.value).toLocaleDateString() : '未设置'))
 
 async function loadMajors(): Promise<void> {
   if (!auth.schoolId) {
     majorsError.value = '当前账号缺少学校信息，无法加载专业列表'
     return
   }
-  loadingMajors.value = true
+  majorsLoading.value = true
   majorsError.value = ''
   try {
     majors.value = await listPublicMajors(auth.schoolId)
@@ -174,290 +79,410 @@ async function loadMajors(): Promise<void> {
       ? `专业列表加载失败：${error.message}`
       : '专业列表加载失败'
   } finally {
-    loadingMajors.value = false
+    majorsLoading.value = false
   }
+}
+
+function addTeacherById(): void {
+  const value = teacherInput.value.trim()
+  if (!value) {
+    return
+  }
+  if (!UUID_PATTERN.test(value)) {
+    ElMessage.warning('教师账号需为 UUID 格式，例如 00000000-0000-0000-0000-000000000010')
+    return
+  }
+  if (value === auth.accountId || teacherIds.value.includes(value)) {
+    ElMessage.warning('该教师已在老师组中')
+    return
+  }
+  teacherIds.value = [...teacherIds.value, value]
+  teacherInput.value = ''
+}
+
+function removeTeacher(id: string): void {
+  teacherIds.value = teacherIds.value.filter((item) => item !== id)
+}
+
+function validate(): string {
+  if (!name.value.trim()) {
+    return '请填写课程名称'
+  }
+  if (majorIds.value.length === 0) {
+    return '请至少选择一个专业'
+  }
+  return ''
+}
+
+function openConfirm(): void {
+  errorMessage.value = validate()
+  if (errorMessage.value) {
+    return
+  }
+  confirmVisible.value = true
 }
 
 async function submit(): Promise<void> {
-  errorMessage.value = ''
-  if (!validate()) {
-    confirmVisible.value = false
-    return
-  }
   submitting.value = true
+  errorMessage.value = ''
   try {
-    const created = await createCourse({
-      name: form.name.trim(),
-      code: form.code.trim() || null,
-      description: form.description.trim() || null,
-      major_ids: [...form.majorIds],
-      teacher_ids: [...form.teacherIds],
-      end_at: form.endAt ? new Date(`${form.endAt}T23:59:59`).toISOString() : null,
+    const course: CourseDetailView = await createCourse({
+      name: name.value.trim(),
+      major_ids: [...majorIds.value],
+      end_at: endAt.value || null,
     })
-    ElMessage.success('课程已创建，已进入课程详情')
-    await router.push(`/courses/${created.id}`)
+    // 额外老师组创建后逐个添加；单个失败不影响课程本身，向用户如实汇报。
+    const failed: string[] = []
+    for (const id of teacherIds.value) {
+      try {
+        await addTeacher(course.id, id)
+      } catch (error) {
+        failed.push(`${id}（${error instanceof ApiError ? error.message : '添加失败'}）`)
+      }
+    }
+    confirmVisible.value = false
+    if (failed.length > 0) {
+      ElMessage.warning(`课程已创建，但部分老师添加失败：${failed.join('、')}`)
+    } else {
+      ElMessage.success('课程已创建')
+    }
+    void router.push(`/courses/${course.id}`)
   } catch (error) {
     errorMessage.value = error instanceof ApiError
       ? `${error.message}（${error.code}）`
-      : '创建课程失败，请稍后重试'
+      : '创建课程失败'
   } finally {
     submitting.value = false
-    confirmVisible.value = false
   }
 }
 
-onMounted(async () => {
-  await Promise.all([
-    loadMajors(),
-    me()
-      .then((value) => {
-        account.value = value
-      })
-      .catch(() => {
-        account.value = null
-      }),
-  ])
-})
+function backToList(): void {
+  void router.push('/courses')
+}
+
+onMounted(loadMajors)
 </script>
 
 <template>
-  <div class="page page--form">
-    <header class="page-head">
-      <div class="page-head__main">
-        <p class="eyebrow">CREATE COURSE / 创建课程</p>
-        <h1 class="page-title">创建学生课程</h1>
-        <p class="page-lead">为在课学生创建课程，设置专业范围、老师组与结束日期。创建后课程立即启用，学生可在课程列表中看到并加入。</p>
-      </div>
-      <div class="head-actions">
-        <router-link to="/courses" class="btn btn--secondary">
-          <AppIcon name="arrow-left" />返回课程
-        </router-link>
-        <button type="button" class="btn btn--primary" :disabled="!canSubmit || submitting" @click="openConfirm">
-          <AppIcon name="check" />创建课程
-        </button>
-      </div>
-    </header>
-
-    <div v-if="errorMessage" class="alert alert--danger create-alert" role="alert">
-      <AppIcon name="alert-triangle" />
+  <div class="course-create">
+    <div class="course-create__top">
       <div>
-        <div class="alert__title">{{ errorMessage }}</div>
-        <ul v-if="fieldErrors.length" class="field-errors">
-          <li v-for="item in fieldErrors" :key="item">{{ item }}</li>
-        </ul>
+        <p class="course-create__eyebrow">CREATE COURSE / 创建课程</p>
+        <h1>创建学生课程</h1>
+        <p class="course-create__lead">
+          为在课学生创建课程，设置专业范围、老师组与结束日期。创建后课程立即启用，学生可在课程列表中看到并加入。
+        </p>
       </div>
+      <ElButton @click="backToList">返回课程</ElButton>
     </div>
 
-    <div class="create-layout">
-      <div class="create-main">
-        <section class="form-card">
-          <div class="form-card__head">
-            <span class="form-card__num">01</span>
-            <div><h2>基本信息</h2><p>课程名称、代码与简介；创建后可继续维护课程信息。</p></div>
-          </div>
-          <div class="form-card__body">
-            <div class="form-grid">
-              <label class="field span-2">
-                <span class="label">课程名称 <span class="req">*</span></span>
-                <input v-model="form.name" class="input" maxlength="150" placeholder="例如：2026 级语文教学论">
-              </label>
-              <label class="field">
-                <span class="label">课程代码</span>
-                <input v-model="form.code" class="input" maxlength="50" placeholder="例如：CHN-2026-01（可选）">
-                <span class="field-hint">编码在本校范围内唯一；留空表示不设置。</span>
-              </label>
-              <label class="field">
-                <span class="label">学期</span>
-                <input class="input" :value="`${new Date().getFullYear()} 秋季学期`" disabled>
-              </label>
-              <label class="field span-2">
-                <span class="label">课程简介</span>
-                <textarea v-model="form.description" class="textarea" rows="4" maxlength="500" placeholder="面向学生展示的课程说明（可选）"></textarea>
-                <span class="field-hint">会在课程详情页向学生展示，最多 500 字。</span>
-              </label>
-            </div>
-          </div>
-        </section>
+    <div class="course-create__layout">
+      <div class="course-create__main">
+        <ElCard class="course-create__section">
+          <template #header>
+            <h2>基本信息</h2>
+            <p class="course-create__hint">课程名称创建后仍可修改。</p>
+          </template>
+          <ElForm label-position="top">
+            <ElFormItem label="课程名称" required>
+              <ElInput
+                v-model="name"
+                maxlength="150"
+                show-word-limit
+                placeholder="如：2026 级语文教学论"
+              />
+            </ElFormItem>
+          </ElForm>
+        </ElCard>
 
-        <section class="form-card">
-          <div class="form-card__head">
-            <span class="form-card__num">02</span>
-            <div><h2>学生范围</h2><p>选择课程面向的专业与结课日期；专业范围用于课程分类与教师校验，学生可跨专业加入。</p></div>
-          </div>
-          <div class="form-card__body">
-            <span class="label">专业范围 <span class="req">*</span></span>
-            <div v-if="majors.length" class="chip-select">
-              <button
-                v-for="major in majors"
-                :key="major.id"
-                type="button"
-                class="select-chip"
-                :class="{ 'is-selected': form.majorIds.includes(major.id) }"
-                @click="toggleMajor(major.id)"
+        <ElCard class="course-create__section">
+          <template #header>
+            <h2>学生范围</h2>
+            <p class="course-create__hint">选择课程面向的专业与结课日期；专业范围用于课程分类与教师校验，学生可跨专业加入。</p>
+          </template>
+          <ElForm label-position="top">
+            <ElFormItem label="专业范围" required>
+              <ElSelect
+                v-model="majorIds"
+                multiple
+                filterable
+                :loading="majorsLoading"
+                :disabled="majorsLoading || majors.length === 0"
+                placeholder="选择一个或多个专业"
+                style="width: 100%"
               >
-                <AppIcon :name="form.majorIds.includes(major.id) ? 'check' : 'plus'" />{{ major.name }}
-              </button>
-            </div>
-            <p v-else class="field-hint">{{ loadingMajors ? '正在加载专业…' : '暂无可选专业。' }}</p>
-            <p class="field-hint create-field-note">至少选择一个专业；停用专业不可选，学生只能在范围内看到课程。</p>
-            <div class="form-grid create-date-grid">
-              <label class="field">
-                <span class="label">结束日期</span>
-                <input v-model="form.endAt" class="input" type="date">
-                <span class="field-hint">结束时间用于停止加入、加人与新建任务；留空长期有效。</span>
-              </label>
-              <label class="field">
-                <span class="label">学生加入方式</span>
-                <select class="select" aria-label="学生加入方式" disabled>
-                  <option>学生可自行加入</option>
-                </select>
-              </label>
-            </div>
-            <div v-if="majorsError" class="alert alert--warning create-alert">
-              <AppIcon name="alert-triangle" /><span>{{ majorsError }}</span>
-            </div>
-          </div>
-        </section>
+                <ElOption
+                  v-for="major in majors"
+                  :key="major.id"
+                  :label="major.name"
+                  :value="major.id"
+                  :disabled="major.active === false"
+                />
+              </ElSelect>
+              <p class="course-create__hint">
+                至少选择一个专业；停用专业不可选，创建后不可修改。
+              </p>
+              <p v-if="majorsError" class="course-create__error">{{ majorsError }}</p>
+            </ElFormItem>
+            <ElFormItem label="结束日期">
+              <ElDatePicker
+                v-model="endAt"
+                type="date"
+                value-format="YYYY-MM-DDTHH:mm:ss[Z]"
+                placeholder="不填则不设置结课日期"
+                style="width: 100%"
+              />
+            </ElFormItem>
+          </ElForm>
+        </ElCard>
 
-        <section class="form-card">
-          <div class="form-card__head">
-            <span class="form-card__num">03</span>
-            <div><h2>老师组</h2><p>课程创建者默认为 owner；可添加本专业教师共同管理课程。</p></div>
+        <ElCard class="course-create__section">
+          <template #header>
+            <h2>老师组</h2>
+            <p class="course-create__hint">课程创建者默认为 owner；可添加本专业教师共同管理课程。</p>
+          </template>
+          <div class="course-create__member">
+            <span class="course-create__avatar">{{ ownerId.slice(0, 1).toUpperCase() }}</span>
+            <div class="course-create__member-info">
+              <strong>创建者（我）</strong>
+              <span class="course-create__hint">{{ ownerId }}</span>
+            </div>
+            <ElTag size="small" type="warning">owner</ElTag>
           </div>
-          <div class="form-card__body">
-            <div class="teacher-list">
-              <div class="teacher-row">
-                <span class="avatar avatar--sm avatar--gold">{{ (account?.username ?? '创').slice(0, 1) }}</span>
-                <div class="teacher-row__main">
-                  <strong>{{ account?.username ?? '当前教师' }}</strong>
-                  <span>课程创建者 · owner</span>
-                </div>
-                <span class="badge badge--success">owner</span>
-              </div>
-              <div v-for="teacher in selectedTeachers" :key="teacher.account_id" class="teacher-row">
-                <span class="avatar avatar--sm avatar--cinnabar">{{ (teacher.username || '师').slice(0, 1) }}</span>
-                <div class="teacher-row__main">
-                  <strong>{{ teacher.username || teacher.account_id }}</strong>
-                  <span>可管理课程与评分</span>
-                </div>
-                <button type="button" class="btn btn--ghost btn--xs" @click="removeTeacher(teacher.account_id)">移除</button>
-              </div>
+          <div v-for="id in teacherIds" :key="id" class="course-create__member">
+            <span class="course-create__avatar">{{ id.slice(0, 1).toUpperCase() }}</span>
+            <div class="course-create__member-info">
+              <strong>{{ id }}</strong>
+              <span class="course-create__hint">可管理课程与评分</span>
             </div>
-            <div class="teacher-add-row">
-              <select v-model="selectedTeacherId" class="select" :disabled="form.majorIds.length === 0 || loadingCandidates">
-                <option value="">
-                  {{ form.majorIds.length === 0 ? '先选择专业范围' : loadingCandidates ? '正在加载教师…' : '选择同专业教师（可选）' }}
-                </option>
-                <option v-for="teacher in availableTeachers" :key="teacher.account_id" :value="teacher.account_id">
-                  {{ teacher.username || teacher.account_id }}
-                </option>
-              </select>
-              <button type="button" class="btn btn--secondary btn--sm" :disabled="!selectedTeacherId" @click="addTeacher">
-                <AppIcon name="plus" />添加
-              </button>
-            </div>
-            <p class="field-hint create-field-note">老师组平权；创建后仍可在课程详情继续增删。</p>
-            <div v-if="candidateError" class="alert alert--warning create-alert">
-              <AppIcon name="alert-triangle" /><span>{{ candidateError }}</span>
-            </div>
+            <ElButton link type="danger" @click="removeTeacher(id)">移除</ElButton>
           </div>
-        </section>
+          <div class="course-create__add">
+            <ElInput
+              v-model="teacherInput"
+              placeholder="输入教师账号 UUID"
+              @keyup.enter="addTeacherById"
+            />
+            <ElButton @click="addTeacherById">添加</ElButton>
+          </div>
+          <p class="course-create__hint">
+            老师组可创建任务、评分与查看统计；管理员不参与课程任务与评测。
+          </p>
+        </ElCard>
 
-        <section class="form-card">
-          <div class="form-card__head">
-            <span class="form-card__num">04</span>
-            <div><h2>课程预览</h2><p>创建后学生看到的课程封面与摘要。</p></div>
-          </div>
-          <div class="form-card__body">
-            <div class="course-cover-preview">
-              <span>{{ form.code.trim() || 'COURSE' }} · {{ new Date().getFullYear() }} 秋季学期</span>
-              <h3>{{ form.name.trim() || '未命名课程' }}</h3>
-              <p>{{ majorNames() }} · {{ teacherNames() }}</p>
-            </div>
-          </div>
-        </section>
+        <ElCard class="course-create__section">
+          <template #header>
+            <h2>课程预览</h2>
+            <p class="course-create__hint">创建后学生看到的课程摘要。</p>
+          </template>
+          <dl class="course-create__preview">
+            <div><dt>课程名称</dt><dd>{{ name || '—' }}</dd></div>
+            <div><dt>专业范围</dt><dd>{{ majorNames || '—' }}</dd></div>
+            <div><dt>老师组</dt><dd>{{ teacherCount === 1 ? '仅创建者' : `创建者 + ${teacherIds.length} 人` }}</dd></div>
+            <div><dt>结束日期</dt><dd>{{ endDateText }}</dd></div>
+          </dl>
+        </ElCard>
       </div>
 
-      <aside>
-        <section class="summary-card">
-          <div class="summary-card__head">
-            <p class="eyebrow eyebrow--plain">COURSE SUMMARY</p>
+      <aside class="course-create__side">
+        <ElCard class="course-create__summary">
+          <template #header>
+            <p class="course-create__eyebrow">COURSE SUMMARY</p>
             <h2>课程摘要</h2>
-            <p>创建后立即启用</p>
-          </div>
-          <dl class="summary-list">
-            <div class="summary-row"><dt>课程名称</dt><dd>{{ form.name.trim() || '未填写' }}</dd></div>
-            <div class="summary-row"><dt>课程代码</dt><dd>{{ form.code.trim() || '不设置' }}</dd></div>
-            <div class="summary-row"><dt>专业范围</dt><dd>{{ majorNames() }}</dd></div>
-            <div class="summary-row"><dt>老师组</dt><dd>{{ teacherNames() }}</dd></div>
-            <div class="summary-row"><dt>结束日期</dt><dd>{{ formatEndAt() }}</dd></div>
-            <div class="summary-row"><dt>学生加入</dt><dd>学生可自行加入</dd></div>
+            <p class="course-create__hint">创建后立即启用</p>
+          </template>
+          <dl class="course-create__summary-list">
+            <div><dt>课程名称</dt><dd>{{ name || '—' }}</dd></div>
+            <div><dt>专业范围</dt><dd>{{ majorNames || '—' }}</dd></div>
+            <div><dt>老师组</dt><dd>{{ teacherCount }} 人</dd></div>
+            <div><dt>结束日期</dt><dd>{{ endDateText }}</dd></div>
           </dl>
-          <div class="summary-card__foot">
-            <button type="button" class="btn btn--primary btn--block" :disabled="!canSubmit || submitting" @click="openConfirm">
-              <AppIcon name="check" />创建课程
-            </button>
-            <router-link to="/courses" class="btn btn--ghost btn--block btn--sm summary-cancel">
-              取消
-            </router-link>
-            <p>创建后可在课程详情继续维护老师组、学生与任务。</p>
-          </div>
-        </section>
+          <ElButton type="primary" class="course-create__primary" :disabled="majors.length === 0" @click="openConfirm">
+            创建课程
+          </ElButton>
+          <ElButton class="course-create__primary" text @click="backToList">取消</ElButton>
+          <p class="course-create__hint">创建后可在课程详情继续维护老师组、学生与任务。</p>
+        </ElCard>
       </aside>
     </div>
 
-    <AppModal v-model="confirmVisible" title="创建课程？" subtitle="创建后立即启用，学生可在课程列表中看到。">
-      <div class="create-confirm-list">
-        <div class="check-item"><AppIcon name="check-circle" /><span>课程名称：{{ form.name.trim() }}</span></div>
-        <div class="check-item"><AppIcon name="check-circle" /><span>专业范围 {{ form.majorIds.length }} 个</span></div>
-        <div class="check-item"><AppIcon name="check-circle" /><span>老师组 {{ form.teacherIds.length + 1 }} 人</span></div>
-        <div class="check-item"><AppIcon name="check-circle" /><span>结束日期 {{ formatEndAt() }}</span></div>
-      </div>
-      <div class="alert alert--note create-confirm-note">
-        <AppIcon name="info" />
-        <div><span>创建后学生即可加入；如果需要限制加入，可由教师在学生管理中控制名单。</span></div>
-      </div>
+    <ElAlert v-if="errorMessage" class="course-create__alert" type="error" :closable="false" show-icon :title="errorMessage" />
+
+    <ElDialog v-model="confirmVisible" title="创建课程？" width="480px">
+      <p class="course-create__hint">创建后立即启用，学生可在课程列表中看到。</p>
+      <ul class="course-create__check">
+        <li>课程名称：{{ name }}</li>
+        <li>专业范围：{{ majorNames }}</li>
+        <li>老师组：{{ teacherCount }} 人</li>
+        <li>结束日期：{{ endDateText }}</li>
+      </ul>
+      <p class="course-create__hint">
+        创建后学生即可加入；专业范围与老师组可在课程详情继续维护。
+      </p>
       <template #footer>
-        <button type="button" class="btn btn--secondary" @click="confirmVisible = false">返回修改</button>
-        <button type="button" class="btn btn--primary" :disabled="submitting" @click="submit">
-          <AppIcon name="check" />{{ submitting ? '创建中…' : '确认创建' }}
-        </button>
+        <ElButton @click="confirmVisible = false">返回修改</ElButton>
+        <ElButton type="primary" :loading="submitting" @click="submit">确认创建</ElButton>
       </template>
-    </AppModal>
+    </ElDialog>
   </div>
 </template>
 
-<style scoped src="../../styles/pages/teacher-course-create.css"></style>
-
 <style scoped>
-.create-alert {
-  margin: 12px 0;
+.course-create {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px;
 }
 
-.create-field-note {
-  margin-top: 6px;
+.course-create__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 
-.create-date-grid {
-  margin-top: 18px;
+.course-create__eyebrow {
+  margin: 0 0 4px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
 }
 
-.summary-cancel {
-  margin-top: 7px;
+.course-create__top h1 {
+  margin: 0;
+  font-size: 24px;
 }
 
-.field-errors {
+.course-create__lead {
   margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 11px;
+  font-size: 13px;
+  opacity: 0.75;
 }
 
-.create-confirm-list {
+.course-create__layout {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 16px;
+  align-items: start;
 }
 
-.create-confirm-note {
+.course-create__main,
+.course-create__side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.course-create__side {
+  position: sticky;
+  top: 16px;
+}
+
+.course-create__section h2,
+.course-create__summary h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.course-create__hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  opacity: 0.65;
+}
+
+.course-create__error {
+  margin: 6px 0 0;
+  color: var(--el-color-danger);
+  font-size: 13px;
+}
+
+.course-create__member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.course-create__member-info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.course-create__member-info strong {
+  font-size: 14px;
+}
+
+.course-create__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--el-fill-color);
+  font-size: 14px;
+}
+
+.course-create__add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.course-create__preview,
+.course-create__summary-list {
+  margin: 0;
+}
+
+.course-create__preview div,
+.course-create__summary-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+}
+
+.course-create__preview dt,
+.course-create__summary-list dt {
+  opacity: 0.7;
+}
+
+.course-create__preview dd,
+.course-create__summary-list dd {
+  margin: 0;
+  text-align: right;
+}
+
+.course-create__primary {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.course-create__alert {
   margin-top: 16px;
+}
+
+.course-create__check {
+  margin: 12px 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+@media (max-width: 900px) {
+  .course-create__layout {
+    grid-template-columns: 1fr;
+  }
+
+  .course-create__side {
+    position: static;
+  }
 }
 </style>
