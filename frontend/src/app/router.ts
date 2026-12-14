@@ -263,6 +263,17 @@ export const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/admin/logs',
+    name: 'admin-logs',
+    component: () => import('../views/admin/LogsView.vue'),
+    meta: {
+      requiresAuth: true,
+      adminOnly: true,
+      layout: 'app',
+      title: '日志中心',
+    },
+  },
+  {
     path: '/admin/courses/:courseId',
     name: 'admin-course-detail',
     component: () => import('../views/course/AdminCourseDetailPage.vue'),

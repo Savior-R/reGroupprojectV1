@@ -199,6 +199,7 @@ const navItems = computed<NavItem[]>(() => {
   if (adminOnly) {
     add('/admin/org', '学校与组织', ['admin'])
     add('/admin/teachers', '教师管理', ['admin'])
+    add('/admin/logs', '日志中心', ['admin'])
   }
 
   add('/courses', adminOnly ? '课程管理' : '课程', ['student', 'teacher', 'admin'])
