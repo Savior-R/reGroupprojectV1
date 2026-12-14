@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
@@ -29,6 +30,19 @@ public class GlobalExceptionHandler {
                         exception.code().name(),
                         exception.getMessage(),
                         exception.details(),
+                        traceId(request)));
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception, HttpServletRequest request) {
+        return ResponseEntity.badRequest()
+                .body(new ApiErrorResponse(
+                        ErrorCode.INVALID_ARGUMENT.name(),
+                        "参数格式非法",
+                        Map.of("fields", List.of(Map.of(
+                                "field", exception.getName(),
+                                "message", "参数格式非法"))),
                         traceId(request)));
     }
 
