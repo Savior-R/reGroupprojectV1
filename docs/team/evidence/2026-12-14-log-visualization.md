@@ -14,7 +14,8 @@
 
 | 项目 | 命令 | 结果 |
 |---|---|---|
-| 后端可观测性单元测试 | `gradle test --tests 'com.shijiangtai.shared.observability.*'` | 13 / 13 passed（`LogQlBuilderTest` / `LogQueryServiceTest` / `LokiClientTest`） |
+| 后端可观测性单元测试 | `gradle test --tests 'com.shijiangtai.shared.observability.*'` | 14 / 14 passed（`LogQlBuilderTest` / `LogQueryServiceTest` / `LokiClientTest` / `AdminLogControllerTest`） |
+| 后端 shared 单元回归 | `gradle test`（shared 下 7 个 UT 类） | 24 / 24 passed |
 | 后端测试编译（含 IT） | `gradle testClasses` | passed |
 | 前端 API / 合并工具 | `npm test -- --run src/api/logs.spec.ts src/views/admin/logsMerge.spec.ts` | 5 / 5 passed |
 | 前端日志中心页 | `npm test -- --run src/views/admin/LogsView.spec.ts` | 3 / 3 passed |
@@ -31,6 +32,10 @@
 
 以上项目需在具备 Docker 的环境按计划 Task 8 Step 1—4 复验。
 
+### 评审修复
+
+- `GET /api/v1/admin/logs?limit=abc` 原先落到通用异常处理返回 500。已在 `GlobalExceptionHandler` 增加 `MethodArgumentTypeMismatchException` 映射，返回 400 `INVALID_ARGUMENT`，`AdminLogControllerTest` RED→GREEN 覆盖。
+
 ## 归属
 
 - M1 / Foundation：`infra/logging/**`、`shared/observability/**`、`application.yml`、`V25`、`views/admin/LogsView.vue`、`api/logs.ts`、`app/router.ts` M1 路由。
@@ -39,4 +44,5 @@
 
 ## 提交
 
-- 分支 `feat/m1-log-center`，提交仅保留在本地，未推送 GitHub。
+- 分支 `feat/m1-log-center`，提交作者为项目 git 用户（伍思成），无额外协作者标记。
+- 评审修复后推送至 GitHub（未合并 `main`）。
