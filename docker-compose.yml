@@ -9,6 +9,26 @@ x-default-logging: &default-logging
     max-file: "3"
 
 services:
+  loki:
+    image: grafana/loki:3.5.0
+    command: ["-config.file=/etc/loki/loki-config.yml"]
+    logging: *default-logging
+    restart: unless-stopped
+    volumes:
+      - ./infra/logging/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
+      - loki-data:/loki
+
+  alloy:
+    image: grafana/alloy:v1.8.0
+    command: ["run", "/etc/alloy/config.alloy"]
+    logging: *default-logging
+    restart: unless-stopped
+    volumes:
+      - ./infra/logging/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      loki: { condition: service_started }
+
   postgres:
     image: postgres:18-alpine
     # 开机 / Docker Desktop 重启后自动拉起；数据在命名卷 postgres-data 中
@@ -385,3 +405,4 @@ volumes:
   gradle-cache:
   es-data:
   kafka-data:
+  loki-data:
