@@ -124,6 +124,7 @@ location = /_auth {
 | `admin:school` | 管理本校学校信息 |
 | `admin:org` | 专业 / 班级维护与导入 |
 | `admin:teacher_majors` | 修改本校教师专业范围 |
+| `admin:logs` | 查看运行日志（仅管理员） |
 | `course:read` | 查看课程 |
 | `course:create` | 创建课程（仅教师） |
 | `course:manage` | 编辑课程名称 / 结束日期 |
@@ -163,6 +164,7 @@ location = /_auth {
 | `admin:school` | — | — | ✓ |
 | `admin:org` | — | — | ✓ |
 | `admin:teacher_majors` | — | — | ✓ |
+| `admin:logs` | — | — | ✓ |
 | `course:read` | ✓ | ✓ | ✓ |
 | `course:create` | — | ✓ | — |
 | `course:manage` | — | ✓ | ✓ |
@@ -237,6 +239,7 @@ location = /_auth {
 | GET | `/api/v1/admin/teachers` | `admin:teacher_majors` | 本校教师列表（含 `roles`） |
 | PUT | `/api/v1/admin/teachers/{account_id}/majors` | `admin:teacher_majors` | 修改教师专业范围 |
 | PUT | `/api/v1/admin/teachers/{account_id}/roles` | `admin:roles` | 授予 / 撤销管理员角色（`{"admin":true}`）；不改主身份，需重新登录生效 |
+| GET | `/api/v1/admin/logs` | `admin:logs` | 日志中心：按服务 / 级别 / `trace_id` / 关键字 / 时间查询；`limit` 默认 200，最大 1000 |
 
 #### 4.1.1 邮箱验证码与微信扫码
 
