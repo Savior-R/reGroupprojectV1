@@ -45,4 +45,4 @@
 ## 提交
 
 - 分支 `feat/m1-log-center`，提交作者为项目 git 用户（伍思成），无额外协作者标记。
-- 评审修复后推送至 GitHub（未合并 `main`）。
+- 评审修复后推送至 GitHub，并合并回本地 `main`（合并后 shared 单元 24 / 24、前端 33 files / 207 tests、`npm run build` 通过）。
