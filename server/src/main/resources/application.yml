@@ -120,6 +120,36 @@ m1:
     ticket-ttl: PT5M
 
 # ============================================================================
+# 日志中心（16-日志与可观测 §11）
+# - 后端只读查询 Loki；采集由 Alloy 负责，应用不直接写 Loki；
+# - base-url 在 docker 下由 LOKI_URL 注入（http://loki:3100）；
+# - allowed-services 是查询白名单，超出范围按 400 拒绝。
+# ============================================================================
+app:
+  log-query:
+    base-url: ${LOKI_URL:http://localhost:3100}
+    timeout: ${LOG_QUERY_TIMEOUT:PT3S}
+    max-range: P7D
+    max-limit: 1000
+    allowed-services:
+      - app
+      - ai
+      - eval-worker
+      - nginx
+      - postgres
+      - redis
+      - minio
+      - elasticsearch
+      - kafka
+      - connect
+      - search-indexer
+    default-services:
+      - app
+      - ai
+      - eval-worker
+      - nginx
+
+# ============================================================================
 # M10 全局搜索（18-M10-全局搜索）
 # - PostgreSQL 是事实源；ES 只读索引，可按别名全量重建；
 # - indexer 独立容器消费 Debezium/Kafka 事件，业务 API 进程默认不启用。
