@@ -1,0 +1,141 @@
+
+> frontend@0.0.0 build
+> vue-tsc -b && vite build
+
+vite v8.2.2 building client environment for production...
+transforming...
+✓ 1943 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                          1.05 kB │ gzip:   0.48 kB
+dist/assets/SubmissionReportPage-oGaWyawi.css            0.05 kB │ gzip:   0.07 kB
+dist/assets/ImmersiveLayout-Oksdc1zu.css                 0.10 kB │ gzip:   0.11 kB
+dist/assets/TrainingRecordReportPage-BNcWddLf.css        0.16 kB │ gzip:   0.13 kB
+dist/assets/AppModal-AGpDf3ir.css                        0.24 kB │ gzip:   0.16 kB
+dist/assets/ErrorState-DUPNahGL.css                      0.29 kB │ gzip:   0.15 kB
+dist/assets/TrainingRecordsPage-3EsY-GU8.css             0.35 kB │ gzip:   0.19 kB
+dist/assets/ReviewPage-Bj-vcUV2.css                      0.59 kB │ gzip:   0.24 kB
+dist/assets/TrainingReviewPage-CXVCErlw.css              0.82 kB │ gzip:   0.31 kB
+dist/assets/SetupView-DlVo5A1j.css                       1.29 kB │ gzip:   0.50 kB
+dist/assets/TrainingRecordDetailPage-BEYCLefS.css        1.35 kB │ gzip:   0.51 kB
+dist/assets/StudentResultDetailPage-GsRbpn9V.css         1.37 kB │ gzip:   0.49 kB
+dist/assets/CategoryManagementPage-cooikMrh.css          2.03 kB │ gzip:   0.66 kB
+dist/assets/AdminCourseDetailPage-D_eg5rvy.css           2.16 kB │ gzip:   0.60 kB
+dist/assets/VirtualStudentEditor-BrgpWMEL.css            2.44 kB │ gzip:   0.77 kB
+dist/assets/wsClient-Cy0REG92.css                        2.72 kB │ gzip:   0.78 kB
+dist/assets/ForbiddenPage-BzcYMotW.css                   4.24 kB │ gzip:   1.23 kB
+dist/assets/NotFoundPage-CrPb7K8Z.css                    4.24 kB │ gzip:   1.23 kB
+dist/assets/StudentCourseResultsPage-Cy_DnHXU.css        4.29 kB │ gzip:   1.05 kB
+dist/assets/TeacherTaskListPage-wOJBWD3T.css             4.37 kB │ gzip:   1.09 kB
+dist/assets/TeacherTrainingTemplatesPage-v26fQa29.css    4.50 kB │ gzip:   1.06 kB
+dist/assets/CourseCreatePage-WCIE816i.css                4.88 kB │ gzip:   1.29 kB
+dist/assets/TaskStatsPage-B4gv9MN9.css                   4.94 kB │ gzip:   1.25 kB
+dist/assets/OrgView-BJcz0Iws.css                         5.14 kB │ gzip:   1.21 kB
+dist/assets/CourseStatsPage-e_fCSdg5.css                 5.15 kB │ gzip:   1.26 kB
+dist/assets/TeachersView-q7aLZjw3.css                    5.31 kB │ gzip:   1.23 kB
+dist/assets/SecurityView-CAQtJtWe.css                    5.35 kB │ gzip:   1.36 kB
+dist/assets/StudentTasksPage-TBPE-Lrx.css                5.38 kB │ gzip:   1.32 kB
+dist/assets/CourseStudentsPage-CjBqVUlN.css              5.64 kB │ gzip:   1.21 kB
+dist/assets/TaskGradingPage-wqoTjHHc.css                 6.14 kB │ gzip:   1.27 kB
+dist/assets/SearchPage-C5eTyhEP.css                      6.81 kB │ gzip:   1.48 kB
+dist/assets/RegisterView-Bl2hzgVn.css                    7.01 kB │ gzip:   1.63 kB
+dist/assets/OAuthRegisterView-D3W_eM9Y.css               7.40 kB │ gzip:   1.75 kB
+dist/assets/QuestionBankPage-DM11Ysmi.css                7.69 kB │ gzip:   1.63 kB
+dist/assets/TrainingHomePage-6SvMsmSA.css                7.72 kB │ gzip:   1.81 kB
+dist/assets/LoginView-Cm7S0qFz.css                       7.84 kB │ gzip:   2.04 kB
+dist/assets/StudentResultsPage-B1COR8Nc.css              8.26 kB │ gzip:   1.75 kB
+dist/assets/StudentTaskDetailPage-CWrLihUa.css           8.51 kB │ gzip:   1.94 kB
+dist/assets/MessagesPage-DaW_Atpn.css                    8.72 kB │ gzip:   2.02 kB
+dist/assets/TrainingTemplateEditorPage-H7QHdEQk.css      9.03 kB │ gzip:   1.92 kB
+dist/assets/ReplayPage-CJueFHLP.css                      9.37 kB │ gzip:   2.26 kB
+dist/assets/CourseListPage-CkIpZjNg.css                  9.81 kB │ gzip:   2.13 kB
+dist/assets/TemplateTrainingConfigPage-diEtyIxn.css     10.04 kB │ gzip:   1.94 kB
+dist/assets/StudentHomePage-CQkwujRx.css                10.05 kB │ gzip:   2.26 kB
+dist/assets/EvaluationReportPanel-Dm8lYr7u.css          10.40 kB │ gzip:   2.06 kB
+dist/assets/TrainingConfigPage-ClD804cN.css             10.48 kB │ gzip:   2.03 kB
+dist/assets/CourseJoinPage-DxwxF9IQ.css                 10.49 kB │ gzip:   2.17 kB
+dist/assets/CourseDetailPage-lGN2oRCm.css               11.00 kB │ gzip:   2.27 kB
+dist/assets/ClassroomPage-B8J9IfmM.css                  11.65 kB │ gzip:   2.83 kB
+dist/assets/CourseTeachersPage-BCrl5kmp.css             12.47 kB │ gzip:   2.49 kB
+dist/assets/TeacherTaskEditorPage-DoyAV0B6.css          12.78 kB │ gzip:   2.37 kB
+dist/assets/InterviewPage-XMGM3_fS.css                  15.62 kB │ gzip:   3.28 kB
+dist/assets/index-CXhvmgeD.css                         418.81 kB │ gzip:  59.06 kB
+dist/assets/sessions-Bn-QfqVx.js                         0.31 kB │ gzip:   0.19 kB
+dist/assets/jwt-CMsYdV2y.js                              0.72 kB │ gzip:   0.43 kB
+dist/assets/api-tP2lSHz8.js                              0.75 kB │ gzip:   0.30 kB
+dist/assets/replayFormat-DkotOF9t.js                     0.82 kB │ gzip:   0.37 kB
+dist/assets/ErrorState-CcuOyLCd.js                       0.94 kB │ gzip:   0.57 kB
+dist/assets/tasks-ydhu_G3Z.js                            1.02 kB │ gzip:   0.42 kB
+dist/assets/EvaluationReportPage-DHF62BM1.js             1.14 kB │ gzip:   0.77 kB
+dist/assets/format-Bcx4kj9o.js                           1.15 kB │ gzip:   0.74 kB
+dist/assets/ui-Da-c6TjR.js                               1.21 kB │ gzip:   0.80 kB
+dist/assets/AppPagination-BjkF0yd5.js                    1.32 kB │ gzip:   0.70 kB
+dist/assets/AppDrawer-CT_Ow4bh.js                        1.63 kB │ gzip:   0.80 kB
+dist/assets/AppModal-BfpdJaE5.js                         1.69 kB │ gzip:   0.84 kB
+dist/assets/ImmersiveLayout-CuVGklej.js                  1.85 kB │ gzip:   0.98 kB
+dist/assets/client-Cl4PT6k3.js                           2.01 kB │ gzip:   0.97 kB
+dist/assets/api-BVry60ox.js                              2.08 kB │ gzip:   0.69 kB
+dist/assets/SubmissionReportPage-BNYlnEWk.js             2.14 kB │ gzip:   1.22 kB
+dist/assets/studentResults-DoYMZ42d.js                   2.42 kB │ gzip:   1.13 kB
+dist/assets/api-Dl0lRsR-.js                              2.44 kB │ gzip:   0.65 kB
+dist/assets/media-DO73Ub23.js                            2.51 kB │ gzip:   1.26 kB
+dist/assets/TrainingRecordReportPage-BPuyY8t2.js         2.58 kB │ gzip:   1.42 kB
+dist/assets/NotFoundPage-rkgZ0jwD.js                     2.92 kB │ gzip:   1.61 kB
+dist/assets/ForbiddenPage-yhdmgk9D.js                    2.95 kB │ gzip:   1.61 kB
+dist/assets/SetupView-C_6xoR6C.js                        3.29 kB │ gzip:   1.56 kB
+dist/assets/TrainingReviewPage-CJ-JSesX.js               4.26 kB │ gzip:   1.99 kB
+dist/assets/VirtualStudentEditor-DWVKZ7N1.js             5.05 kB │ gzip:   2.27 kB
+dist/assets/StudentResultDetailPage-iXyQm3tN.js          5.31 kB │ gzip:   2.26 kB
+dist/assets/CourseJoinPage-n2L-AEko.js                   5.40 kB │ gzip:   2.43 kB
+dist/assets/TemplateTrainingConfigPage-moEfknkg.js       6.79 kB │ gzip:   2.77 kB
+dist/assets/TrainingRecordDetailPage-BsNLOLNa.js         7.22 kB │ gzip:   2.83 kB
+dist/assets/TrainingRecordsPage-BXUFT8Zc.js              7.30 kB │ gzip:   2.81 kB
+dist/assets/AppIcon-C_jjKCw_.js                          7.42 kB │ gzip:   2.77 kB
+dist/assets/auth-CX7cKXdS.js                             7.42 kB │ gzip:   3.37 kB
+dist/assets/CourseStatsPage-Cfoca4Cd.js                  7.97 kB │ gzip:   3.06 kB
+dist/assets/CourseTeachersPage-BiYE6rA_.js               8.62 kB │ gzip:   3.52 kB
+dist/assets/ReviewPage-DCZSC4-q.js                       9.79 kB │ gzip:   4.00 kB
+dist/assets/StudentCourseResultsPage-BJvZxX-t.js         9.80 kB │ gzip:   3.90 kB
+dist/assets/LoginView-C8p8OHi9.js                       10.14 kB │ gzip:   4.36 kB
+dist/assets/StudentTasksPage-B3BknPNK.js                10.19 kB │ gzip:   4.13 kB
+dist/assets/AdminCourseDetailPage-C19vwdem.js           10.43 kB │ gzip:   3.93 kB
+dist/assets/CategoryManagementPage-BJL-c_5y.js          10.60 kB │ gzip:   4.13 kB
+dist/assets/StudentResultsPage-D-jy7gQP.js              11.15 kB │ gzip:   4.37 kB
+dist/assets/TeachersView-B7jBWdt-.js                    11.99 kB │ gzip:   4.38 kB
+dist/assets/TeacherTrainingTemplatesPage-CG_tZC7Q.js    12.24 kB │ gzip:   4.65 kB
+dist/assets/TeacherTaskListPage-CSK6OKv-.js             12.27 kB │ gzip:   4.69 kB
+dist/assets/SearchPage-DMAeNy3s.js                      12.71 kB │ gzip:   5.09 kB
+dist/assets/SecurityView-BiJ-hbLE.js                    12.79 kB │ gzip:   4.70 kB
+dist/assets/TaskStatsPage-IXevNbHC.js                   12.93 kB │ gzip:   5.03 kB
+dist/assets/OAuthRegisterView-o2d1h7uX.js               13.11 kB │ gzip:   4.41 kB
+dist/assets/StudentTaskDetailPage-B52RtLoE.js           13.12 kB │ gzip:   5.04 kB
+dist/assets/CourseCreatePage-C4plRhzl.js                13.16 kB │ gzip:   4.74 kB
+dist/assets/TrainingHomePage-Cxvc9nU8.js                13.31 kB │ gzip:   4.79 kB
+dist/assets/RegisterView-WAMCfkCd.js                    13.89 kB │ gzip:   4.77 kB
+dist/assets/MessagesPage-CvJ0EUDP.js                    14.18 kB │ gzip:   5.39 kB
+dist/assets/ReplayPage-DaMzkd3R.js                      15.51 kB │ gzip:   5.82 kB
+dist/assets/CourseStudentsPage-CMnsBkJf.js              15.54 kB │ gzip:   5.73 kB
+dist/assets/QuestionBankPage-DC8zP8fH.js                15.84 kB │ gzip:   5.32 kB
+dist/assets/TrainingConfigPage-WB3oDZdM.js              16.28 kB │ gzip:   6.05 kB
+dist/assets/runtime-dom.esm-bundler-CRNK6Ree.js         16.37 kB │ gzip:   6.87 kB
+dist/assets/OrgView-DIhMfngb.js                         16.46 kB │ gzip:   5.11 kB
+dist/assets/InterviewPage-BO7SgFiF.js                   16.94 kB │ gzip:   6.49 kB
+dist/assets/EvaluationReportPanel-6DId3dyu.js           17.35 kB │ gzip:   6.75 kB
+dist/assets/StudentHomePage-D69KaaMe.js                 17.38 kB │ gzip:   6.46 kB
+dist/assets/CourseListPage-B6vwL9ii.js                  21.91 kB │ gzip:   7.26 kB
+dist/assets/CourseDetailPage-Cb35E5zx.js                22.04 kB │ gzip:   7.04 kB
+dist/assets/TrainingTemplateEditorPage-C4bqbpbZ.js      24.88 kB │ gzip:   8.05 kB
+dist/assets/TaskGradingPage-CgdNxNJ3.js                 25.07 kB │ gzip:   8.22 kB
+dist/assets/TeacherTaskEditorPage-9Jds8P2X.js           26.30 kB │ gzip:   8.65 kB
+dist/assets/ClassroomPage-CyEO8SKG.js                   26.97 kB │ gzip:   9.83 kB
+dist/assets/wsClient-IfKQmXdP.js                        50.72 kB │ gzip:  15.88 kB
+dist/assets/use-global-config-134KTZOL.js               62.00 kB │ gzip:  21.52 kB
+dist/assets/_plugin-vue_export-helper-CMVl3Vs1.js      129.85 kB │ gzip:  48.41 kB
+dist/assets/index-D3Nk1CeJ.js                          913.01 kB │ gzip: 288.93 kB
+
+✓ built in 5.54s
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.

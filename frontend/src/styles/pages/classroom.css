@@ -19,16 +19,17 @@
     }
 
     .room-screen {
-      position: relative;
+      position: absolute;
+      inset: 0;
       display: flex;
-      width: calc(100% - 44px);
-      max-width: 1080px;
-      aspect-ratio: 16 / 9;
-      max-height: calc(100% - 36px);
+      width: auto;
+      height: auto;
+      max-width: none;
+      max-height: none;
       flex-direction: column;
       overflow: hidden;
       border: 1px solid var(--stage-line);
-      border-radius: var(--r-md);
+      border-radius: inherit;
       background:
         radial-gradient(ellipse at 50% 0%, rgba(224, 164, 74, 0.08), transparent 60%),
         linear-gradient(160deg, #12221d, #09130f);

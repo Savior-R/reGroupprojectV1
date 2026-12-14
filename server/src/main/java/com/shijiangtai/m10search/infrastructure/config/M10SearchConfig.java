@@ -6,11 +6,18 @@ import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.ObjectMapper;
 
-/** Wires the Elasticsearch HTTP adapter without adding an ES client dependency. */
+/**
+ * Wires the Elasticsearch HTTP adapter without adding an ES client dependency.
+ *
+ * <p>Scheduling is enabled here for the optional lightweight rebuild mode; the
+ * scheduled bean itself only activates when {@code m10.search.rebuild.enabled=true}.
+ */
 @Configuration
+@EnableScheduling
 public class M10SearchConfig {
 
     @Bean

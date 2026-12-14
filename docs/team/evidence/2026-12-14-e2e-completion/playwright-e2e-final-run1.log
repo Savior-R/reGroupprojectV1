@@ -1,0 +1,20 @@
+
+Running 15 tests using 10 workers
+
+  ✓   4 e2e/tests/m1-t10-rbac-403.spec.ts:12:5 › M1-T10 管理端越权 403 › student 访问管理路由被重定向到 /403 (10.8s)
+  ✓  10 e2e/tests/m1-m2-admin-course.spec.ts:19:3 › E2E-04 管理员组织与 M2 课程生命周期 › 管理员创建专业 / 班级并约束教师专业范围 (10.4s)
+  ✓   9 e2e/tests/m1-t09-admin-setup.spec.ts:11:3 › M1-T09 未建校管理员强制建校 › 登录后进入 /admin/setup，访问管理路由被重定向回建校页 (10.8s)
+  ✓   8 e2e/tests/m1-t08-account-readonly.spec.ts:11:3 › M1-T08 账号信息只读 › 头部展示账号信息且无资料/密码修改入口 (11.4s)
+  ✓   7 e2e/tests/m9-chat-flow.spec.ts:11:3 › M9 消息与通知 › 师生会话、消息幂等、未读通知与权限边界 (12.4s)
+  ✓  14 e2e/tests/m1-t08-account-readonly.spec.ts:29:3 › M1-T08 账号信息只读 › 后端不提供资料修改 / 密码修改接口（只读契约） (688ms)
+  ✓   1 e2e/tests/e2e-06-cross-school.spec.ts:28:3 › E2E-06 跨校隔离 › 学校 B 用户无法访问学校 A 各模块资源 (13.1s)
+  ✓   6 e2e/tests/m7-grading-read.spec.ts:17:3 › M7 评分配置、名册、统计与导出 › 配置、名册、统计、排行榜与 CSV 导出 (13.6s)
+  ✓   2 e2e/tests/m5-m3-interview.spec.ts:20:3 › M5 题库与结构化面试任务快照 › 题库管理、权限隔离与面试任务快照不可变 (14.0s)
+  ✓  11 e2e/tests/m1-t10-rbac-403.spec.ts:12:5 › M1-T10 管理端越权 403 › teacher 访问管理路由被重定向到 /403 (4.0s)
+  ✓   3 e2e/tests/m6-training-flow.spec.ts:20:3 › E2E-03 训练模板与会话闭环 › 模板发布、学生复制、会话生命周期与隐私边界 (15.3s)
+  ✓  15 e2e/tests/m1-t10-rbac-403.spec.ts:22:3 › M1-T10 管理端越权 403 › 后端 RBAC：学生 / 教师 token 访问 /api/v1/admin/** 返回 403 (68ms)
+  ✓  13 e2e/tests/m1-t09-admin-setup.spec.ts:27:3 › M1-T09 未建校管理员强制建校 › 建校后返回新 token（school_id 已写入）并可进入管理端 (6.2s)
+  ✓   5 e2e/tests/m2-m3-task-flow.spec.ts:18:3 › E2E-01 课程任务与会话生命周期 › 教师发布自由试讲，学生查看并完成会话生命周期 (18.7s)
+  ✓  12 e2e/tests/m1-m2-admin-course.spec.ts:91:3 › E2E-04 管理员组织与 M2 课程生命周期 › 课程创建、学生加入退出、教师列表与管理员归档恢复 (9.8s)
+
+  15 passed (25.5s)

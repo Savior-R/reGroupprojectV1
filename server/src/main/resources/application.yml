@@ -140,3 +140,30 @@ m10:
       reindex-on-start: ${M10_INDEXER_REINDEX_ON_START:false}
       listener-auto-start: ${M10_INDEXER_LISTENER_AUTO_START:false}
       rebuild-page-size: ${M10_INDEXER_PAGE_SIZE:200}
+    # 单机轻量同步：在 app 内定时全量重建，不依赖 Kafka / Connect / Debezium。
+    # 与上面的 CDC indexer 互不启用；保留 CDC 作为 search Compose profile 的选项。
+    rebuild:
+      enabled: ${M10_REBUILD_ENABLED:false}
+      interval: ${M10_REBUILD_INTERVAL:PT30M}
+      initial-delay: ${M10_REBUILD_INITIAL_DELAY:PT60S}
+      # 逗号分隔：course,task,report,question,template；留空表示全部。
+      types: ${M10_REBUILD_TYPES:}
+      # 切换别名后删除旧物理索引，避免定时重建持续占用磁盘。
+      cleanup: ${M10_REBUILD_CLEANUP:true}
+    # 内嵌 Debezium Engine：直接读 PostgreSQL WAL，不需要 Kafka / Connect。
+    # 与 indexer.enabled / rebuild.enabled 互斥；默认关闭，保留原 CDC 作为选项。
+    embedded:
+      enabled: ${M10_EMBEDDED_ENABLED:false}
+      database-host: ${M10_EMBEDDED_DB_HOST:localhost}
+      database-port: ${M10_EMBEDDED_DB_PORT:5432}
+      database-name: ${M10_EMBEDDED_DB_NAME:shijiangtai}
+      database-user: ${M10_EMBEDDED_DB_USER:shijiangtai}
+      database-password: ${M10_EMBEDDED_DB_PASSWORD:shijiangtai_dev}
+      slot-name: ${M10_EMBEDDED_SLOT:shijiangtai_search_embedded}
+      publication-name: ${M10_EMBEDDED_PUBLICATION:shijiangtai_search_embedded_pub}
+      topic-prefix: ${M10_EMBEDDED_TOPIC_PREFIX:shijiangtai}
+      snapshot-mode: ${M10_EMBEDDED_SNAPSHOT_MODE:initial}
+      data-dir: ${M10_EMBEDDED_DATA_DIR:/tmp/m10-search-embedded}
+      reindex-on-start: ${M10_EMBEDDED_REINDEX_ON_START:false}
+      table-include-list: 'm2_course.courses,m2_course.course_teachers,m2_course.course_majors,m3_classroom.tasks,m3_classroom.task_assignments,m4_eval.evaluations,m4_eval.issues,m5_question.questions,m5_question.categories,m6_training.training_templates,m6_training.training_records'
+      column-exclude-list: 'm3_classroom.tasks.reference_material,m3_classroom.tasks.scenario_config,m3_classroom.tasks.rubric_weights,m3_classroom.tasks.question_config,m3_classroom.tasks.config_snapshot,m5_question.questions.answer_points,m6_training.training_templates.config_snapshot,m4_eval.evaluations.weights,m4_eval.evaluations.warnings,m4_eval.evaluations.partial_reasons,m4_eval.evaluations.error_message,m4_eval.evaluations.token_usage,m4_eval.issues.evidence,m4_eval.issues.suggestion'

@@ -30,6 +30,9 @@ import type { UploadProgress } from '../../utils/recorderUploader'
 import { createWsClient, WS_GRACE_MS } from '../../utils/wsClient'
 import type { WsClient, WsStatus as WsConnectionStatus } from '../../utils/wsClient'
 import { createLogger } from '../../utils/logger'
+// 共享课堂样式通过脚本导入，避免同一 CSS 被多个 SFC 以不同 style 索引引用时
+// 触发 vite:vue 的 src style 描述符缓存冲突。
+import '../../styles/pages/classroom.css'
 
 const log = createLogger('classroom')
 
@@ -973,7 +976,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style src="../../styles/pages/interview.css"></style>
-<style src="../../styles/pages/classroom.css"></style>
 
 <style scoped>
 .interview-page {

@@ -3,9 +3,10 @@
 # M10 深分页 demo 数据：向 shijiangtai_demo 批量写入合成课程。
 #
 # 用法：
-#   ./scripts/seed-deep-search.sh                 # 默认 10,000,000 条
-#   ./scripts/seed-deep-search.sh 5000000         # 自定义条数
+#   ./scripts/seed-deep-search.sh                 # 默认 10,000 条（demo 级）
+#   ./scripts/seed-deep-search.sh 10000000        # 显式生成 1000 万条（需大内存）
 #   M10_DEMO_COURSE_BATCH_SIZE=50000 ./scripts/seed-deep-search.sh
+#   ./scripts/search-demo.sh small|medium|large|10m  # 推荐：按档位清理+生成+重建
 #
 # 前置：
 #   ./scripts/dev.sh up                          # demo 数据库已由 Flyway 建好
@@ -18,7 +19,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-COUNT="${1:-${M10_DEMO_COURSE_COUNT:-10000000}}"
+COUNT="${1:-${M10_DEMO_COURSE_COUNT:-10000}}"
 BATCH_SIZE="${M10_DEMO_COURSE_BATCH_SIZE:-100000}"
 
 if ! [[ "$COUNT" =~ ^[0-9]+$ ]] || [ "$COUNT" -le 0 ]; then

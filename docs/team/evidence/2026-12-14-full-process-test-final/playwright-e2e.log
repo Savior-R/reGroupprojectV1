@@ -1,0 +1,12 @@
+
+Running 7 tests using 3 workers
+
+  ✓  3 e2e/tests/m1-t10-rbac-403.spec.ts:12:5 › M1-T10 管理端越权 403 › student 访问管理路由被重定向到 /403 (3.8s)
+  ✓  1 e2e/tests/m1-t08-account-readonly.spec.ts:11:3 › M1-T08 账号信息只读 › 头部展示账号信息且无资料/密码修改入口 (4.3s)
+  ✓  2 e2e/tests/m1-t09-admin-setup.spec.ts:11:3 › M1-T09 未建校管理员强制建校 › 登录后进入 /admin/setup，访问管理路由被重定向回建校页 (4.3s)
+  ✓  5 e2e/tests/m1-t08-account-readonly.spec.ts:29:3 › M1-T08 账号信息只读 › 后端不提供资料修改 / 密码修改接口（只读契约） (599ms)
+  ✓  4 e2e/tests/m1-t10-rbac-403.spec.ts:12:5 › M1-T10 管理端越权 403 › teacher 访问管理路由被重定向到 /403 (1.8s)
+  ✓  7 e2e/tests/m1-t10-rbac-403.spec.ts:22:3 › M1-T10 管理端越权 403 › 后端 RBAC：学生 / 教师 token 访问 /api/v1/admin/** 返回 403 (37ms)
+  ✓  6 e2e/tests/m1-t09-admin-setup.spec.ts:27:3 › M1-T09 未建校管理员强制建校 › 建校后返回新 token（school_id 已写入）并可进入管理端 (1.6s)
+
+  7 passed (11.0s)

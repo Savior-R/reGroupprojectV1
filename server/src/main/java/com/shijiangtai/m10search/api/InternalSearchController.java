@@ -25,14 +25,22 @@ public class InternalSearchController {
     }
 
     @PostMapping("/reindex")
-    public SearchReindexSummary reindex(@RequestParam(required = false) String type) {
+    public SearchReindexSummary reindex(
+            @RequestParam(required = false) String type,
+            @RequestParam(defaultValue = "false") boolean cleanup) {
+        SearchReindexSummary summary;
         if (type == null || type.isBlank()) {
-            return indexer.reindexAll();
+            summary = indexer.reindexAll();
+        } else {
+            SearchType searchType = SearchType.fromCode(type)
+                    .orElseThrow(() -> new DomainException(
+                            ErrorCode.VALIDATION_ERROR,
+                            "type 必须是 course / task / report / question / template"));
+            summary = indexer.reindex(searchType);
         }
-        SearchType searchType = SearchType.fromCode(type)
-                .orElseThrow(() -> new DomainException(
-                        ErrorCode.VALIDATION_ERROR,
-                        "type 必须是 course / task / report / question / template"));
-        return indexer.reindex(searchType);
+        if (cleanup) {
+            indexer.cleanupOldIndices();
+        }
+        return summary;
     }
 }

@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "4.1.2"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -19,6 +20,11 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-websocket")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.kafka:spring-kafka")
+    // M10 轻量实时同步：Debezium 以 Embedded Engine 运行，不依赖 Kafka broker /
+    // Kafka Connect；原 CDC（search profile）仍使用 Connect + Debezium 镜像。
+    implementation("io.debezium:debezium-embedded:3.7.1.Final")
+    implementation("io.debezium:debezium-connector-postgres:3.7.1.Final")
+    implementation("io.debezium:debezium-storage-file:3.7.1.Final")
     implementation("org.flywaydb:flyway-core")
     implementation("org.springframework.boot:spring-boot-flyway")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
@@ -40,4 +46,15 @@ dependencies {
     testImplementation("com.tngtech.archunit:archunit-junit5:1.5.1")
 }
 
-tasks.withType<Test> { useJUnitPlatform() }
+tasks.withType<Test> {
+    useJUnitPlatform()
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+}

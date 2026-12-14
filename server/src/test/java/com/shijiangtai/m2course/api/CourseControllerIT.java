@@ -347,6 +347,24 @@ class CourseControllerIT extends M2PostgresIT {
     }
 
     @Test
+    void studentJoinedScopeOnlyReturnsJoinedCourses() throws Exception {
+        String joinedId = createCourseViaApi("M2 学生我的课程-已加入", MAJOR);
+        createCourseViaApi("M2 学生我的课程-未加入", MAJOR);
+        mockMvc.perform(as(post("/api/v1/courses/{id}/join", joinedId),
+                        STUDENT, SCHOOL, "STUDENT"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(as(get("/api/v1/courses"), STUDENT, SCHOOL, "STUDENT")
+                        .param("scope", "joined")
+                        .param("keyword", "M2 学生我的课程"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].name").value("M2 学生我的课程-已加入"))
+                .andExpect(jsonPath("$.items[0].joined").value(true))
+                .andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
     void archiveHidesCourseFromStudentAndAdminCanRestore() throws Exception {
         String courseId = createCourseViaApi("M2 归档", MAJOR);
 
@@ -473,6 +491,36 @@ class CourseControllerIT extends M2PostgresIT {
         mockMvc.perform(as(get("/api/v1/courses"), ADMIN, SCHOOL, "ADMIN").param("status", "archived"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].name").value("M2 教师列表归档"));
+    }
+
+    @Test
+    void teacherListOnlyShowsOwnCoursesEvenWithScopeAll() throws Exception {
+        createCourseViaApi("M2 教师我的课程", MAJOR);
+        persistCourse("M2 教师他人课程", MAJOR, FUTURE, OTHER_TEACHER);
+
+        mockMvc.perform(as(get("/api/v1/courses"), TEACHER, SCHOOL, "TEACHER")
+                        .param("scope", "all")
+                        .param("keyword", "M2 教师"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].name").value("M2 教师我的课程"))
+                .andExpect(jsonPath("$.total").value(1));
+    }
+
+    @Test
+    void teacherCannotReadCourseOutsideGroup() throws Exception {
+        Course otherCourse = persistCourse("M2 教师不可见", MAJOR, FUTURE, OTHER_TEACHER);
+        String courseId = otherCourse.id().value().toString();
+
+        mockMvc.perform(as(get("/api/v1/courses/{id}", courseId), TEACHER, SCHOOL, "TEACHER"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("TEACHER_NOT_IN_GROUP"));
+
+        // 学生仍可浏览本校启用课程，管理员仍可维护课程。
+        mockMvc.perform(as(get("/api/v1/courses/{id}", courseId), STUDENT, SCHOOL, "STUDENT"))
+                .andExpect(status().isOk());
+        mockMvc.perform(as(get("/api/v1/courses/{id}", courseId), ADMIN, SCHOOL, "ADMIN"))
+                .andExpect(status().isOk());
     }
 
     @Test

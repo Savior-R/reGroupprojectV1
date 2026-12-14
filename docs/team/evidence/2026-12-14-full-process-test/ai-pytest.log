@@ -1,0 +1,36 @@
+Unable to find image 'python:3.12-slim' locally
+3.12-slim: Pulling from library/python
+e3e428093f5e: Pulling fs layer
+286d8c291daa: Pulling fs layer
+30cf67d7101c: Pulling fs layer
+21a336b2ac9e: Download complete
+30cf67d7101c: Download complete
+286d8c291daa: Download complete
+111e8faa2bc5: Download complete
+30cf67d7101c: Pull complete
+e3e428093f5e: Download complete
+e3e428093f5e: Pull complete
+286d8c291daa: Pull complete
+Digest: sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+Status: Downloaded newer image for python:3.12-slim
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+
+[notice] A new release of pip is available: 25.0.1 -> 26.3.1
+[notice] To update, run: pip install --upgrade pip
+........................................................................ [ 62%]
+................sss...............F.......s.                             [100%]
+=================================== FAILURES ===================================
+__________________ test_live_mode_requires_all_provider_keys ___________________
+
+    def test_live_mode_requires_all_provider_keys():
+>       with pytest.raises(RuntimeError) as raised:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE RuntimeError
+
+tests/test_config.py:17: Failed
+----------------------------- Captured stderr call -----------------------------
+2026-12-14 02:50:24,820 INFO app.container request_id=- ai_provider_selected mode=live llm=deepseek model=deepseek-flash ocr=dashscope model=qwen3.5-ocr asr=dashscope model=paraformer-realtime-v2
+------------------------------ Captured log call -------------------------------
+INFO     app.container:container.py:56 ai_provider_selected mode=live llm=deepseek model=deepseek-flash ocr=dashscope model=qwen3.5-ocr asr=dashscope model=paraformer-realtime-v2
+=========================== short test summary info ============================
+FAILED tests/test_config.py::test_live_mode_requires_all_provider_keys - Fail...

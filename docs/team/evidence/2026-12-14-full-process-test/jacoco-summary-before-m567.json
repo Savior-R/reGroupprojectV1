@@ -1,0 +1,136 @@
+{
+  "overall": {
+    "line": {
+      "covered": 14318,
+      "missed": 7590
+    },
+    "branch": {
+      "covered": 3828,
+      "missed": 3630
+    },
+    "line_pct": 65.4,
+    "branch_pct": 51.3
+  },
+  "by_module": {
+    "m1auth": {
+      "line": {
+        "covered": 1449,
+        "missed": 483
+      },
+      "branch": {
+        "covered": 266,
+        "missed": 292
+      },
+      "line_pct": 75.0,
+      "branch_pct": 47.7
+    },
+    "m2course": {
+      "line": {
+        "covered": 1009,
+        "missed": 142
+      },
+      "branch": {
+        "covered": 280,
+        "missed": 126
+      },
+      "line_pct": 87.7,
+      "branch_pct": 69.0
+    },
+    "m3classroom": {
+      "line": {
+        "covered": 7652,
+        "missed": 1294
+      },
+      "branch": {
+        "covered": 2156,
+        "missed": 980
+      },
+      "line_pct": 85.5,
+      "branch_pct": 68.8
+    },
+    "m4eval": {
+      "line": {
+        "covered": 1620,
+        "missed": 409
+      },
+      "branch": {
+        "covered": 434,
+        "missed": 220
+      },
+      "line_pct": 79.8,
+      "branch_pct": 66.4
+    },
+    "m5question": {
+      "line": {
+        "covered": 116,
+        "missed": 601
+      },
+      "branch": {
+        "covered": 22,
+        "missed": 160
+      },
+      "line_pct": 16.2,
+      "branch_pct": 12.1
+    },
+    "m6training": {
+      "line": {
+        "covered": 493,
+        "missed": 2182
+      },
+      "branch": {
+        "covered": 107,
+        "missed": 655
+      },
+      "line_pct": 18.4,
+      "branch_pct": 14.0
+    },
+    "m7teacher": {
+      "line": {
+        "covered": 358,
+        "missed": 1629
+      },
+      "branch": {
+        "covered": 115,
+        "missed": 710
+      },
+      "line_pct": 18.0,
+      "branch_pct": 13.9
+    },
+    "m9chat": {
+      "line": {
+        "covered": 369,
+        "missed": 318
+      },
+      "branch": {
+        "covered": 62,
+        "missed": 130
+      },
+      "line_pct": 53.7,
+      "branch_pct": 32.3
+    },
+    "m10search": {
+      "line": {
+        "covered": 834,
+        "missed": 480
+      },
+      "branch": {
+        "covered": 292,
+        "missed": 289
+      },
+      "line_pct": 63.5,
+      "branch_pct": 50.3
+    },
+    "shared": {
+      "line": {
+        "covered": 409,
+        "missed": 50
+      },
+      "branch": {
+        "covered": 94,
+        "missed": 68
+      },
+      "line_pct": 89.1,
+      "branch_pct": 58.0
+    }
+  }
+}

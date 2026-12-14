@@ -39,30 +39,41 @@
 # 只启动前端（后端已在运行）
 ./scripts/dev.sh frontend
 
-# M10 深分页 demo：生成 1000 万条合成课程（需先启动 demo 栈）
-./scripts/seed-deep-search.sh
-./scripts/seed-deep-search.sh 100000   # 小规模验证
+# M10 搜索 demo 数据档位（推荐）
+./scripts/search-demo.sh status   # 查看当前合成课程 / ES 文档量
+./scripts/search-demo.sh tiny     # 1,000 条，ES 512 MB
+./scripts/search-demo.sh small    # 10,000 条，ES 512 MB（默认 demo 级）
+./scripts/search-demo.sh medium   # 100,000 条，ES 1 GB
+./scripts/search-demo.sh large    # 1,000,000 条，ES 1.5 GB
+./scripts/search-demo.sh 10m      # 10,000,000 条，ES 2 GB（显式选择）
+./scripts/search-demo.sh clean    # 删除全部 DEMO-DEEP-*，回到标准 demo 数据
+
+# 只生成指定条数（不清理旧数据）
+./scripts/seed-deep-search.sh          # 默认 10,000 条
+./scripts/seed-deep-search.sh 100000   # 自定义条数
 ```
 
-## M10 深分页 demo
+## M10 搜索 demo 数据档位
 
-`scripts/seed-deep-search.sh` 向 `shijiangtai_demo` 批量写入合成课程，默认
-`10,000,000` 条；id / 名称 / 编码按序号确定性生成，重复执行安全。生成后由
-`search-indexer` 全量重建到 ES。
+日常只需要 demo 级数据时，用 `search-demo.sh clean` 删除合成课程，或
+`search-demo.sh small` 生成 10,000 条用于验证深分页。档位会先清理旧的
+`DEMO-DEEP-*` 课程，再写入目标数量；只删除合成数据，不动真实课程。
 
 ```bash
 ./scripts/dev.sh up
-./scripts/seed-deep-search.sh
-docker compose -f docker-compose.yml -f scripts/compose.demo.yml \
-  --profile search up -d
+./scripts/search-demo.sh small   # 10k 条 + ES 512 MB
+./scripts/search-demo.sh clean   # 回到标准 demo 数据
 ```
 
-首次索引 1000 万条耗时较长，建议 ES heap 至少 2 GB，并设置
-`M10_DEBEZIUM_SNAPSHOT_MODE=no_data` 避免 Connector 重复 snapshot；重建完成后把
-`M10_INDEXER_REINDEX_ON_START=false`，避免每次重启重跑。
+`search-demo.sh` 在 app 健康时会调用 `POST /internal/search/reindex?type=course&cleanup=true`
+重建课程索引并清理旧物理索引；ES 未运行时会按档位 heap 启动。
 
-建议在 `search` profile 启动前生成数据；若 `search-indexer` 已在消费 CDC，1000 万条
-INSERT 会逐条触发 CDC，远慢于启动时批量重建。
+1000 万条只作为显式性能测试档位（`./scripts/search-demo.sh 10m`），默认不再生成。
+10M 档建议 ES heap 2 GB，并把 `POSTGRES_SHARED_BUFFERS` / `POSTGRES_MAINTENANCE_WORK_MEM`
+调高；单机 8 GB 环境不建议使用。
+
+旧的 `./scripts/seed-deep-search.sh` 仍可用，默认 10,000 条；切换档位时优先用
+`search-demo.sh`，避免旧合成数据残留。
 
 ## 访问地址
 

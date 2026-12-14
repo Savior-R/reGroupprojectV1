@@ -315,41 +315,6 @@
       font-size: 8.5px;
     }
 
-    .student-compact {
-      display: grid;
-      gap: 6px;
-      margin-top: 10px;
-    }
-
-    .student-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 9px;
-      border: 1px solid var(--line);
-      border-radius: var(--r-sm);
-      background: var(--paper-0);
-    }
-
-    .student-row__main {
-      min-width: 0;
-      flex: 1;
-    }
-
-    .student-row__main strong {
-      display: block;
-      color: var(--text);
-      font-size: 10px;
-      font-weight: 600;
-    }
-
-    .student-row__main span {
-      display: block;
-      margin-top: 1px;
-      color: var(--text-3);
-      font-size: 8.5px;
-    }
-
     /* Weights */
     .weight-stack {
       display: flex;

@@ -155,6 +155,13 @@ const publishChecks = computed(() => {
   return checks
 })
 
+// 已发布 / 已关闭任务的详情页只展示任务公开配置，不再展示虚拟学生。
+const displayChecks = computed(() =>
+  readOnly.value
+    ? publishChecks.value.filter((check) => !check.label.includes('虚拟学生'))
+    : publishChecks.value,
+)
+
 const filteredQuestions = computed(() =>
   questions.value.filter((question) => {
     if (categoryFilter.value && question.category_id !== categoryFilter.value) {
@@ -822,18 +829,10 @@ onMounted(async () => {
                 </p>
               </div>
 
-              <h3 class="editor-subtitle">虚拟学生</h3>
-              <VirtualStudentEditor v-if="!readOnly" v-model="students" />
-              <div v-else class="student-compact">
-                <div v-for="student in students" :key="student.key" class="student-row">
-                  <span class="avatar avatar--sm">{{ student.name.slice(0, 1) }}</span>
-                  <div class="student-row__main">
-                    <strong>{{ student.name }}</strong>
-                    <span>活跃 {{ Math.round(student.activity * 100) }}% · 提问 {{ Math.round(student.question_rate * 100) }}%</span>
-                  </div>
-                  <span class="field-hint">{{ Math.round(student.attention_baseline * 100) }}%</span>
-                </div>
-              </div>
+              <template v-if="!readOnly">
+                <h3 class="editor-subtitle">虚拟学生</h3>
+                <VirtualStudentEditor v-model="students" />
+              </template>
             </template>
           </div>
         </section>
@@ -920,14 +919,14 @@ onMounted(async () => {
             <div class="summary-row"><dt>模式</dt><dd>{{ MODE_LABELS[form.mode] }}</dd></div>
             <div class="summary-row"><dt>时长</dt><dd>{{ durationLabel }}</dd></div>
             <div v-if="isInterview" class="summary-row"><dt>题目</dt><dd>{{ selectedCount }} 道</dd></div>
-            <div v-else class="summary-row"><dt>虚拟学生</dt><dd>{{ students.length }} 名</dd></div>
+            <div v-else-if="!readOnly" class="summary-row"><dt>虚拟学生</dt><dd>{{ students.length }} 名</dd></div>
             <div class="summary-row"><dt>权重</dt><dd>{{ weightSum }} / 100</dd></div>
             <div class="summary-row"><dt>参考材料</dt><dd>{{ isInterview ? '不适用' : (material || materialFile || (sourceTemplateId && templateMaterialName) ? '已就绪' : '未上传') }}</dd></div>
             <div v-if="task" class="summary-row"><dt>状态</dt><dd>{{ STATUS_LABELS[task.status] }}</dd></div>
           </dl>
           <div class="checklist">
             <div
-              v-for="check in publishChecks"
+              v-for="check in displayChecks"
               :key="check.label"
               class="check-item"
               :class="{ 'check-item--warn': !check.ok }"

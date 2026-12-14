@@ -1,0 +1,28 @@
+[2026-12-14 02:47:02,149] cccb05f97f11/INFO/locust.main: Starting Locust 2.32.5
+[2026-12-14 02:47:02,157] cccb05f97f11/INFO/locust.main: Run time limit set to 30 seconds
+[2026-12-14 02:47:02,166] cccb05f97f11/INFO/locust.runners: Ramping to 10 users at a rate of 2.00 per second
+[2026-12-14 02:47:06,174] cccb05f97f11/INFO/locust.runners: All users spawned: {"M1AuthUser": 10} (10 total users)
+[2026-12-14 02:47:30,427] cccb05f97f11/INFO/locust.main: --run-time limit reached, shutting down
+[2026-12-14 02:47:30,915] cccb05f97f11/INFO/locust.main: writing html report to file: /out/locust-auth-10u.html
+[2026-12-14 02:47:30,925] cccb05f97f11/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     /api/v1/auth/login                                                                 4     0(0.00%) |    689     610     744    680 |    0.14        0.00
+GET      GET /auth/me                                                                      81     0(0.00%) |     12       8      84     10 |    2.86        0.00
+GET      GET /public/schools [public]                                                      26     0(0.00%) |      7       5      23      7 |    0.92        0.00
+POST     POST /auth/login [bad password]                                                   31     0(0.00%) |    548     503     830    530 |    1.09        0.00
+POST     POST /auth/login [ok]                                                             71     0(0.00%) |    551     504     987    530 |    2.50        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                       213     0(0.00%) |    282       5     987     85 |    7.51        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     /api/v1/auth/login                                                                    730    730    740    740    740    740    740    740    740    740    740      4
+GET      GET /auth/me                                                                           10     11     12     13     15     20     56     85     85     85     85     81
+GET      GET /public/schools [public]                                                            7      8      8      9     11     12     23     23     23     23     23     26
+POST     POST /auth/login [bad password]                                                       530    540    560    560    610    620    830    830    830    830    830     31
+POST     POST /auth/login [ok]                                                                 530    550    570    580    590    640    650    990    990    990    990     71
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             85    520    530    540    590    620    680    740    990    990    990    213
+

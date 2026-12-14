@@ -408,18 +408,12 @@ onUnmounted(stopPreview)
               <div><dt>模式</dt><dd>{{ modeLabel(task.mode) }}</dd></div>
               <div><dt>时长</dt><dd>{{ formatDuration(task.duration_seconds) }}</dd></div>
               <div v-if="task.mode === 'interview'"><dt>题目</dt><dd>{{ task.question_count }} 题</dd></div>
-              <div v-else><dt>虚拟学生</dt><dd>{{ task.virtual_students.length }} 名</dd></div>
               <div><dt>录制</dt><dd>{{ isInterview ? '摄像头 / 麦克风' : '摄像头 / 屏幕 / 麦克风' }}</dd></div>
               <div><dt>状态</dt><dd>{{ assignmentLabel(task.assignment_status) }}</dd></div>
             </dl>
             <p v-if="isInterview" class="brief-recording-note">
               2 路录制（摄像头 + 麦克风） · 共 {{ task.question_count }} 题
             </p>
-            <div v-if="task.virtual_students.length" class="brief__students">
-              <span v-for="student in task.virtual_students" :key="student.virtual_student_id" class="chip">
-                {{ student.name }}
-              </span>
-            </div>
             <div class="brief__body">
               <h2>开始前确认</h2>
               <div class="check-list">
@@ -482,7 +476,7 @@ onUnmounted(stopPreview)
                 <span class="flow-step__mark">2</span>
                 <div>
                   <strong>{{ isInterview ? '结构化面试' : '课堂试讲' }}</strong>
-                  <span>{{ formatDuration(task.duration_seconds) }} · {{ isInterview ? `${task.question_count} 题` : '虚拟学生互动' }} · {{ isInterview ? '两路录制' : '三路录制' }}</span>
+                  <span>{{ formatDuration(task.duration_seconds) }} · {{ isInterview ? `${task.question_count} 题` : '课堂试讲' }} · {{ isInterview ? '两路录制' : '三路录制' }}</span>
                 </div>
               </div>
               <div class="flow-step">
@@ -525,13 +519,6 @@ onUnmounted(stopPreview)
   margin-top: 10px;
   color: var(--text-3);
   font-size: 10px;
-}
-
-.brief__students {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 22px 12px;
 }
 
 .brief-foot-hint {

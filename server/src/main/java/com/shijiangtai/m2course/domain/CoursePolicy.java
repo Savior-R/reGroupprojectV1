@@ -100,6 +100,20 @@ public final class CoursePolicy {
         }
     }
 
+    /**
+     * 课程详情读权限：本校学生可读启用课程；教师只能读自己所在的课程；管理员可读本校课程。
+     * 归档课程的学生可见性由 service 层继续裁剪。
+     */
+    public static void requireCourseReadRight(CurrentUser user, Course course) {
+        requireSameSchool(user, course.schoolId());
+        if (user.type() == AccountType.ADMIN) {
+            return;
+        }
+        if (user.type() == AccountType.TEACHER && !course.hasActiveTeacher(user.accountId())) {
+            throw new DomainException(ErrorCode.TEACHER_NOT_IN_GROUP, "不在课程老师组，不能查看课程");
+        }
+    }
+
     /** 老师组 / 学生名单的读权限：本组教师或本校管理员；学生不可读。 */
     public static void requireMembersReadRight(CurrentUser user, Course course) {
         requireSameSchool(user, course.schoolId());

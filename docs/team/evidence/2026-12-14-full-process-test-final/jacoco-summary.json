@@ -1,0 +1,296 @@
+{
+  "overall": {
+    "line": {
+      "covered": 17056,
+      "missed": 4852
+    },
+    "branch": {
+      "covered": 4800,
+      "missed": 2658
+    },
+    "line_pct": 77.9,
+    "branch_pct": 64.4
+  },
+  "by_module": {
+    "m1auth": {
+      "module": {
+        "line": {
+          "covered": 1449,
+          "missed": 483
+        },
+        "branch": {
+          "covered": 266,
+          "missed": 292
+        },
+        "line_pct": 75.0,
+        "branch_pct": 47.7
+      },
+      "domain": {
+        "line": {
+          "covered": 150,
+          "missed": 27
+        },
+        "line_pct": 84.7
+      },
+      "application": {
+        "line": {
+          "covered": 721,
+          "missed": 230
+        },
+        "line_pct": 75.8
+      }
+    },
+    "m2course": {
+      "module": {
+        "line": {
+          "covered": 1009,
+          "missed": 142
+        },
+        "branch": {
+          "covered": 280,
+          "missed": 126
+        },
+        "line_pct": 87.7,
+        "branch_pct": 69.0
+      },
+      "domain": {
+        "line": {
+          "covered": 196,
+          "missed": 38
+        },
+        "line_pct": 83.8
+      },
+      "application": {
+        "line": {
+          "covered": 424,
+          "missed": 77
+        },
+        "line_pct": 84.6
+      }
+    },
+    "m3classroom": {
+      "module": {
+        "line": {
+          "covered": 7656,
+          "missed": 1290
+        },
+        "branch": {
+          "covered": 2159,
+          "missed": 977
+        },
+        "line_pct": 85.6,
+        "branch_pct": 68.8
+      },
+      "domain": {
+        "line": {
+          "covered": 1890,
+          "missed": 134
+        },
+        "line_pct": 93.4
+      },
+      "application": {
+        "line": {
+          "covered": 2937,
+          "missed": 390
+        },
+        "line_pct": 88.3
+      }
+    },
+    "m4eval": {
+      "module": {
+        "line": {
+          "covered": 1620,
+          "missed": 409
+        },
+        "branch": {
+          "covered": 434,
+          "missed": 220
+        },
+        "line_pct": 79.8,
+        "branch_pct": 66.4
+      },
+      "domain": {
+        "line": {
+          "covered": 500,
+          "missed": 58
+        },
+        "line_pct": 89.6
+      },
+      "application": {
+        "line": {
+          "covered": 761,
+          "missed": 104
+        },
+        "line_pct": 88.0
+      }
+    },
+    "m5question": {
+      "module": {
+        "line": {
+          "covered": 464,
+          "missed": 253
+        },
+        "branch": {
+          "covered": 113,
+          "missed": 69
+        },
+        "line_pct": 64.7,
+        "branch_pct": 62.1
+      },
+      "domain": {
+        "line": {
+          "covered": 150,
+          "missed": 1
+        },
+        "line_pct": 99.3
+      },
+      "application": {
+        "line": {
+          "covered": 278,
+          "missed": 8
+        },
+        "line_pct": 97.2
+      }
+    },
+    "m6training": {
+      "module": {
+        "line": {
+          "covered": 1875,
+          "missed": 800
+        },
+        "branch": {
+          "covered": 551,
+          "missed": 211
+        },
+        "line_pct": 70.1,
+        "branch_pct": 72.3
+      },
+      "domain": {
+        "line": {
+          "covered": 520,
+          "missed": 3
+        },
+        "line_pct": 99.4
+      },
+      "application": {
+        "line": {
+          "covered": 1232,
+          "missed": 38
+        },
+        "line_pct": 97.0
+      }
+    },
+    "m7teacher": {
+      "module": {
+        "line": {
+          "covered": 1362,
+          "missed": 625
+        },
+        "branch": {
+          "covered": 549,
+          "missed": 276
+        },
+        "line_pct": 68.5,
+        "branch_pct": 66.5
+      },
+      "domain": {
+        "line": {
+          "covered": 275,
+          "missed": 11
+        },
+        "line_pct": 96.2
+      },
+      "application": {
+        "line": {
+          "covered": 1017,
+          "missed": 72
+        },
+        "line_pct": 93.4
+      }
+    },
+    "m9chat": {
+      "module": {
+        "line": {
+          "covered": 369,
+          "missed": 318
+        },
+        "branch": {
+          "covered": 62,
+          "missed": 130
+        },
+        "line_pct": 53.7,
+        "branch_pct": 32.3
+      },
+      "domain": {
+        "line": {
+          "covered": 31,
+          "missed": 17
+        },
+        "line_pct": 64.6
+      },
+      "application": {
+        "line": {
+          "covered": 152,
+          "missed": 116
+        },
+        "line_pct": 56.7
+      }
+    },
+    "m10search": {
+      "module": {
+        "line": {
+          "covered": 834,
+          "missed": 480
+        },
+        "branch": {
+          "covered": 292,
+          "missed": 289
+        },
+        "line_pct": 63.5,
+        "branch_pct": 50.3
+      },
+      "domain": {
+        "line": {
+          "covered": 46,
+          "missed": 2
+        },
+        "line_pct": 95.8
+      },
+      "application": {
+        "line": {
+          "covered": 310,
+          "missed": 52
+        },
+        "line_pct": 85.6
+      }
+    },
+    "shared": {
+      "module": {
+        "line": {
+          "covered": 409,
+          "missed": 50
+        },
+        "branch": {
+          "covered": 94,
+          "missed": 68
+        },
+        "line_pct": 89.1,
+        "branch_pct": 58.0
+      },
+      "domain": {
+        "line": {
+          "covered": 101,
+          "missed": 3
+        },
+        "line_pct": 97.1
+      },
+      "application": {
+        "line": {
+          "covered": 9,
+          "missed": 0
+        },
+        "line_pct": 100.0
+      }
+    }
+  }
+}

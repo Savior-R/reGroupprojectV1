@@ -83,7 +83,8 @@ export interface CourseAuditLogView {
 
 export interface CourseListQuery {
   keyword?: string
-  scope?: 'mine' | 'all'
+  /** joined：学生「我的课程」；mine/all：教师 / 管理员兼容参数 */
+  scope?: 'joined' | 'mine' | 'all'
   status?: CourseStatus | 'ended'
   page?: number
   size?: number

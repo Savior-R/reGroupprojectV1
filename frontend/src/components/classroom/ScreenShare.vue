@@ -74,7 +74,8 @@ onMounted(attach)
 .screen-share__video {
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  /* 课堂舞台按容器铺满；共享画面比例不一致时裁切而不是留黑边。 */
+  object-fit: cover;
 }
 
 .screen-share__placeholder {

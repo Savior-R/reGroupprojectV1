@@ -13,6 +13,7 @@ import com.shijiangtai.shared.domain.SchoolId;
  * @param ended           是否已到 end_at：true 只看已结束，false 只看未结束，null 不限
  * @param teacherId       仅返回该教师所在老师组的课程（教师「我的课程」）
  * @param visibleMajorId  仅返回专业范围包含该专业的课程（学生可见性）
+ * @param joinedStudentId 仅返回该学生已加入的课程（学生「我的课程」）
  */
 public record CourseSearchCriteria(
         SchoolId schoolId,
@@ -22,6 +23,7 @@ public record CourseSearchCriteria(
         Boolean ended,
         AccountId teacherId,
         MajorId visibleMajorId,
+        AccountId joinedStudentId,
         int page,
         int size) {
 

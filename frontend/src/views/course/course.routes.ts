@@ -23,6 +23,18 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '创建课程' },
   },
   {
+    // 学生通过搜索 / 直链访问未加入课程时先进入独立的加入页。
+    path: '/courses/:courseId/join',
+    name: 'course-join',
+    component: () => import('./CourseJoinPage.vue'),
+    meta: {
+      requiresAuth: true,
+      roles: ['student'],
+      layout: 'app',
+      title: '加入课程',
+    },
+  },
+  {
     path: '/courses/:courseId',
     name: 'course-detail',
     component: () => import('./CourseDetailPage.vue'),

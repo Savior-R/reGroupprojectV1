@@ -15,6 +15,11 @@ services:
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shijiangtai_demo?stringtype=unspecified
 
+  search-embedded-indexer:
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shijiangtai_demo?stringtype=unspecified
+      M10_EMBEDDED_DB_NAME: shijiangtai_demo
+
   connect-init:
     environment:
       POSTGRES_DB: shijiangtai_demo

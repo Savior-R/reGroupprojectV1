@@ -23,6 +23,13 @@ services:
       - "max_replication_slots=4"
       - "-c"
       - "max_wal_senders=4"
+      # 按数据量调 PostgreSQL 内存；demo 默认保持较低占用。
+      - "-c"
+      - "shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}"
+      - "-c"
+      - "work_mem=${POSTGRES_WORK_MEM:-8MB}"
+      - "-c"
+      - "maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-64MB}"
     environment:
       POSTGRES_DB: shijiangtai
       POSTGRES_USER: shijiangtai
@@ -149,9 +156,15 @@ services:
       M3_MINIO_BUCKET: shijiangtai
       M3_AI_BASE_URL: http://ai:8001
       M3_AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-service-token}
-      # M10：ES 只在 search profile 启动；未启动时搜索接口按契约返回 503。
+      # M10：ES 只在 search / search-lite profile 启动；未启动时搜索接口按契约返回 503。
       M10_ELASTICSEARCH_URL: ${M10_ELASTICSEARCH_URL:-http://elasticsearch:9200}
       M10_ES_READ_TIMEOUT: "${M10_ES_READ_TIMEOUT:-PT30S}"
+      # 轻量同步：默认关闭；scripts/compose.search-lite.yml 会在 app 内启用。
+      M10_REBUILD_ENABLED: ${M10_REBUILD_ENABLED:-false}
+      M10_REBUILD_INTERVAL: ${M10_REBUILD_INTERVAL:-PT30M}
+      M10_REBUILD_INITIAL_DELAY: ${M10_REBUILD_INITIAL_DELAY:-PT60S}
+      M10_REBUILD_TYPES: ${M10_REBUILD_TYPES:-}
+      M10_REBUILD_CLEANUP: ${M10_REBUILD_CLEANUP:-true}
       # Java 应用日志级别；容器日志统一走 stdout，由下面的 logging 轮转。
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
     logging: *default-logging
@@ -211,7 +224,9 @@ services:
   # M10_POSTGRES_DB / POSTGRES_PASSWORD，demo 栈由 scripts/compose.demo.yml 覆盖。
   # ==========================================================================
   elasticsearch:
-    profiles: ["search"]
+    # search：CDC 全链路；search-lite：仅 ES + app 内定时重建；
+    # search-embedded：仅 ES + 内嵌 Debezium Engine（无 Kafka / Connect）。
+    profiles: ["search", "search-lite", "search-embedded"]
     build:
       context: ./infra/search/elasticsearch
       args:
@@ -251,6 +266,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 1
+      # 单机演示默认压低 broker 堆；10M / 高吞吐场景可调回 1g。
+      KAFKA_HEAP_OPTS: ${M10_KAFKA_HEAP_OPTS:--Xms256m -Xmx256m}
     volumes:
       - kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -276,7 +293,7 @@ services:
       VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       KEY_CONVERTER_SCHEMAS_ENABLE: "false"
       VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
-      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+      KAFKA_HEAP_OPTS: ${M10_CONNECT_HEAP_OPTS:--Xms256m -Xmx512m}
       LOG_LEVEL: INFO
     ports: ["8083:8083"]
     depends_on:
@@ -338,11 +355,53 @@ services:
       M10_INDEXER_GROUP: shijiangtai-search-indexer
       # 10M 课程全量重建使用批量查询 + _bulk；1000 条/页仍是可控的请求大小。
       M10_INDEXER_PAGE_SIZE: "${M10_INDEXER_PAGE_SIZE:-1000}"
+      JAVA_TOOL_OPTIONS: ${M10_INDEXER_JAVA_OPTS:--Xmx384m}
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
     depends_on:
       app: { condition: service_healthy }
       elasticsearch: { condition: service_healthy }
       kafka: { condition: service_healthy }
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    logging: *default-logging
+
+  # M10 内嵌 Debezium：一个同步容器直接读 PostgreSQL WAL，写 ES。
+  # 不启动 Kafka / Kafka Connect；原 CDC 仍由 search profile 提供。
+  search-embedded-indexer:
+    profiles: ["search-embedded"]
+    build: ./server
+    env_file:
+      - ./server/.env
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${M10_POSTGRES_DB:-shijiangtai}?stringtype=unspecified
+      SPRING_DATASOURCE_USERNAME: shijiangtai
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-shijiangtai_dev}
+      M10_INDEXER_ENABLED: "false"
+      M10_EMBEDDED_ENABLED: "true"
+      M10_EMBEDDED_DB_HOST: postgres
+      M10_EMBEDDED_DB_PORT: "5432"
+      M10_EMBEDDED_DB_NAME: ${M10_POSTGRES_DB:-shijiangtai}
+      M10_EMBEDDED_DB_USER: shijiangtai
+      M10_EMBEDDED_DB_PASSWORD: ${POSTGRES_PASSWORD:-shijiangtai_dev}
+      M10_EMBEDDED_SLOT: ${M10_EMBEDDED_SLOT:-shijiangtai_search_embedded}
+      M10_EMBEDDED_PUBLICATION: ${M10_EMBEDDED_PUBLICATION:-shijiangtai_search_embedded_pub}
+      M10_EMBEDDED_SNAPSHOT_MODE: ${M10_EMBEDDED_SNAPSHOT_MODE:-initial}
+      M10_EMBEDDED_DATA_DIR: /data
+      M10_EMBEDDED_REINDEX_ON_START: ${M10_EMBEDDED_REINDEX_ON_START:-false}
+      M10_ELASTICSEARCH_URL: http://elasticsearch:9200
+      M10_ES_READ_TIMEOUT: "${M10_INDEXER_ES_READ_TIMEOUT:-PT60S}"
+      JAVA_TOOL_OPTIONS: ${M10_EMBEDDED_JAVA_OPTS:--Xmx512m}
+      APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
+    volumes:
+      - search-embedded-data:/data
+    depends_on:
+      postgres: { condition: service_healthy }
+      app: { condition: service_healthy }
+      elasticsearch: { condition: service_healthy }
     healthcheck:
       disable: true
     restart: unless-stopped
@@ -368,7 +427,7 @@ services:
       - "-d"
       - "shijiangtai_demo"
       - "-v"
-      - "count=${M10_DEMO_COURSE_COUNT:-10000000}"
+      - "count=${M10_DEMO_COURSE_COUNT:-10000}"
       - "-v"
       - "batch_size=${M10_DEMO_COURSE_BATCH_SIZE:-100000}"
       - "-f"
@@ -385,3 +444,4 @@ volumes:
   gradle-cache:
   es-data:
   kafka-data:
+  search-embedded-data:

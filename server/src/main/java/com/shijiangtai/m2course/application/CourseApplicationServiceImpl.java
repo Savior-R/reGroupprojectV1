@@ -260,7 +260,7 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
     public CourseDetailView get(CurrentUser user, CourseId courseId) {
         Instant now = clock.now();
         Course course = loadCourse(courseId);
-        CoursePolicy.requireSameSchool(user, course.schoolId());
+        CoursePolicy.requireCourseReadRight(user, course);
         if (user.type() == AccountType.STUDENT && course.isArchived()) {
             throw new DomainException(ErrorCode.RESOURCE_NOT_FOUND, "课程不存在");
         }
@@ -276,16 +276,24 @@ public class CourseApplicationServiceImpl implements CourseApplicationService {
 
         CourseSearchCriteria criteria;
         switch (user.type()) {
-            case STUDENT -> criteria = new CourseSearchCriteria(
-                    user.schoolId(), query.keyword(), false, CourseStatus.ACTIVE, null,
-                    null, null, query.page(), query.size());
+            case STUDENT -> {
+                // scope=joined / mine：学生「我的课程」只查自己的有效课程关系，
+                // 不扫描全校课程；不传 scope 时仍返回本校启用课程用于发现。
+                boolean joinedOnly = "joined".equalsIgnoreCase(query.scope())
+                        || "mine".equalsIgnoreCase(query.scope());
+                criteria = new CourseSearchCriteria(
+                        user.schoolId(), query.keyword(), false, CourseStatus.ACTIVE, null,
+                        null, null, joinedOnly ? user.accountId() : null,
+                        query.page(), query.size());
+            }
+            // 教师课程列表只返回自己所在的课程；scope 仅保留为旧客户端兼容参数，
+            // 不再允许教师通过 scope=all 查看全校课程。
             case TEACHER -> criteria = new CourseSearchCriteria(
                     user.schoolId(), query.keyword(), false, filter.status(), filter.ended(),
-                    "all".equalsIgnoreCase(query.scope()) ? null : user.accountId(),
-                    null, query.page(), query.size());
+                    user.accountId(), null, null, query.page(), query.size());
             case ADMIN -> criteria = new CourseSearchCriteria(
                     user.schoolId(), query.keyword(), true, filter.status(), filter.ended(),
-                    null, null, query.page(), query.size());
+                    null, null, null, query.page(), query.size());
             default -> throw new DomainException(ErrorCode.FORBIDDEN, "不支持的角色");
         }
 

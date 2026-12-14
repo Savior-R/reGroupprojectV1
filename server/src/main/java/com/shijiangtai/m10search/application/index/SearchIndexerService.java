@@ -74,6 +74,18 @@ public class SearchIndexerService {
         return new SearchReindexSummary(counts, tookMs);
     }
 
+    /** Remove physical indexes detached by previous periodic rebuilds. */
+    public void cleanupOldIndices() {
+        for (SearchType type : SearchType.values()) {
+            try {
+                index.deleteStalePhysicalIndices(type);
+            } catch (RuntimeException exception) {
+                log.warn("M10 清理旧索引失败 type={} error={}",
+                        type.code(), exception.getClass().getSimpleName());
+            }
+        }
+    }
+
     public SearchReindexSummary reindex(SearchType type) {
         long started = System.nanoTime();
         String physical = index.createRebuildIndex(type);

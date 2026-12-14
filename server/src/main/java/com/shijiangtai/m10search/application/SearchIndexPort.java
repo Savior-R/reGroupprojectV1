@@ -64,4 +64,13 @@ public interface SearchIndexPort {
 
     /** Force a refresh so newly indexed documents become visible immediately. */
     void refresh(SearchType type);
+
+    /**
+     * Delete detached physical indexes that still match the type's alias prefix.
+     * Used by the periodic lightweight rebuild to bound disk usage; the index
+     * currently attached to the alias is always kept. Implementations without
+     * versioned physical indexes may keep the no-op default.
+     */
+    default void deleteStalePhysicalIndices(SearchType type) {
+    }
 }

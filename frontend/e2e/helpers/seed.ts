@@ -126,6 +126,14 @@ export async function globalSetup(): Promise<void> {
       school_id: (await schoolId(request, adminToken)), class_id: klass.id,
     }, 'E2E学生甲')
 
+    // 预热 M5 种子题库，避免并行 E2E 首次访问同时触发懒初始化（并发竞态）。
+    const library = await request.get(`${API}/api/v1/question-bank/categories`, {
+      headers: { Authorization: `Bearer ${teacher.token}` },
+    })
+    if (!library.ok()) {
+      throw new Error(`预热题库失败: ${library.status()} ${await library.text()}`)
+    }
+
     const state: E2EState = {
       api: API,
       adminNoSchool,

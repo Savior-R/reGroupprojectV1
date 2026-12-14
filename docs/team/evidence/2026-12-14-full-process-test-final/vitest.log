@@ -1,0 +1,388 @@
+
+ RUN  v5.1.0 /home/forever_alone/project_school_temp/frontend
+
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > applies the snapshot without privileged fields 69ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > preserves event-derived fields when a reconnect snapshot omits them 22ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > advances lastSeq as applied events arrive 9ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > tracks hand raise and called-on states 9ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > clears open hands when the hand window times out 12ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > updates only elapsed/remaining/discipline/states on session.time_tick 10ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > tracks the interview question and remaining time 23ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > tracks session end and failure reasons 5ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > clears suggested-question confidence once a question starts or QA ends 12ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > keeps the last teacher-intent classification for the dev debug panel 9ms
+ ✓ src/utils/classroomReducer.spec.ts > classroomReducer > ignores unknown events without mutating state 2ms
+ ✓ src/utils/media.spec.ts > isSupportedBrowser > accepts Chrome and Edge only 38ms
+ ✓ src/utils/media.spec.ts > acquireMedia > rejects unsupported browsers before touching media devices 43ms
+ ✓ src/utils/media.spec.ts > acquireMedia > propagates permission denial as MediaError(permission) 18ms
+ ✓ src/utils/media.spec.ts > acquireMedia > maps missing devices to MediaError(missing) 17ms
+ ✓ src/utils/media.spec.ts > acquireMedia > does not request screen for interview mode 16ms
+ ✓ src/utils/media.spec.ts > acquireMedia > requests a screen stream for free and scenario modes and stops every track 39ms
+ ✓ src/utils/media.spec.ts > acquireMedia > stops camera and microphone tracks when screen sharing is denied 7ms
+ ✓ src/utils/perceptionClient.spec.ts > PerceptionClient > opens with audio.start and forwards raw PCM frames 60ms
+ ✓ src/views/report/labels.spec.ts > report labels > maps every terminal and waiting status to Chinese text 28ms
+ ✓ src/views/report/labels.spec.ts > report labels > falls back to wire values for unknown dimensions, reasons and sub-items 9ms
+ ✓ src/views/report/labels.spec.ts > report labels > formats issue timestamps as mm:ss and rejects missing values 4ms
+ ✓ src/views/report/labels.spec.ts > report labels > formats ISO timestamps and passes through invalid input 686ms
+ ✓ src/utils/perceptionClient.spec.ts > PerceptionClient > parses partial and final ASR messages and ignores malformed frames 12ms
+ ✓ src/utils/perceptionClient.spec.ts > PerceptionClient > sends audio.stop and does not reconnect after an explicit stop 7ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > requests a ticket and opens the control WebSocket URL 170ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > drops duplicate and out-of-order seq values 28ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > seeds last_seq from session.snapshot 4ms
+ ✓ src/utils/replaySync.spec.ts > replaySync > applies stream offset 29ms
+ ✓ src/utils/replaySync.spec.ts > replaySync > clamps seek within duration 2ms
+ ✓ src/utils/replaySync.spec.ts > replaySync > corrects only when drift exceeds 200ms 53ms
+ ✓ src/utils/replaySync.spec.ts > replaySync > seeks all streams to an event at_ms 4ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > responds to ping with a pong command without moving lastSeq 87ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > handles control messages without a seq 7ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > reconnects with the last seen last_seq within grace 70ms
+stderr | src/utils/wsClient.spec.ts > wsClient > fails instead of reconnecting when recording_state is lost
+[ws-client] ws_failed {
+  ts: '1970-01-01T00:00:00.000Z',
+  level: 'warn',
+  scope: 'ws-client',
+  event: 'ws_failed',
+  session_id: 'session-1',
+  reason: 'recording_lost'
+}
+
+stderr | src/utils/wsClient.spec.ts > wsClient > fails when the 30 second reconnect grace expires
+[ws-client] ws_failed {
+  ts: '1970-01-01T00:00:30.000Z',
+  level: 'warn',
+  scope: 'ws-client',
+  event: 'ws_failed',
+  session_id: 'session-1',
+  reason: 'reconnect_timeout'
+}
+
+ ✓ src/utils/wsClient.spec.ts > wsClient > keeps the pre-disconnect cursor when the reconnect snapshot carries the head seq 22ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > seeds lastSeq from the first-connection snapshot 9ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > fails instead of reconnecting when recording_state is lost 82ms
+ ✓ src/stores/search.spec.ts > search store > deduplicates recent searches and keeps the newest first 60ms
+ ✓ src/stores/search.spec.ts > search store > caps recent searches at eight entries 31ms
+ ✓ src/stores/search.spec.ts > search store > persists and clears recent searches 5ms
+ ✓ src/stores/search.spec.ts > search store > returns role-specific hot searches 5ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > fails when the 30 second reconnect grace expires 44ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > does not reconnect after a deliberate close 12ms
+ ✓ src/utils/wsClient.spec.ts > wsClient > sends client commands with the protocol envelope 14ms
+ ✓ src/utils/pcmCapture.spec.ts > toPcm16 > converts floats to little-endian Int16 at 16 kHz 22ms
+ ✓ src/utils/pcmCapture.spec.ts > toPcm16 > averages groups when downsampling 48 kHz to 16 kHz 5ms
+ ✓ src/utils/pcmCapture.spec.ts > toPcm16 > returns an empty buffer for an empty block 3ms
+ ✓ src/utils/logger.spec.ts > logger > writes a structured entry with scope and event 41ms
+ ✓ src/utils/logger.spec.ts > logger > redacts sensitive context keys 4ms
+ ✓ src/utils/logger.spec.ts > logger > honours VITE_LOG_LEVEL 7ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > uploads 5MB parts and completes with all etags 913ms
+ ✓ src/utils/highlight.spec.ts > highlight > escapes source HTML before converting em markers to mark 44ms
+ ✓ src/utils/highlight.spec.ts > highlight > escapes quotes and apostrophes 2ms
+ ✓ src/utils/highlight.spec.ts > highlight > falls back to the plain field when ES returned no fragment 1ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > reports the stream start offset relative to the shared recording t0 146ms
+ ✓ src/components/classroom/DialoguePanel.spec.ts > DialoguePanel > shows persisted student answers with the virtual student name 251ms
+ ✓ src/api/auth.spec.ts > updateClass maps majorId to major_id and PATCHes the class endpoint 49ms
+ ✓ src/api/auth.spec.ts > updateClass omits undefined fields 4ms
+ ✓ src/api/auth.spec.ts > listSecurityEvents GETs the security events endpoint with limit 8ms
+ ✓ src/api/auth.spec.ts > does not attach an existing token to the login request 7ms
+ ✓ src/api/auth.spec.ts > still attaches the token to protected auth requests 5ms
+ ✓ src/components/classroom/DialoguePanel.spec.ts > DialoguePanel > renders the live ASR tail until the final row is persisted 43ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > buffers dataavailable emitted before start() and uploads it 69ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > flushes pre-start data as a full part once multipart begins 128ms
+ ✓ src/api/client.spec.ts > apiClient > uses the /api/v1 base path 18ms
+ ✓ src/api/client.spec.ts > apiClient > attaches a trace id to every request 26ms
+ ✓ src/api/client.spec.ts > apiClient > injects dev identity headers 14ms
+ ✓ src/api/client.spec.ts > apiClient > defaults to the student identity headers 7ms
+ ✓ src/api/client.spec.ts > apiClient > maps 422 to ApiError with fields 28ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage pending evaluation > polls the training endpoint while the evaluation is not ready
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > VirtualStudentCard > virtual student card never renders parameters or personality 144ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage pending evaluation > polls the training endpoint while the evaluation is not ready
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > rejects stop() before start() and aborts exactly once 10ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > attaches recorder listeners once when start() is called twice 10ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > retains part 1 and re-uploads it after the duration patch 110ms
+ ✓ src/api/client.spec.ts > apiClient > maps 401 responses to ApiError with the backend body 13ms
+ ✓ src/api/client.spec.ts > apiClient > maps 403 responses to ApiError with the backend body 8ms
+ ✓ src/api/client.spec.ts > apiClient > maps 409 responses to ApiError with the backend body 8ms
+ ✓ src/api/client.spec.ts > apiClient > maps 429 responses to ApiError with the backend body 14ms
+ ✓ src/api/client.spec.ts > apiClient > maps 503 responses to ApiError with the backend body 11ms
+ ✓ src/api/client.spec.ts > apiClient > maps a cancelled request to ApiError with ABORTED 10ms
+ ✓ src/api/client.spec.ts > apiClient > maps a network failure to ApiError 5ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage pending evaluation > polls the training endpoint while the evaluation is not ready
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > VirtualStudentCard > renders the avatar when present and emits the selected student id 101ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage access states > renders a 403 without a retry button
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/views/grading/studentResults.spec.ts > studentResults aggregation > groups result rows by the course of their task 64ms
+ ✓ src/views/grading/studentResults.spec.ts > studentResults aggregation > falls back to the row course name when the task is missing 8ms
+ ✓ src/views/grading/studentResults.spec.ts > studentResults aggregation > filters rows for one course id 2ms
+ ✓ src/views/grading/studentResults.spec.ts > studentResults aggregation > summarizes completed, pending and failed rows 5ms
+ ✓ src/views/grading/studentResults.spec.ts > studentResults aggregation > averages dimensions from completed details only 2ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage access states > renders a 403 without a retry button
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/stores/auth.spec.ts > authStore > defaults to the student identity 82ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage access states > renders a 404 as a missing training evaluation
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/stores/auth.spec.ts > authStore > can switch to the teacher identity and persists it 13ms
+ ✓ src/stores/auth.spec.ts > authStore > honors ?dev_role=teacher on first load 10ms
+stderr | src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage access states > renders a 404 as a missing training evaluation
+[Vue warn]: Failed to resolve component: router-link
+If this is a native custom element, make sure to exclude it from component resolution via compilerOptions.isCustomElement. 
+  at <TrainingRecordReportPage ref="VTU_COMPONENT" > 
+  at <VTUROOT>
+
+ ✓ src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage pending evaluation > polls the training endpoint while the evaluation is not ready 255ms
+ ✓ src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage access states > renders a 403 without a retry button 42ms
+ ✓ src/views/report/TrainingRecordReportPage.spec.ts > TrainingRecordReportPage access states > renders a 404 as a missing training evaluation 37ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel completed state > renders total, dimensions, warnings and suggestions 445ms
+ ✓ src/views/report/RadarChart.spec.ts > RadarChart > plots every axis and labels a missing dimension as 未提供 165ms
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > ClassroomControls > disables classroom controls before in_progress 232ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > uses audio as the master clock and corrects video drift beyond 200 ms 354ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > renders event filters and seeks every stream on event click 179ms
+ ✓ src/views/report/RadarChart.spec.ts > RadarChart > renders an explicit empty state when every dimension is missing 15ms
+ ✓ src/views/report/RadarChart.spec.ts > RadarChart > requires at least three axes to draw a polygon 15ms
+ ✓ src/views/report/RadarChart.spec.ts > RadarChart > clamps out-of-range values into the radar area 23ms
+ ✓ src/app/router.spec.ts > router > registers the error routes and a role-aware root redirect 12ms
+ ✓ src/app/router.spec.ts > router > resolves unknown paths to the not-found route 7ms
+ ✓ src/app/router.spec.ts > router > registers the student task, classroom, interview and review routes 10ms
+ ✓ src/app/router.spec.ts > router > resolves a student task detail path to the task detail route 1ms
+ ✓ src/app/router.spec.ts > router > resolves a classroom path to the classroom route 1ms
+ ✓ src/app/router.spec.ts > router > resolves an interview path to the interview route 2ms
+ ✓ src/app/router.spec.ts > router > registers the M2 course creation and admin course detail routes 1ms
+ ✓ src/app/router.spec.ts > router > resolves a review path to the review route 2ms
+ ✓ src/app/router.spec.ts > router > registers the 2026-11-29 contract routes 3ms
+ ✓ src/app/router.spec.ts > router > resolves /courses/new as the create page, not the detail page 2ms
+ ✓ src/app/router.spec.ts > router > resolves the course-students path 1ms
+ ✓ src/app/router.spec.ts > router > resolves the course-join path 1ms
+ ✓ src/app/router.spec.ts > router > resolves the student course-result path 0ms
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > ClassroomControls > disables student-scoped and mark controls without a target 65ms
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > ClassroomControls > emits the classroom commands 92ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > applies the initial ?t position to all streams 47ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > uses the camera as the main player in interview mode 56ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > patches and uploads a single part when the recording is under 5MB 12ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > ignores a late track-ended event after a successful complete 7ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > does not complete when a track ends during the tail upload 13ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > retries a failed part 3 times before reporting and never completes 53ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > aborts when the buffer exceeds 30MB of backlog 385ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > aborts on track ended 3ms
+ ✓ src/utils/recorderUploader.spec.ts > RecorderUploader > aborts and blocks completion when the duration patch fails 10ms
+ ✓ src/views/replay/ReplayPage.spec.ts > ReplayPage event history > filters control events and pages forward until 100 meaningful events 637ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel completed state > renders the confidence and marks a low-confidence dimension 96ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > bounds refreshes when one stream keeps erroring while the others load 84ms
+ ✓ src/views/replay/ReplayPage.spec.ts > ReplayPage event history > does not show the truncation hint when the feed ends below the cap 103ms
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > ClassroomControls > disables every control after a recording failure 72ms
+ ✓ src/components/classroom/VirtualStudentCard.spec.ts > RecordingStatus and WsStatus > shows three recording statuses and reconnect countdown 83ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > resumes playback after a manifest reload and stops at the master end 64ms
+ ✓ src/components/replay/ReplayPlayer.spec.ts > ReplayPlayer > requests a fresh manifest when the presigned URL window elapses 27ms
+ ✓ src/views/replay/ReplayPage.spec.ts > ReplayPage event history > bounds the scan at 20 pages when the feed is all ticks 61ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel completed state > renders the full problem timeline without duplicating suggestions 156ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel completed state > jumps to the replay timestamp of a suggestion 70ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel terminal states > shows partial results without a total and lists missing dimensions 59ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel terminal states > shows failed status with the stored error code and does not fetch a report 6ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel terminal states > renders the waiting state and polls until a terminal status arrives 45ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel access states > renders a 403 as no permission without a retry button 8ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel access states > renders a 404 as missing report 12ms
+ ✓ src/views/report/EvaluationReportPanel.spec.ts > EvaluationReportPanel access states > retries a transient error 59ms
+ ✓ src/views/task/StudentTaskDetailPage.spec.ts > StudentTaskDetailPage > renders only public task fields and navigates to classroom 2310ms
+stderr | src/views/course/CourseCreatePage.spec.ts > CourseCreatePage > 按原型渲染创建页分节并加载本校专业
+[Vue Router warn]: No match found for location with path "/courses"
+[Vue Router warn]: No match found for location with path "/courses"
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > requests only camera and audio
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > sends recording.ready once, starts uploaders only after the ack, then session.start
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/course/CourseCreatePage.spec.ts > CourseCreatePage > 按原型渲染创建页分节并加载本校专业 192ms
+ ✓ src/views/task/StudentTaskDetailPage.spec.ts > StudentTaskDetailPage > routes interview mode to the interview room and shows the pre-check without answer points 98ms
+stderr | src/views/course/CourseCreatePage.spec.ts > CourseCreatePage > 填写名称并选择专业后确认创建，按后端契约提交
+[Vue Router warn]: No match found for location with path "/courses"
+[Vue Router warn]: No match found for location with path "/courses"
+
+ ✓ src/views/messages/MessagesPage.spec.ts > MessagesPage > renders conversations and loads the first thread 209ms
+ ✓ src/views/task/StudentTaskDetailPage.spec.ts > StudentTaskDetailPage > shows a retryable error with the code when an active session already exists 71ms
+ ✓ src/views/task/StudentTaskDetailPage.spec.ts > StudentTaskDetailPage > disables starting a task that was already submitted 62ms
+ ✓ src/views/course/CourseJoinPage.spec.ts > CourseJoinPage > 展示课程概览并通过加入按钮进入课程 298ms
+ ✓ src/views/course/CourseJoinPage.spec.ts > CourseJoinPage > 已加入课程直接回到详情，不展示加入操作 9ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > renders current question and total timer
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > ends the session and stops recorders before routing to review
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/course/CourseCreatePage.spec.ts > CourseCreatePage > 填写名称并选择专业后确认创建，按后端契约提交
+[Vue Router warn]: No match found for location with path "/courses"
+[Vue Router warn]: No match found for location with path "/courses"
+
+ ✓ src/views/task/StudentTaskDetailPage.spec.ts > StudentTaskDetailPage > disables starting a closed task 54ms
+ ✓ src/views/task/StudentTaskDetailPage.spec.ts > StudentTaskDetailPage > disables starting in an unsupported browser 35ms
+ ✓ src/views/course/CourseCreatePage.spec.ts > CourseCreatePage > 填写名称并选择专业后确认创建，按后端契约提交 200ms
+ ✓ src/views/messages/MessagesPage.spec.ts > MessagesPage > switches conversation and sends a text message 134ms
+ ✓ src/views/messages/MessagesPage.spec.ts > MessagesPage > opens the contact picker and starts a chat 75ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > requests only camera and audio 262ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > sends recording.ready once, starts uploaders only after the ack, then session.start 293ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > disables next on the last question
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > renders current question and total timer 131ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > disables next on the last question 97ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > does not start the session when multipart upload start fails
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > uses interview.next_question and interview.end commands
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > ends the session and stops recorders before routing to review 177ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > does not start the session when multipart upload start fails 89ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > polls uploads and disables submit until required streams are uploaded 257ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > requires only camera and audio for interview sessions 46ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > retries session.start once the connection returns
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > uses interview.next_question and interview.end commands 131ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > starts uploaders only after the ready ack, then session.start
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > waits for a reconnecting control channel before sending the end command
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/course/AdminCourseDetailPage.spec.ts > AdminCourseDetailPage > 加载课程、老师组与学生名单 557ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > retries session.start once the connection returns 71ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > submits and switches to read-only replay 58ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > routes to review on session.ended
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > starts uploaders only after the ready ack, then session.start 60ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > keeps the page with an error when the end command is rejected
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > reports a lost recording on reload without capturing media or uploaders
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > waits for a reconnecting control channel before sending the end command 81ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > keeps the page with an error when the end command is rejected 82ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > shows a failure state when a track ends
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > times out waiting for session.ended without getting stuck
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > routes back to the task detail on redo 107ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > applies the ?t query to the initial replay position 46ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > preserves the replay position across the post-submit reload 48ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > routes to review on session.ended 60ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > reports a lost recording on reload without capturing media or uploaders 31ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > shows a failure state when a track ends 67ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > keeps the page with an error when the end command is rejected
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/course/AdminCourseDetailPage.spec.ts > AdminCourseDetailPage > 切到学生页签后渲染名单 212ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > keeps the page when an upload fails during the end flow
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > times out waiting for session.ended without getting stuck 92ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > does not offer submission before the session has ended 22ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > keeps the player when only the event history request fails 40ms
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > times out waiting for the terminal event without getting stuck
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > keeps the page with an error when the end command is rejected 67ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > reports a lost recording on reload without capturing media or uploaders
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > waits for the start click before acquiring media, then runs the ready/start flow
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > asks for confirmation and does not submit when it is cancelled 42ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > shows missing and invalid streams on 422 and refreshes recordings 50ms
+ ✓ src/views/replay/ReviewPage.spec.ts > ReviewPage > stops polling and warns when uploads make no progress for 60 s 25ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > shows a failure state when a track ends
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > cancels a preparing session when media acquisition is denied
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > keeps the page when an upload fails during the end flow 85ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > reports a lost recording on reload without capturing media or uploaders 43ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > times out waiting for the terminal event without getting stuck 76ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > waits for the start click before acquiring media, then runs the ready/start flow 62ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > waits for the start click before acquiring media, then runs the ready/start flow
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > cancels a preparing session when the control channel cannot connect
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > cancels a preparing session when leaving the start gate
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when media acquisition is denied
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > does not cancel a session that is already in progress on reload
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > shows a failure state when a track ends 68ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > waits for the start click before acquiring media, then runs the ready/start flow 60ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when recorder creation fails
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/InterviewPage.spec.ts > InterviewPage > arms the unload guard while recorders run and removes it when they stop
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > cancels a preparing session when media acquisition is denied 47ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > cancels a preparing session when the control channel cannot connect 37ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > cancels a preparing session when leaving the start gate 24ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > does not cancel a session that is already in progress on reload 31ms
+ ✓ src/views/classroom/InterviewPage.spec.ts > InterviewPage > arms the unload guard while recorders run and removes it when they stop 50ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when the control channel cannot connect
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when leaving the start gate
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when media acquisition is denied 45ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when recorder creation fails 46ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when the control channel cannot connect 45ms
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when unmounted before the load finishes
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > does not cancel a session that is already in progress on reload
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+stderr | src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > arms the unload guard while recorders run and removes it when they stop
+[Vue Router warn]: No active route record was found when calling `onBeforeRouteLeave()`. Make sure you call this function inside a component child of <router-view>. Maybe you called it inside of App.vue?
+
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when leaving the start gate 30ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > cancels a preparing session when unmounted before the load finishes 23ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > does not cancel a session that is already in progress on reload 22ms
+ ✓ src/views/classroom/ClassroomPage.spec.ts > ClassroomPage > arms the unload guard while recorders run and removes it when they stop 56ms
+
+ Test Files  31 passed (31)
+      Tests  202 passed (202)
+   Start at  18:54:12
+   Duration  20.30s (environment 80%, import 11%, transform 4%, tests 4%, worker 1%)
+
+JSON report written to /home/forever_alone/project_school_temp/docs/team/evidence/2026-12-14-full-process-test-final/vitest-results.json

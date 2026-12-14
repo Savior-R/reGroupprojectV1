@@ -280,11 +280,11 @@ POST /api/v1/auth/oauth/wechat/register
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| GET | `/api/v1/courses` | `course:read` | 课程列表；按角色过滤 |
+| GET | `/api/v1/courses` | `course:read` | 课程列表；学生默认本校启用课程，`scope=joined` 只返回本人已加入课程；教师仅本组课程；管理员本校全部（含归档） |
 | GET | `/api/v1/courses/teacher-candidates` | `course:read` | 建课老师组候选；`major_ids` 必填，同校同专业教师 |
 | GET | `/api/v1/courses/{course_id}/audit-logs` | `course:read` | 最近课程元数据变更；`limit` 默认 3，最大 50；老师组 / 管理员可读 |
 | POST | `/api/v1/courses` | `course:create` | 教师创建课程；`name` / `major_ids` 必填，`code` / `description` / `teacher_ids` / `end_at` 可选 |
-| GET | `/api/v1/courses/{course_id}` | `course:read` | 课程详情 |
+| GET | `/api/v1/courses/{course_id}` | `course:read` | 课程详情；教师仅可读本组课程，非本组返回 `TEACHER_NOT_IN_GROUP` |
 | PATCH | `/api/v1/courses/{course_id}` | `course:manage` | 编辑名称 / `end_at` |
 | POST | `/api/v1/courses/{course_id}/archive` | `course:archive` | 管理员归档 |
 | POST | `/api/v1/courses/{course_id}/restore` | `course:archive` | 管理员恢复 |

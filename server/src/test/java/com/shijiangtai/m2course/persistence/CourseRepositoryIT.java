@@ -149,11 +149,11 @@ class CourseRepositoryIT extends M2PostgresIT {
     private CourseSearchCriteria criteria(String keyword, boolean includeArchived, Boolean ended,
             MajorId visibleMajor) {
         return new CourseSearchCriteria(new SchoolId(SCHOOL), keyword, includeArchived, null, ended,
-                new AccountId(TEACHER), visibleMajor, 1, 20);
+                new AccountId(TEACHER), visibleMajor, null, 1, 20);
     }
 
     private CourseSearchCriteria allCriteria(String keyword, Boolean ended) {
         return new CourseSearchCriteria(new SchoolId(SCHOOL), keyword, false, null, ended,
-                null, null, 1, 20);
+                null, null, null, 1, 20);
     }
 }

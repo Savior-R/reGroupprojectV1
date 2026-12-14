@@ -127,8 +127,9 @@ describe('StudentTaskDetailPage', () => {
     expect(text).toContain('语文教学论')
     expect(text).toContain('自由试讲')
     expect(text).toContain('5 分钟')
-    expect(text).toContain('小明')
-    expect(text).toContain('小红')
+    expect(text).not.toContain('小明')
+    expect(text).not.toContain('小红')
+    expect(text).not.toContain('虚拟学生')
     expectNoPrivilegedData(wrapper)
 
     await clickStart(wrapper)

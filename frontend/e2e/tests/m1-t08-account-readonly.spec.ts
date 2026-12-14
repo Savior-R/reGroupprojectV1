@@ -4,7 +4,7 @@ import { loadState, loginAs } from '../helpers/seed'
 /**
  * M1-T08（10 §6.1）：账号抽屉只读；无修改资料 / 改密码接口。
  *
- * 当前实现（03 §3.9）：AppShell 头部展示用户名与「账号安全」入口；
+ * 当前实现（03 §3.9）：AppShell 头部展示用户名，账号菜单提供「账号与安全」入口；
  * 账号资料只读（/auth/me 仅 GET），无资料修改 / 密码修改表单与接口。
  */
 test.describe('M1-T08 账号信息只读', () => {
@@ -14,12 +14,12 @@ test.describe('M1-T08 账号信息只读', () => {
     await page.goto('/')
 
     // 头部展示当前用户名（只读展示，非编辑框）
-    await expect(page.locator('.app-shell__name')).toHaveText(state.teacher.username)
-    // 提供「账号安全」入口
-    await expect(page.locator('.app-shell__account-link')).toHaveText('账号安全')
-
-    // 账号安全页：绑定 / 解绑能力存在，但不提供「修改密码」「修改资料」表单
-    await page.locator('.app-shell__account-link').click()
+    await expect(page.locator('.account__name')).toHaveText(state.teacher.username)
+    // 打开账号菜单，提供「账号与安全」入口
+    await page.getByRole('button', { name: state.teacher.username }).click()
+    const securityLink = page.getByRole('link', { name: '账号与安全' })
+    await expect(securityLink).toBeVisible()
+    await securityLink.click()
     await expect(page).toHaveURL(/\/settings\/security$/)
     await expect(page.getByText('修改密码')).toHaveCount(0)
     await expect(page.getByText('修改资料')).toHaveCount(0)

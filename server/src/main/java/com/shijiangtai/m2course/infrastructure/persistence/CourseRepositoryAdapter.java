@@ -179,6 +179,14 @@ public class CourseRepositoryAdapter implements CourseRepository {
                     """);
             params.addValue("majorId", criteria.visibleMajorId().value());
         }
+        if (criteria.joinedStudentId() != null) {
+            sql.append("""
+                     AND EXISTS (SELECT 1 FROM m2_course.course_students s
+                                  WHERE s.course_id = c.id AND s.status = 'active'
+                                    AND s.student_account_id = :joinedStudentId)
+                    """);
+            params.addValue("joinedStudentId", criteria.joinedStudentId().value());
+        }
         return sql.toString();
     }
 

@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -194,6 +195,57 @@ public class ElasticsearchSearchIndex implements SearchIndexPort {
             throw unavailable(exception);
         } catch (RestClientResponseException exception) {
             throw unavailable(exception);
+        }
+    }
+
+    @Override
+    public void deleteStalePhysicalIndices(SearchType type) {
+        Set<String> current = new HashSet<>(currentIndices(type.alias()));
+        if (current.isEmpty()) {
+            // Never delete blindly when the alias lookup failed or is temporarily empty.
+            return;
+        }
+        String body;
+        try {
+            body = client.get()
+                    .uri("/{pattern}", type.alias() + "_*")
+                    .retrieve()
+                    .body(String.class);
+        } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().value() == 404) {
+                return;
+            }
+            throw unavailable(exception);
+        } catch (ResourceAccessException exception) {
+            throw unavailable(exception);
+        }
+        if (body == null || body.isBlank()) {
+            return;
+        }
+        try {
+            Map<String, Object> parsed = json.readValue(
+                    body, new TypeReference<Map<String, Object>>() { });
+            for (String index : parsed.keySet()) {
+                if (current.contains(index)) {
+                    continue;
+                }
+                try {
+                    client.delete()
+                            .uri("/{index}", index)
+                            .retrieve()
+                            .toBodilessEntity();
+                    log.info("M10 清理旧物理索引 index={} alias={}", index, type.alias());
+                } catch (RestClientResponseException exception) {
+                    if (exception.getStatusCode().value() != 404) {
+                        throw unavailable(exception);
+                    }
+                }
+            }
+        } catch (RuntimeException exception) {
+            if (exception instanceof DomainException domain) {
+                throw domain;
+            }
+            throw new IllegalStateException("M10 stale index cleanup failed", exception);
         }
     }
 

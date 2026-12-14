@@ -156,7 +156,6 @@ const controlsFailed = computed(
   () => failure.value !== null || loadError.value !== '' || resumeLostMode.value,
 )
 
-const asideTab = ref<'students' | 'dialogue'>('students')
 const selectedStudentName = computed(() => selectedStudent.value?.name ?? '')
 const maxSessionMs = computed(() => {
   const seconds = Number(classroom.value.publicConfig.max_seconds ?? 0)
@@ -1019,72 +1018,64 @@ onBeforeUnmount(() => {
 
         <aside class="stage-aside">
           <section class="stage-panel classroom-aside-panel">
-            <div class="stage-tabs" role="tablist" aria-label="课堂侧栏">
-              <button
-                type="button"
-                class="stage-tab"
-                :class="{ 'is-active': asideTab === 'students' }"
-                role="tab"
-                :aria-selected="asideTab === 'students'"
-                @click="asideTab = 'students'"
-              >
-                虚拟学生 <span class="count">{{ students.length }}</span>
-              </button>
-              <button
-                type="button"
-                class="stage-tab"
-                :class="{ 'is-active': asideTab === 'dialogue' }"
-                role="tab"
-                :aria-selected="asideTab === 'dialogue'"
-                @click="asideTab = 'dialogue'"
-              >
-                课堂对话
-              </button>
-            </div>
-
-            <div class="stage-aside__body">
-              <VirtualStudentGrid
-                v-if="asideTab === 'students'"
-                :students="students"
-                :selected-id="selectedStudentId"
-                :disabled="controlsFailed || classroom.status !== 'in_progress'"
-                @select="selectStudent"
-              />
-              <DialoguePanel
-                v-else
-                :session-id="sessionId"
-                :students="classroom.students"
-                :live-text="liveAsrText"
-                :refresh-token="dialogueRefreshToken"
-              />
-
-              <div v-if="showIntentHint" class="alert alert--warning classroom-page__intent-hint" data-testid="intent-suggested-hint">
-                <AppIcon name="alert-triangle" />
-                <div>
-                  <div class="alert__title">
-                    识别到可能的提问（置信度 {{ Math.round((suggestedConfidence ?? 0) * 100) }}%）
-                  </div>
-                  <span>请点击底部「提问」按钮确认；系统不会自动执行。</span>
+            <div class="classroom-aside__stack">
+              <section class="classroom-aside__section classroom-aside__section--students">
+                <div class="stage-aside__head">
+                  <span class="stage-aside__title">虚拟学生</span>
+                  <span class="badge badge--outline">{{ students.length }} 名</span>
                 </div>
-              </div>
+                <div class="classroom-aside__body">
+                  <VirtualStudentGrid
+                    :students="students"
+                    :selected-id="selectedStudentId"
+                    :disabled="controlsFailed || classroom.status !== 'in_progress'"
+                    @select="selectStudent"
+                  />
+                </div>
+              </section>
 
-              <section v-if="showIntentDebug && intentDebug" class="card classroom-page__intent-debug">
-                <div class="card-body">
-                  <h3>意图调试（dev）</h3>
-                  <p>
-                    规则 / 模型主意图：
-                    <strong>{{ intentDebug.primaryIntent ?? '—' }}</strong>
-                    <span v-if="intentDebug.confidence !== null">
-                      （{{ Math.round(intentDebug.confidence * 100) }}%）
-                    </span>
-                  </p>
-                  <ul v-if="intentDebug.intents.length">
-                    <li v-for="hit in intentDebug.intents" :key="hit.label">
-                      {{ hit.label }} · {{ Math.round(hit.confidence * 100) }}%
-                    </li>
-                  </ul>
-                  <p v-if="intentDebug.modelVersion">模型：{{ intentDebug.modelVersion }}</p>
-                  <p v-if="intentDebug.studentName">学生：{{ intentDebug.studentName }}</p>
+              <section class="classroom-aside__section classroom-aside__section--dialogue">
+                <div class="stage-aside__head">
+                  <span class="stage-aside__title">实时识别 · 课堂对话</span>
+                  <span class="badge badge--warning">实时</span>
+                </div>
+                <div class="classroom-aside__body classroom-aside__body--dialogue">
+                  <DialoguePanel
+                    :session-id="sessionId"
+                    :students="classroom.students"
+                    :live-text="liveAsrText"
+                    :refresh-token="dialogueRefreshToken"
+                  />
+
+                  <div v-if="showIntentHint" class="alert alert--warning classroom-page__intent-hint" data-testid="intent-suggested-hint">
+                    <AppIcon name="alert-triangle" />
+                    <div>
+                      <div class="alert__title">
+                        识别到可能的提问（置信度 {{ Math.round((suggestedConfidence ?? 0) * 100) }}%）
+                      </div>
+                      <span>请点击底部「提问」按钮确认；系统不会自动执行。</span>
+                    </div>
+                  </div>
+
+                  <section v-if="showIntentDebug && intentDebug" class="card classroom-page__intent-debug">
+                    <div class="card-body">
+                      <h3>意图调试（dev）</h3>
+                      <p>
+                        规则 / 模型主意图：
+                        <strong>{{ intentDebug.primaryIntent ?? '—' }}</strong>
+                        <span v-if="intentDebug.confidence !== null">
+                          （{{ Math.round(intentDebug.confidence * 100) }}%）
+                        </span>
+                      </p>
+                      <ul v-if="intentDebug.intents.length">
+                        <li v-for="hit in intentDebug.intents" :key="hit.label">
+                          {{ hit.label }} · {{ Math.round(hit.confidence * 100) }}%
+                        </li>
+                      </ul>
+                      <p v-if="intentDebug.modelVersion">模型：{{ intentDebug.modelVersion }}</p>
+                      <p v-if="intentDebug.studentName">学生：{{ intentDebug.studentName }}</p>
+                    </div>
+                  </section>
                 </div>
               </section>
             </div>
@@ -1117,6 +1108,43 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1;
   flex-direction: column;
+}
+
+.classroom-aside__stack {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-rows: minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+
+.classroom-aside__section {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.classroom-aside__section--students {
+  border-bottom: 1px solid var(--stage-line);
+}
+
+.classroom-aside__body {
+  min-height: 0;
+  flex: 1;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.classroom-aside__body--dialogue {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.classroom-aside__body--dialogue :deep(.dialogue-panel) {
+  min-height: 0;
+  flex: 1;
 }
 
 .classroom-page__ending {

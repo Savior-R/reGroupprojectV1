@@ -1,0 +1,47 @@
+{
+  "generated_at": "2026-12-14T11:08:51.965480+00:00",
+  "suite_files": 205,
+  "tests": 1405,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 6,
+  "by_module": {
+    "m3classroom": 713,
+    "m6training": 183,
+    "m4eval": 124,
+    "m7teacher": 105,
+    "m1auth": 102,
+    "m2course": 64,
+    "m5question": 60,
+    "m10search": 36,
+    "shared": 10,
+    "m9chat": 7,
+    "ServerApplicationTests": 1
+  },
+  "skipped_tests": [
+    {
+      "test": "com.shijiangtai.m3classroom.infrastructure.config.M3ConfigTeacherIntentTest.shadowModeUsesShadowClassifier()",
+      "reason": "Assumption failed: baseline model artifact not generated"
+    },
+    {
+      "test": "com.shijiangtai.m3classroom.infrastructure.config.M3ConfigTeacherIntentTest.unknownModeFallsBackToRules()",
+      "reason": "Assumption failed: baseline model artifact not generated"
+    },
+    {
+      "test": "com.shijiangtai.m3classroom.infrastructure.config.M3ConfigTeacherIntentTest.offModeKeepsRulesEvenWithModelPath()",
+      "reason": "Assumption failed: baseline model artifact not generated"
+    },
+    {
+      "test": "com.shijiangtai.m3classroom.infrastructure.config.M3ConfigTeacherIntentTest.activeModeUsesHybridClassifierAndSafeLabels()",
+      "reason": "Assumption failed: baseline model artifact not generated"
+    },
+    {
+      "test": "com.shijiangtai.m3classroom.infrastructure.perception.LinearTeacherIntentModelArtifactTest.hybridKeepsRuleEndingAndModelRecall()",
+      "reason": "Assumption failed: baseline model artifact not generated"
+    },
+    {
+      "test": "com.shijiangtai.m3classroom.infrastructure.perception.LinearTeacherIntentModelArtifactTest.artifactLoadsAndRecognizesRepresentativeUtterances()",
+      "reason": "Assumption failed: baseline model artifact not generated"
+    }
+  ]
+}

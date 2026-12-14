@@ -100,6 +100,13 @@ describe('router', () => {
     expect(resolved.params.courseId).toBe('course-1')
   })
 
+  it('resolves the course-join path', () => {
+    const resolved = router.resolve('/courses/course-1/join')
+
+    expect(resolved.name).toBe('course-join')
+    expect(resolved.params.courseId).toBe('course-1')
+  })
+
   it('resolves the student course-result path', () => {
     const resolved = router.resolve('/student/results/courses/course-1')
 
