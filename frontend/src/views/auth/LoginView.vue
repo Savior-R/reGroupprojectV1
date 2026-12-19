@@ -23,6 +23,7 @@ const route = useRoute()
 
 const activeTab = ref<'password' | 'email' | 'wechat'>('password')
 const loading = ref(false)
+const keepLoggedIn = ref(false)
 const showPassword = ref(false)
 const showDemoEntry = import.meta.env.DEV
 
@@ -75,7 +76,7 @@ function startCountdown(): void {
 }
 
 function finish(result: AuthResult): void {
-  setToken(result.token)
+  setToken(result.token, keepLoggedIn.value)
   // M2/M3 的请求头身份来自这个 store，登录后必须立刻按新 token 同步一次。
   useAuthStore().syncFromToken()
   const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : null
@@ -317,8 +318,8 @@ onUnmounted(() => {
           </label>
           <div class="auth-form__row">
             <label class="check-row">
-              <input type="checkbox" hidden checked disabled>
-              <span class="check-box"><AppIcon name="check" /></span>
+              <input v-model="keepLoggedIn" type="checkbox" hidden>
+              <span class="check-box"><AppIcon v-if="keepLoggedIn" name="check" /></span>
               <span>保持登录</span>
             </label>
             <span class="auth-form__link" title="本轮暂不支持找回密码">忘记密码暂不支持</span>

@@ -24,6 +24,7 @@ import AppIcon from '../../components/common/AppIcon.vue'
 const router = useRouter()
 
 const accountType = ref<AccountType>('student')
+const confirmed = ref(false)
 const submitting = ref(false)
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
@@ -150,6 +151,10 @@ async function submit(): Promise<void> {
   }
   if (accountType.value === 'teacher' && form.majorIds.length === 0) {
     ElMessage.warning('请至少选择一个专业')
+    return
+  }
+  if (!confirmed.value) {
+    ElMessage.warning('请先确认账号类型不可变更并同意使用说明与隐私规则')
     return
   }
 
@@ -422,8 +427,8 @@ onMounted(async () => {
           </div>
 
           <label class="check-row confirm-row">
-            <input type="checkbox" checked disabled>
-            <span class="check-box"><AppIcon name="check" /></span>
+            <input v-model="confirmed" type="checkbox" hidden>
+            <span class="check-box"><AppIcon v-if="confirmed" name="check" /></span>
             <span>我已确认账号类型不可变更，并同意平台的使用说明与隐私规则。</span>
           </label>
         </section>
