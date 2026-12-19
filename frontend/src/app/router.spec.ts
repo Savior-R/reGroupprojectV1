@@ -129,7 +129,12 @@ describe('system admin routes', () => {
     expect(dashboard?.meta.systemAdminOnly).toBe(true)
     expect(dashboard?.meta.layout).toBe('blank')
     expect(logs?.name).toBe('system-logs')
+    const audit = routes.find((route) => route.path === '/system/audit')
+
     expect(logs?.meta.systemAdminOnly).toBe(true)
+    expect(audit?.name).toBe('system-audit')
+    expect(audit?.meta.systemAdminOnly).toBe(true)
+    expect(audit?.meta.title).toBe('审计日志')
     expect(routes.some((route) => route.path === '/system/logs')).toBe(true)
     expect(routes.some((route) => route.path === '/admin/logs')).toBe(true)
   })

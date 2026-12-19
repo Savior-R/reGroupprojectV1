@@ -118,4 +118,32 @@ class LogQueryServiceTest {
                 .containsExactly("newer", "older");
         assertThat(response.nextTo()).isEqualTo(NOW.minusSeconds(60));
     }
+
+    @Test
+    void extractsAndNormalizesLevelsAcrossJavaPythonAndPostgresFormats() {
+        when(loki.queryRange(anyString(), any(), any(), anyInt(), anyBoolean())).thenReturn(List.of(
+                new LokiQueryPort.LokiEntry(
+                        NOW.minusSeconds(6), "ai", "stdout",
+                        "INFO:     127.0.0.1:44088 - \"GET /healthz HTTP/1.1\" 200 OK"),
+                new LokiQueryPort.LokiEntry(
+                        NOW.minusSeconds(5), "ai", "stdout",
+                        "2026-12-14 09:59:55,000 WARNING app.request request_id=abc slow"),
+                new LokiQueryPort.LokiEntry(
+                        NOW.minusSeconds(4), "ai", "stdout",
+                        "2026-12-14 09:59:56,000 CRITICAL app.request request_id=abc boom"),
+                new LokiQueryPort.LokiEntry(
+                        NOW.minusSeconds(3), "postgres", "stdout",
+                        "2026-12-14 09:59:57.000 UTC [123] LOG:  checkpoint starting: time"),
+                new LokiQueryPort.LokiEntry(
+                        NOW.minusSeconds(2), "postgres", "stdout",
+                        "2026-12-14 09:59:58.000 UTC [123] FATAL:  database shut down"),
+                new LokiQueryPort.LokiEntry(
+                        NOW.minusSeconds(1), "app", "stdout",
+                        "2026-12-14 09:59:59.000 TRACE [main] [trace_id=abc] c.s.X - detail")));
+
+        LogQueryResponse response = service.query(null, null, null, null, null, null, null, null);
+
+        assertThat(response.entries()).extracting(LogEntryView::level)
+                .containsExactlyInAnyOrder("INFO", "WARN", "ERROR", "INFO", "ERROR", "DEBUG");
+    }
 }

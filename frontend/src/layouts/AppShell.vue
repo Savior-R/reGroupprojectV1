@@ -196,6 +196,7 @@ const navItems = computed<NavItem[]>(() => {
     return [
       { path: '/system/dashboard', label: '数据大屏' },
       { path: '/system/logs', label: '日志中心' },
+      { path: '/system/audit', label: '审计日志' },
     ]
   }
   if (isAdminUser.value && !hasSchool.value) {

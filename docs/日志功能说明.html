@@ -1,0 +1,2547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>项目日志功能说明</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #667085;
+      --line: #e4e9f0;
+      --blue: #2563eb;
+      --blue-soft: #eff5ff;
+      --green: #0f9d76;
+      --green-soft: #ecfbf5;
+      --amber: #b45309;
+      --amber-soft: #fff7e6;
+      --red: #c24141;
+      --red-soft: #fff1f1;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      line-height: 1.75;
+    }
+
+    .page {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 32px 20px 64px;
+    }
+
+    .hero {
+      padding: 34px 32px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #1e3a8a, #2563eb 55%, #38bdf8);
+      color: #fff;
+      box-shadow: 0 14px 34px rgba(37, 99, 235, 0.22);
+    }
+
+    .hero small {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      font-size: 12px;
+      letter-spacing: 1px;
+    }
+
+    .hero h1 {
+      margin: 14px 0 8px;
+      font-size: 30px;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 15px;
+      opacity: 0.94;
+    }
+
+    .card {
+      margin-top: 18px;
+      padding: 24px 26px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--card);
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 20px;
+    }
+
+    h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+    }
+
+    p { margin: 8px 0; }
+
+    .muted { color: var(--muted); font-size: 14px; }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .step {
+      position: relative;
+      padding: 16px 14px;
+      border-radius: 12px;
+      background: var(--blue-soft);
+      border: 1px solid #d6e4ff;
+    }
+
+    .step .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      margin-bottom: 8px;
+      border-radius: 50%;
+      background: var(--blue);
+      color: #fff;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    .step p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .arrow {
+      text-align: center;
+      color: #9aa8bd;
+      font-size: 20px;
+      margin-top: 8px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .feature {
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: #f9fbfe;
+      border: 1px solid var(--line);
+    }
+
+    .feature p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .tag {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .example {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .example-box {
+      padding: 14px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      overflow-x: auto;
+    }
+
+    .example-box.raw { background: #f8fafc; }
+    .example-box.cn { background: var(--green-soft); border-color: #c9f0e2; }
+
+    .example-box .label {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12.5px;
+      word-break: break-all;
+    }
+
+    .tip {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-left: 4px solid var(--blue);
+      border-radius: 8px;
+      background: var(--blue-soft);
+      font-size: 14px;
+    }
+
+    .warn {
+      border-left-color: var(--amber);
+      background: var(--amber-soft);
+    }
+
+    .safe {
+      border-left-color: var(--green);
+      background: var(--green-soft);
+    }
+
+    .qa {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #f9fbfe;
+      border: 1px solid var(--line);
+    }
+
+    .qa b { display: block; margin-bottom: 2px; }
+    .qa span { color: var(--muted); font-size: 14px; }
+
+
+    .code-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .code-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    .code-card[open] {
+      border-color: #bfd3f7;
+      box-shadow: 0 6px 18px rgba(37, 99, 235, 0.07);
+    }
+
+    .code-card summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+
+    .code-card summary::-webkit-details-marker { display: none; }
+
+    .code-card summary:hover { background: #f8fbff; }
+
+    .code-title {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .code-title b { font-size: 14px; }
+
+    .code-path {
+      color: var(--muted);
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11.5px;
+      word-break: break-all;
+    }
+
+    .code-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .code-lang {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .code-toggle {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .code-card[open] .code-toggle { visibility: hidden; }
+
+    .code-body {
+      position: relative;
+      border-top: 1px solid var(--line);
+      background: #0f172a;
+    }
+
+    .code-body pre {
+      margin: 0;
+      padding: 16px;
+      max-height: 520px;
+      overflow: auto;
+      color: #dbe7f5;
+      font-size: 12px;
+      line-height: 1.65;
+      tab-size: 2;
+    }
+
+    .code-body code {
+      font-family: Consolas, "Courier New", monospace;
+      white-space: pre;
+      word-break: normal;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 12px;
+      z-index: 2;
+      padding: 4px 10px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.85);
+      color: #dbe7f5;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background: #1e293b; }
+
+    footer {
+      margin-top: 26px;
+      text-align: center;
+      color: #98a2b3;
+      font-size: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .steps { grid-template-columns: 1fr 1fr; }
+      .grid-2, .example { grid-template-columns: 1fr; }
+      .hero { padding: 26px 22px; }
+      .hero h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="hero">
+      <small>项目功能说明</small>
+      <h1>日志中心：把系统运行情况集中看清楚</h1>
+      <p>各个服务平时会不断记录“发生了什么”。日志功能把这些记录收集到一个地方，管理员打开网页就能查看、筛选和排查问题。</p>
+    </header>
+
+    <section class="card">
+      <h2>为什么需要日志？</h2>
+      <p>系统里有 Java 后端、Python AI 服务、数据库、缓存、文件存储等多个部分。某个功能出错时，只看到一个“请求失败”的提示，很难知道问题出在哪一步。</p>
+      <p class="muted">日志就是系统运行时的“流水账”：谁在什么时间请求了什么接口、成功还是失败、花了多久、有没有报错。排查问题时，查看日志比反复猜测要快得多。</p>
+    </section>
+
+    <section class="card">
+      <h2>日志是怎么流转的？</h2>
+      <p class="muted">整个过程可以理解成四步：</p>
+      <div class="steps">
+        <div class="step">
+          <span class="num">1</span>
+          <h3>各服务写日志</h3>
+          <p>Java、Python、数据库等把自己的运行记录输出出来。</p>
+        </div>
+        <div class="step">
+          <span class="num">2</span>
+          <h3>Alloy 收集</h3>
+          <p>Alloy 自动读取各个容器的日志，并标明来源服务。</p>
+        </div>
+        <div class="step">
+          <span class="num">3</span>
+          <h3>Loki 保存</h3>
+          <p>Loki 把日志统一存起来，默认保留最近 7 天。</p>
+        </div>
+        <div class="step">
+          <span class="num">4</span>
+          <h3>日志中心展示</h3>
+          <p>管理员在网页上按条件查询，并看到中文摘要。</p>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+      <div class="tag-row">
+        <span class="tag">应用</span>
+        <span class="tag">AI 服务</span>
+        <span class="tag">评测服务</span>
+        <span class="tag">PostgreSQL</span>
+        <span class="tag">Redis</span>
+        <span class="tag">MinIO</span>
+        <span class="tag">Nginx 网关</span>
+      </div>
+    </section>
+
+    <section class="card" id="how-log-center">
+      <h2>日志中心是怎么做的？</h2>
+      <p class="muted">从管理员在页面点“查询”到看到日志，中间主要经过 6 步：</p>
+      <div class="grid-2">
+        <div class="feature">
+          <h3>1. 页面发出查询</h3>
+          <p>管理员在日志中心选择服务、级别、trace_id、关键字和时间范围，页面把这些条件通过接口发给后端。</p>
+        </div>
+        <div class="feature">
+          <h3>2. 后端接收请求</h3>
+          <p><code>SystemLogController</code> 提供 <code>GET /api/v1/system/logs</code> 接口，先经过权限校验，只有拥有 <code>system:logs</code> 权限的管理员才能访问。</p>
+        </div>
+        <div class="feature">
+          <h3>3. 校验并补默认值</h3>
+          <p><code>LogQueryService</code> 检查服务名、级别、时间范围、条数等参数是否合法，并补上默认值，比如默认查最近 1 小时、最多 1000 条。</p>
+        </div>
+        <div class="feature">
+          <h3>4. 拼成查询语句</h3>
+          <p><code>LogQlBuilder</code> 把筛选条件拼成 Loki 能听懂的 LogQL。例如按服务和错误级别查日志，会生成类似 <code>{service=~"^(app)$"} |~ "(ERROR)"</code> 的语句。</p>
+        </div>
+        <div class="feature">
+          <h3>5. 去 Loki 查日志</h3>
+          <p><code>LokiClient</code> 调用 Loki 的查询接口，取回指定时间范围内的日志。如果 Loki 暂时不可用，接口会返回“日志服务暂不可用”，不影响其他业务。</p>
+        </div>
+        <div class="feature">
+          <h3>6. 整理并展示</h3>
+          <p>后端从日志里识别级别和 trace_id 后返回给页面；<code>LogsView.vue</code> 展示列表并转成中文摘要，每 5 秒自动刷新，还可以加载更早的记录。</p>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+      <div class="tag-row">
+        <span class="tag">Vue 日志页面</span>
+        <span class="tag">SystemLogController</span>
+        <span class="tag">LogQueryService</span>
+        <span class="tag">LogQlBuilder</span>
+        <span class="tag">LokiClient</span>
+        <span class="tag">Loki</span>
+      </div>
+      <div class="tip">一句话概括：<b>页面传筛选条件 → 后端校验并拼 LogQL → 向 Loki 查询 → 整理成中文摘要显示在日志中心</b>。完整代码可以在页面下方“相关代码在哪里？”里展开查看。</div>
+    </section>
+
+    <section class="card" id="frontend">
+      <h2>前端页面是怎么做的？</h2>
+      <p class="muted">日志中心页面主要使用 Vue 3 编写，核心文件是 <code>frontend/src/views/system/LogsView.vue</code>。页面负责收集筛选条件、展示日志，并在本地做中文摘要和去重排序。</p>
+      <div class="grid-2">
+        <div class="feature">
+          <h3>1. 页面入口和权限</h3>
+          <p>路由文件 <code>router.ts</code> 注册了 <code>/system/logs</code>，并设置 <code>systemAdminOnly</code>；不是管理员会跳转到 403 页面，管理员才会在侧边菜单看到“日志中心”。</p>
+        </div>
+        <div class="feature">
+          <h3>2. 筛选条件</h3>
+          <p><code>LogsView.vue</code> 里用 Vue 的响应式变量保存服务、级别、trace_id、关键字、时间范围等条件。管理员修改任一条件后，页面会自动重新查询。</p>
+        </div>
+        <div class="feature">
+          <h3>3. 调用后端接口</h3>
+          <p>封装在 <code>frontend/src/api/logs.ts</code> 的 <code>queryLogs()</code> 会把条件转成 URL 参数，请求 <code>GET /api/v1/system/logs</code>。</p>
+        </div>
+        <div class="feature">
+          <h3>4. 中文摘要和排序去重</h3>
+          <p><code>logsFormat.ts</code> 把 Java、Python、Nginx、PostgreSQL 原始日志解析成中文摘要；<code>logsMerge.ts</code> 按时间、服务和内容去重排序，最新日志显示在最前面。</p>
+        </div>
+        <div class="feature">
+          <h3>5. 刷新和加载更早</h3>
+          <p>页面每 5 秒自动查询一次新日志，暂停、切走标签页或打开详情时不会刷新；点击“加载更早”会用单独的时间游标继续往前查，不会因为自动刷新丢失分页位置。</p>
+        </div>
+        <div class="feature">
+          <h3>6. 详情和错误提示</h3>
+          <p>点击日志行会打开详情抽屉，显示中文摘要和完整原始日志，并支持复制 trace_id 或只看该 trace。查询失败时保留已显示的日志，并在列表上方提示错误。</p>
+        </div>
+      </div>
+      <div class="arrow">↓</div>
+      <div class="tag-row">
+        <span class="tag">LogsView.vue</span>
+        <span class="tag">api/logs.ts</span>
+        <span class="tag">logsFormat.ts</span>
+        <span class="tag">logsMerge.ts</span>
+        <span class="tag">router.ts</span>
+      </div>
+      <div class="tip">简单说：<b>Vue 页面保存筛选条件并发请求 → 拿到后端日志 → 转成中文摘要、去重排序 → 用列表展示，同时支持自动刷新、加载更早和查看详情</b>。</div>
+    </section>
+
+    <section class="card">
+      <h2>管理员在日志中心能做什么？</h2>
+      <div class="grid-2">
+        <div class="feature">
+          <h3>按条件筛选</h3>
+          <p>可以按服务、级别、trace_id、关键字和时间范围查找日志。</p>
+        </div>
+        <div class="feature">
+          <h3>自动刷新</h3>
+          <p>页面每 5 秒自动拉取新日志，也可以暂停或手动刷新。</p>
+        </div>
+        <div class="feature">
+          <h3>加载更早</h3>
+          <p>需要看历史记录时，可以继续往前加载。</p>
+        </div>
+        <div class="feature">
+          <h3>查看详情</h3>
+          <p>点击某一行，可以查看中文摘要和完整的原始日志。</p>
+        </div>
+        <div class="feature">
+          <h3>隐藏健康检查</h3>
+          <p>系统定时检查是否存活的记录默认隐藏，避免刷屏，也可以勾选显示。</p>
+        </div>
+        <div class="feature">
+          <h3>只看同一请求</h3>
+          <p>点击 trace_id，可以只看这次请求在各个服务里的相关日志。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>中文日志是什么效果？</h2>
+      <p class="muted">服务原始日志格式不统一，也不全是中文。页面会在不改动原始日志的前提下，生成一句容易看懂的中文摘要。</p>
+      <div class="example">
+        <div class="example-box raw">
+          <span class="label">原始日志（保留在详情里）</span>
+          <code>2026-12-14 10:00:00.000 INFO [http-nio-8080-exec-1] [trace_id=abc123] TraceIdFilter - http_request method=GET path=/api/v1/courses status=200 duration_ms=4.0</code>
+        </div>
+        <div class="example-box cn">
+          <span class="label">页面显示的中文摘要</span>
+          <code>请求 GET /api/v1/courses 成功（200，耗时 4ms）</code>
+        </div>
+      </div>
+      <div class="example">
+        <div class="example-box raw">
+          <span class="label">原始日志</span>
+          <code>2026-12-14 10:01:00.000 WARNING ... 密码登录失败 account_id=20000000-0000-0000-0000-000000000001 reason=bad_password</code>
+        </div>
+        <div class="example-box cn">
+          <span class="label">页面显示的中文摘要</span>
+          <code>密码登录失败（账号 20000000…0001，原因 密码错误）</code>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>trace_id 是什么？</h2>
+      <p>可以把它想成一次请求的“快递单号”。用户点一次按钮，请求可能先经过网关，再到 Java 后端，再去 Python AI 服务。这些服务都会在日志里记下同一个单号。</p>
+      <p class="muted">排查问题时，只要找到其中一个服务的日志，点击这个单号，就能把同一次请求在其他服务里的记录串起来。</p>
+      <div class="tip">例如：前端请求失败 → 找到 Java 的报错日志 → 点击 trace_id → 同时看到 Nginx 和 Python 当时发生了什么。</div>
+    </section>
+
+    <section class="card">
+      <h2>安全和保留</h2>
+      <div class="grid-2">
+        <div class="feature">
+          <h3>只有管理员能看</h3>
+          <p>日志中心需要管理员权限，普通用户和学生看不到这个页面。</p>
+        </div>
+        <div class="feature">
+          <h3>不记录敏感参数</h3>
+          <p>访问日志不记录网址里的 query 参数，避免 token、验证码等被写进日志。</p>
+        </div>
+        <div class="feature">
+          <h3>自动清理旧日志</h3>
+          <p>Loki 默认只保留最近 7 天，避免磁盘一直增长。</p>
+        </div>
+        <div class="feature">
+          <h3>出问题不影响业务</h3>
+          <p>日志服务暂时不可用时，页面会给出提示，但不会影响正常业务接口。</p>
+        </div>
+      </div>
+      <div class="tip safe">简单说：日志只给管理员看，敏感内容不记录，旧日志自动清理。</div>
+    </section>
+
+    <section class="card">
+      <h2>常见问题</h2>
+      <div class="qa">
+        <b>日志文件在项目的哪里？</b>
+        <span>应用本身把日志输出到标准输出（stdout/stderr），由 Docker 接住，再由 Alloy 收集进 Loki，所以项目目录里没有一个单独的日志文件。</span>
+      </div>
+      <div class="qa">
+        <b>Docker 里哪两个容器负责日志？</b>
+        <span>名字通常带有 <code>shijiangtai-loki-1</code> 和 <code>shijiangtai-alloy-1</code>，在 Docker Desktop 的 <code>shijiangtai</code> 分组里。</span>
+      </div>
+      <div class="qa">
+        <b>为什么默认看不到很多健康检查日志？</b>
+        <span>系统会定时检查服务是否活着，这类记录很多但没有排错价值，所以日志中心默认帮你隐藏，需要时可以勾选显示。</span>
+      </div>
+      <div class="qa">
+        <b>日志中心坏了会影响正常使用吗？</b>
+        <span>不会。日志查询失败只会让日志页面提示“日志服务暂不可用”，业务功能照常运行。</span>
+      </div>
+    </section>
+
+
+    <section class="card" id="code">
+      <h2>相关代码在哪里？</h2>
+      <p class="muted">下面列出了这个日志功能用到的完整代码文件，并为关键位置加上了中文注释。点击每一项即可展开查看，右上角按钮可以复制代码。</p>
+      <div class="tip">注释是为了方便阅读而加在展示页面里的，不影响项目实际源码。</div>
+      <div class="code-list">
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>后端 · 日志查询接口</b><span class="code-path">server/src/main/java/com/shijiangtai/shared/observability/SystemLogController.java</span></span>
+          <span class="code-meta"><span class="code-lang">Java</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 日志中心唯一对外接口：GET /api/v1/system/logs
+// 权限由安全配置统一校验，只有拥有 system:logs 权限的管理员能访问
+package com.shijiangtai.shared.observability;
+
+import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+// 标记为 REST 接口，返回值自动转成 JSON
+@RestController
+// 这个类下所有接口都以 /api/v1/system/logs 开头
+@RequestMapping(&quot;/api/v1/system/logs&quot;)
+public class SystemLogController {
+
+    // 真正的查询逻辑交给 LogQueryService
+    private final LogQueryService service;
+
+    public SystemLogController(LogQueryService service) {
+        this.service = service;
+    }
+
+    // 查询日志：支持按服务、级别、trace_id、关键字、时间范围筛选
+    @GetMapping
+    public LogQueryResponse query(
+            @RequestParam(name = &quot;service&quot;, required = false) List&lt;String&gt; service,
+            @RequestParam(name = &quot;level&quot;, required = false) List&lt;String&gt; level,
+            @RequestParam(name = &quot;trace_id&quot;, required = false) String traceId,
+            @RequestParam(name = &quot;keyword&quot;, required = false) String keyword,
+            @RequestParam(name = &quot;from&quot;, required = false) String from,
+            @RequestParam(name = &quot;to&quot;, required = false) String to,
+            @RequestParam(name = &quot;limit&quot;, required = false) Integer limit,
+            @RequestParam(name = &quot;direction&quot;, required = false) String direction) {
+        return this.service.query(service, level, traceId, keyword, from, to, limit, direction);
+    }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>后端 · 参数校验与查询逻辑</b><span class="code-path">server/src/main/java/com/shijiangtai/shared/observability/LogQueryService.java</span></span>
+          <span class="code-meta"><span class="code-lang">Java</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 日志查询核心：校验参数、拼 LogQL、调用 Loki、整理返回结果
+package com.shijiangtai.shared.observability;
+
+import com.shijiangtai.shared.domain.DomainException;
+import com.shijiangtai.shared.domain.ErrorCode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+@Service
+public class LogQueryService {
+
+    // 页面只提供这 4 个级别；其他写法（WARNING / FATAL 等）会在下面统一归类
+    static final Set&lt;String&gt; ALLOWED_LEVELS = Set.of(&quot;DEBUG&quot;, &quot;INFO&quot;, &quot;WARN&quot;, &quot;ERROR&quot;);
+    static final int DEFAULT_LIMIT = 200;
+
+    private static final Pattern TRACE_ID = Pattern.compile(&quot;[A-Za-z0-9._-]{1,64}&quot;);
+    private static final Pattern CONTROL = Pattern.compile(&quot;\\p{Cntrl}&quot;);
+    // 从原始日志行中识别级别，兼容 Java、Python、uvicorn、PostgreSQL 的格式
+    private static final Pattern LEVEL = Pattern.compile(
+            &quot;(?:^|\\s)(TRACE|DEBUG|INFO|LOG|WARN|WARNING|ERROR|CRITICAL|FATAL|PANIC)(?:\\s|:)&quot;);
+    // 各种级别写法统一映射到 DEBUG / INFO / WARN / ERROR
+    private static final Map&lt;String, String&gt; LEVEL_ALIASES = Map.of(
+            &quot;TRACE&quot;, &quot;DEBUG&quot;,
+            &quot;LOG&quot;, &quot;INFO&quot;,
+            &quot;WARNING&quot;, &quot;WARN&quot;,
+            &quot;CRITICAL&quot;, &quot;ERROR&quot;,
+            &quot;FATAL&quot;, &quot;ERROR&quot;,
+            &quot;PANIC&quot;, &quot;ERROR&quot;);
+    // 从日志中提取链路编号：兼容 trace_id= 和 request_id=
+    private static final Pattern TRACE =
+            Pattern.compile(&quot;(?:trace_id|request_id)=([A-Za-z0-9._-]{1,64})&quot;);
+
+    private final LokiQueryPort loki;
+    private final LogQueryProperties properties;
+    private final Clock clock;
+
+    @Autowired
+    public LogQueryService(LokiQueryPort loki, LogQueryProperties properties) {
+        this(loki, properties, Clock.systemUTC());
+    }
+
+    LogQueryService(LokiQueryPort loki, LogQueryProperties properties, Clock clock) {
+        this.loki = loki;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    // 查询入口：校验参数 -&gt; 生成 LogQL -&gt; 请求 Loki -&gt; 整理成前端需要的结构
+    public LogQueryResponse query(
+            List&lt;String&gt; services,
+            List&lt;String&gt; levels,
+            String traceId,
+            String keyword,
+            String from,
+            String to,
+            Integer limit,
+            String direction) {
+        // 先做参数校验，并补上默认值
+        LogQuery query = normalize(services, levels, traceId, keyword, from, to, limit, direction);
+        List&lt;LokiQueryPort.LokiEntry&gt; raw = loki.queryRange(
+                LogQlBuilder.build(query), query.from(), query.to(), query.limit(), query.backward());
+        // 把 Loki 返回的原始记录转换成接口返回对象
+        List&lt;LogEntryView&gt; entries = new ArrayList&lt;&gt;();
+        for (LokiQueryPort.LokiEntry entry : raw) {
+            entries.add(toView(entry));
+        }
+        // 按时间排序：默认最新在前（backward），forward 时最旧在前
+        java.util.Comparator&lt;LogEntryView&gt; comparator = query.backward()
+                ? (left, right) -&gt; right.timestamp().compareTo(left.timestamp())
+                : (left, right) -&gt; left.timestamp().compareTo(right.timestamp());
+        entries.sort(comparator);
+
+        // backward 排序后最后一条最旧；forward 排序后最后一条最新。
+        Instant nextTo = entries.isEmpty()
+                ? null
+                : entries.get(entries.size() - 1).timestamp();
+        return new LogQueryResponse(entries, raw.size() &gt;= query.limit(), nextTo);
+    }
+
+    // 参数校验与默认值处理
+    private LogQuery normalize(
+            List&lt;String&gt; services,
+            List&lt;String&gt; levels,
+            String traceId,
+            String keyword,
+            String from,
+            String to,
+            Integer limit,
+            String direction) {
+        Instant now = clock.instant();
+
+        // 1. 服务白名单检查，防止查询未授权的服务
+        List&lt;String&gt; normalizedServices = distinct(services);
+        if (normalizedServices.isEmpty()) {
+            normalizedServices = properties.defaultServices();
+        }
+        for (String service : normalizedServices) {
+            if (!properties.allowedServices().contains(service)) {
+                throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;未知服务: &quot; + service);
+            }
+        }
+
+        // 2. 级别统一转大写；4 个级别全选等于不按级别过滤
+        List&lt;String&gt; normalizedLevels = distinct(levels).stream()
+                .map(level -&gt; level.toUpperCase(Locale.ROOT))
+                .toList();
+        for (String level : normalizedLevels) {
+            if (!ALLOWED_LEVELS.contains(level)) {
+                throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;未知级别: &quot; + level);
+            }
+        }
+        if (normalizedLevels.size() == ALLOWED_LEVELS.size()) {
+            normalizedLevels = List.of();
+        }
+
+        // 3. trace_id 只允许字母、数字和 ._-，最长 64 位
+        String normalizedTrace = traceId == null || traceId.isBlank() ? null : traceId.trim();
+        if (normalizedTrace != null &amp;&amp; !TRACE_ID.matcher(normalizedTrace).matches()) {
+            throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;trace_id 格式非法&quot;);
+        }
+
+        // 4. 关键字去掉换行等控制字符，并限制最多 200 个字符
+        String normalizedKeyword = keyword == null ? null : CONTROL.matcher(keyword.trim()).replaceAll(&quot;&quot;);
+        if (normalizedKeyword != null &amp;&amp; normalizedKeyword.isEmpty()) {
+            normalizedKeyword = null;
+        }
+        if (normalizedKeyword != null &amp;&amp; normalizedKeyword.length() &gt; 200) {
+            throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;keyword 过长&quot;);
+        }
+
+        // 5. 校验时间范围：from 必须早于 to，跨度不能超过 maxRange，且不能查未来
+        Instant toInstant = to == null || to.isBlank() ? now : parseInstant(to, &quot;to&quot;);
+        Instant fromInstant = from == null || from.isBlank()
+                ? toInstant.minus(Duration.ofHours(1))
+                : parseInstant(from, &quot;from&quot;);
+        if (!fromInstant.isBefore(toInstant)) {
+            throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;from 必须早于 to&quot;);
+        }
+        if (Duration.between(fromInstant, toInstant).compareTo(properties.maxRange()) &gt; 0) {
+            throw new DomainException(
+                    ErrorCode.INVALID_ARGUMENT,
+                    &quot;时间范围不能超过 &quot; + properties.maxRange().toDays() + &quot; 天&quot;);
+        }
+        if (toInstant.isAfter(now.plus(Duration.ofMinutes(1)))) {
+            throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;to 不能晚于当前时间&quot;);
+        }
+
+        // 6. 限制返回条数（1 ~ maxLimit）；direction 只能是 backward / forward
+        int effectiveLimit = limit == null
+                ? DEFAULT_LIMIT
+                : Math.max(1, Math.min(limit, properties.maxLimit()));
+        String normalizedDirection = direction == null ? null : direction.trim();
+        boolean backward = normalizedDirection == null
+                || normalizedDirection.isBlank()
+                || &quot;backward&quot;.equalsIgnoreCase(normalizedDirection);
+        if (!backward &amp;&amp; !&quot;forward&quot;.equalsIgnoreCase(normalizedDirection)) {
+            throw new DomainException(ErrorCode.INVALID_ARGUMENT, &quot;direction 只能是 backward / forward&quot;);
+        }
+
+        return new LogQuery(
+                normalizedServices,
+                normalizedLevels,
+                normalizedTrace,
+                normalizedKeyword,
+                fromInstant,
+                toInstant,
+                effectiveLimit,
+                backward);
+    }
+
+    // 解析 ISO 时间字符串，例如 2026-12-15T06:00:00Z
+    private static Instant parseInstant(String value, String field) {
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException exception) {
+            throw new DomainException(ErrorCode.INVALID_ARGUMENT, field + &quot; 时间格式非法&quot;);
+        }
+    }
+
+    private static List&lt;String&gt; distinct(List&lt;String&gt; values) {
+        if (values == null) {
+            return List.of();
+        }
+        return List.copyOf(new LinkedHashSet&lt;&gt;(values.stream()
+                .filter(value -&gt; value != null &amp;&amp; !value.isBlank())
+                .map(String::trim)
+                .toList()));
+    }
+
+    // 把一条 Loki 日志转换成前端对象，并解析出级别和 trace_id
+    private static LogEntryView toView(LokiQueryPort.LokiEntry entry) {
+        // 从日志内容里识别级别，例如 INFO、WARNING、LOG: 等
+        String level = null;
+        Matcher levelMatcher = LEVEL.matcher(entry.line());
+        if (levelMatcher.find()) {
+            String rawLevel = levelMatcher.group(1);
+            level = LEVEL_ALIASES.getOrDefault(rawLevel, rawLevel);
+        }
+        // 从日志内容里提取 trace_id / request_id
+        String trace = null;
+        Matcher traceMatcher = TRACE.matcher(entry.line());
+        if (traceMatcher.find()) {
+            trace = traceMatcher.group(1);
+        }
+        // 返回前端需要的字段：时间、服务、输出流、级别、trace_id、原始日志
+        return new LogEntryView(
+                entry.timestamp(), entry.service(), entry.stream(), level, trace, entry.line());
+    }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>后端 · LogQL 拼接</b><span class="code-path">server/src/main/java/com/shijiangtai/shared/observability/LogQlBuilder.java</span></span>
+          <span class="code-meta"><span class="code-lang">Java</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 把前端传来的查询条件，拼接成 Loki 能看懂的查询语句（LogQL）
+package com.shijiangtai.shared.observability;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+final class LogQlBuilder {
+
+    // 每个级别对应多种日志写法，例如 WARN 也要匹配 Python 的 WARNING
+    private static final Map&lt;String, List&lt;String&gt;&gt; LEVEL_PATTERNS = Map.of(
+            &quot;DEBUG&quot;, List.of(&quot;DEBUG&quot;, &quot;TRACE&quot;),
+            &quot;INFO&quot;, List.of(&quot;INFO&quot;, &quot;LOG&quot;),
+            &quot;WARN&quot;, List.of(&quot;WARN&quot;, &quot;WARNING&quot;),
+            &quot;ERROR&quot;, List.of(&quot;ERROR&quot;, &quot;CRITICAL&quot;, &quot;FATAL&quot;, &quot;PANIC&quot;));
+
+    private LogQlBuilder() {
+    }
+
+    // 依次拼接：服务 -&gt; trace_id -&gt; 关键字 -&gt; 级别
+    static String build(LogQuery query) {
+        // 1. 服务条件：{service=~&quot;^(app|ai)$&quot;}，并过滤掉不安全字符
+        String services = query.services().stream()
+                .map(service -&gt; service.replaceAll(&quot;[^a-z0-9-]&quot;, &quot;&quot;))
+                .collect(Collectors.joining(&quot;|&quot;));
+        StringBuilder logql = new StringBuilder(&quot;{service=~\&quot;^(&quot;).append(services).append(&quot;)$\&quot;}&quot;);
+        // 2. trace_id 条件：匹配 trace_id=xxx 或 request_id=xxx
+        if (query.traceId() != null) {
+            logql.append(&quot; |~ \&quot;(trace_id|request_id)=&quot;)
+                    .append(regexEscape(query.traceId()))
+                    .append(&quot;\&quot;&quot;);
+        }
+        // 3. 关键字条件：日志行中必须包含这段文字
+        if (query.keyword() != null) {
+            logql.append(&quot; |= \&quot;&quot;).append(lineEscape(query.keyword())).append(&quot;\&quot;&quot;);
+        }
+        // 4. 级别条件：把选中的级别展开成对应的别名写法
+        if (!query.levels().isEmpty()) {
+            String alternation = query.levels().stream()
+                    .flatMap(level -&gt; LEVEL_PATTERNS.getOrDefault(level, List.of(level)).stream())
+                    .collect(Collectors.joining(&quot;|&quot;));
+            logql.append(&quot; |~ \&quot;(?:^|\\\\s)(&quot;)
+                    .append(alternation)
+                    .append(&quot;)(?:\\\\s|:)\&quot;&quot;);
+        }
+        return logql.toString();
+    }
+
+    /** trace_id 已限制字符集；转义 RE2 中有含义的 \ 与 .。 */
+    // trace_id 已限制字符集，这里只需转义正则里有特殊含义的字符
+    private static String regexEscape(String value) {
+        return value.replace(&quot;\\&quot;, &quot;\\\\&quot;).replace(&quot;.&quot;, &quot;\\.&quot;);
+    }
+
+    /** LogQL 行过滤是带引号的字面量：先转义反斜杠，再转义引号。 */
+    // 关键字放在双引号字符串中，先转义反斜杠，再转义双引号
+    private static String lineEscape(String value) {
+        return value.replace(&quot;\\&quot;, &quot;\\\\&quot;).replace(&quot;\&quot;&quot;, &quot;\\\&quot;&quot;);
+    }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>后端 · 请求 Loki 并解析结果</b><span class="code-path">server/src/main/java/com/shijiangtai/shared/observability/LokiClient.java</span></span>
+          <span class="code-meta"><span class="code-lang">Java</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 负责真正调用 Loki 的 HTTP 接口，并把返回的 JSON 转成 Java 对象
+package com.shijiangtai.shared.observability;
+
+import com.shijiangtai.shared.domain.DomainException;
+import com.shijiangtai.shared.domain.ErrorCode;
+import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@Component
+public class LokiClient implements LokiQueryPort {
+
+    private final RestClient client;
+    private final ObjectMapper json;
+
+    // 注入配置好的 RestClient（地址和超时在 ObservabilityConfig 中设置）
+    public LokiClient(
+            @Qualifier(&quot;lokiRestClient&quot;) RestClient client,
+            ObjectMapper json) {
+        this.client = client;
+        this.json = json;
+    }
+
+    @Override
+    public List&lt;LokiEntry&gt; queryRange(
+            String logql, Instant from, Instant to, int limit, boolean backward) {
+        // LogQL 里含 { } &quot; 等字符，必须作为模板变量展开后再编码；
+        // 直接 queryParam 传值会被当作模板占位符而跳过编码。
+        URI uri = UriComponentsBuilder.fromPath(&quot;/loki/api/v1/query_range&quot;)
+                .queryParam(&quot;query&quot;, &quot;{query}&quot;)
+                .queryParam(&quot;start&quot;, &quot;{start}&quot;)
+                .queryParam(&quot;end&quot;, &quot;{end}&quot;)
+                .queryParam(&quot;limit&quot;, &quot;{limit}&quot;)
+                .queryParam(&quot;direction&quot;, &quot;{direction}&quot;)
+                .buildAndExpand(
+                        logql,
+                        toNanos(from),
+                        toNanos(to),
+                        limit,
+                        backward ? &quot;backward&quot; : &quot;forward&quot;)
+                .encode()
+                .toUri();
+
+        // 请求 Loki；连不上或超时统一转成“日志服务暂不可用”
+        String body;
+        try {
+            body = client.get().uri(uri).retrieve().body(String.class);
+        } catch (RestClientException exception) {
+            throw new DomainException(ErrorCode.LOG_STORE_UNAVAILABLE, &quot;日志服务暂不可用&quot;);
+        }
+        // 返回为空说明 Loki 响应不正常
+        if (body == null || body.isBlank()) {
+            throw new DomainException(ErrorCode.LOG_STORE_BAD_RESPONSE, &quot;日志服务返回空响应&quot;);
+        }
+        // 解析 JSON 失败时，同样转成日志服务异常
+        try {
+            return parse(body);
+        } catch (RuntimeException exception) {
+            throw new DomainException(ErrorCode.LOG_STORE_BAD_RESPONSE, &quot;日志服务返回异常&quot;);
+        }
+    }
+
+    // Loki 返回结构：data.result[].values 每一项是 [纳秒时间, 日志文本]
+    private List&lt;LokiEntry&gt; parse(String body) {
+        JsonNode root = json.readTree(body);
+        JsonNode results = root.path(&quot;data&quot;).path(&quot;result&quot;);
+        if (!results.isArray()) {
+            throw new IllegalStateException(&quot;Loki result is not an array&quot;);
+        }
+        List&lt;LokiEntry&gt; entries = new ArrayList&lt;&gt;();
+        for (JsonNode streamNode : results) {
+            // 从 stream 标签里取服务名和输出流，没有就用默认值
+            String service = text(streamNode.path(&quot;stream&quot;).path(&quot;service&quot;));
+            if (service.isBlank()) {
+                service = &quot;unknown&quot;;
+            }
+            String stream = text(streamNode.path(&quot;stream&quot;).path(&quot;stream&quot;));
+            if (stream.isBlank()) {
+                stream = &quot;stdout&quot;;
+            }
+            for (JsonNode value : streamNode.path(&quot;values&quot;)) {
+                long nanos = Long.parseLong(text(value.get(0)));
+                entries.add(new LokiEntry(
+                        Instant.ofEpochSecond(0, nanos), service, stream, text(value.get(1))));
+            }
+        }
+        return entries;
+    }
+
+    // 安全读取 JSON 字符串：字段不存在或为 null 时返回空字符串
+    private static String text(JsonNode node) {
+        return node == null || node.isMissingNode() || node.isNull() ? &quot;&quot; : node.asString();
+    }
+
+    // Loki 的时间参数使用纳秒时间戳，这里把 Instant 转成纳秒
+    private static long toNanos(Instant instant) {
+        return Math.addExact(
+                Math.multiplyExact(instant.getEpochSecond(), 1_000_000_000L),
+                instant.getNano());
+    }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>后端 · trace_id 与访问日志</b><span class="code-path">server/src/main/java/com/shijiangtai/shared/infrastructure/web/TraceIdFilter.java</span></span>
+          <span class="code-meta"><span class="code-lang">Java</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 给每个请求分配或沿用 trace_id，并在请求结束后记录一条 HTTP 访问日志
+package com.shijiangtai.shared.infrastructure.web;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * trace_id 入口与 HTTP 访问日志（00 §7、15 §2.11）。
+ *
+ * &lt;p&gt;优先级最高，保证 Spring Security / MVC 之前就建立关联 ID：
+ * &lt;ul&gt;
+ *   &lt;li&gt;请求头 {@code X-Trace-Id} 合法（1—64 位字母 / 数字 / {@code ._-}）时沿用，
+ *       便于前端、Nginx、Java 串起同一条链路；缺失或非法时生成 UUID，防止日志注入。&lt;/li&gt;
+ *   &lt;li&gt;写入 SLF4J MDC（key {@code trace_id}），日志 pattern 统一输出。&lt;/li&gt;
+ *   &lt;li&gt;写回响应头 {@code X-Trace-Id}，前端与网关可据此定位问题。&lt;/li&gt;
+ *   &lt;li&gt;请求结束输出 method / path / status / duration_ms；不记录 query，
+ *       避免 token 等敏感参数进入日志。&lt;/li&gt;
+ * &lt;/ul&gt;
+ *
+ * &lt;p&gt;健康检查不记录访问日志，避免探针刷屏；其余请求即使异常也由 finally 清理 MDC，
+ * 防止线程复用造成 trace_id 串号。
+ */
+@Component
+@Order(Ordered.HIGHEST_PRECEDENCE)
+public class TraceIdFilter extends OncePerRequestFilter {
+
+    public static final String HEADER_NAME = &quot;X-Trace-Id&quot;;
+    static final String MDC_KEY = &quot;trace_id&quot;;
+    static final String REQUEST_ATTRIBUTE = TraceIdFilter.class.getName() + &quot;.traceId&quot;;
+
+    private static final Pattern VALID_TRACE_ID = Pattern.compile(&quot;[A-Za-z0-9._-]{1,64}&quot;);
+    private static final Logger log = LoggerFactory.getLogger(TraceIdFilter.class);
+
+    // 健康检查请求不记录访问日志，避免探针刷屏
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return request.getRequestURI().startsWith(&quot;/actuator/health&quot;);
+    }
+
+    @Override
+    // 请求流程：确定 trace_id -&gt; 写入 MDC -&gt; 放行请求 -&gt; 记录访问日志
+    protected void doFilterInternal(
+            HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+            throws ServletException, IOException {
+        // 1. 请求头里的 trace_id 合法就沿用，否则生成新的 UUID
+        String traceId = resolveTraceId(request.getHeader(HEADER_NAME));
+        request.setAttribute(REQUEST_ATTRIBUTE, traceId);
+        response.setHeader(HEADER_NAME, traceId);
+        // 2. 写入 MDC，日志格式会自动带上 [trace_id=...]
+        MDC.put(MDC_KEY, traceId);
+        // 3. 记录开始时间，请求结束后计算耗时
+        long startedAt = System.nanoTime();
+        try {
+            filterChain.doFilter(request, response);
+        } finally {
+            long durationMs = (System.nanoTime() - startedAt) / 1_000_000L;
+            // 4. 请求结束后输出访问日志（只记录路径，不记录 query 参数）
+            logAccess(request, response, durationMs);
+            MDC.remove(MDC_KEY);
+        }
+    }
+
+    // 校验 trace_id 格式，不合法就生成新 ID，防止日志注入
+    static String resolveTraceId(String candidate) {
+        return isValid(candidate) ? candidate : UUID.randomUUID().toString();
+    }
+
+    static boolean isValid(String candidate) {
+        return candidate != null &amp;&amp; VALID_TRACE_ID.matcher(candidate).matches();
+    }
+
+    // 5xx 用 WARN，其余用 INFO；记录方法、路径、状态码和耗时
+    private static void logAccess(
+            HttpServletRequest request, HttpServletResponse response, long durationMs) {
+        int status = response.getStatus();
+        if (status &gt;= 500) {
+            log.warn(
+                    &quot;http_request method={} path={} status={} duration_ms={}&quot;,
+                    request.getMethod(), request.getRequestURI(), status, durationMs);
+            return;
+        }
+        log.info(
+                &quot;http_request method={} path={} status={} duration_ms={}&quot;,
+                request.getMethod(), request.getRequestURI(), status, durationMs);
+    }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>前端 · 日志中心页面</b><span class="code-path">frontend/src/views/system/LogsView.vue</span></span>
+          <span class="code-meta"><span class="code-lang">Vue</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>&lt;!-- 日志中心页面：筛选、自动刷新、加载更早、查看详情 --&gt;
+&lt;script setup lang=&quot;ts&quot;&gt;
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from &#x27;vue&#x27;
+import { ElOption, ElSelect } from &#x27;element-plus&#x27;
+import AppDrawer from &#x27;../../components/common/AppDrawer.vue&#x27;
+import EmptyState from &#x27;../../components/common/EmptyState.vue&#x27;
+import ErrorState from &#x27;../../components/common/ErrorState.vue&#x27;
+import LoadingState from &#x27;../../components/common/LoadingState.vue&#x27;
+import { queryLogs } from &#x27;../../api/logs&#x27;
+import type { LogEntryView, LogLevel } from &#x27;../../api/logs&#x27;
+import { countNewEntries, entryKey, mergeEntries } from &#x27;./logsMerge&#x27;
+import {
+  formatLogEntry,
+  isHealthCheckEntry,
+  levelLabel,
+  serviceLabel,
+} from &#x27;./logsFormat&#x27;
+
+/**
+ * 日志中心（16 §11 /system/logs，仅管理员）：
+ * 服务 / 级别 / trace_id / 关键字 / 时间筛选，5 秒轮询，行详情与时间游标加载更早。
+ */
+
+// 可选服务列表：value 是后端服务名，label 是页面显示名
+const SERVICE_OPTIONS = [
+  { value: &#x27;app&#x27;, label: &#x27;Java app&#x27; },
+  { value: &#x27;ai&#x27;, label: &#x27;Python ai&#x27; },
+  { value: &#x27;eval-worker&#x27;, label: &#x27;评测 worker&#x27; },
+  { value: &#x27;nginx&#x27;, label: &#x27;Nginx&#x27; },
+  { value: &#x27;postgres&#x27;, label: &#x27;PostgreSQL&#x27; },
+  { value: &#x27;redis&#x27;, label: &#x27;Redis&#x27; },
+  { value: &#x27;minio&#x27;, label: &#x27;MinIO&#x27; },
+  { value: &#x27;elasticsearch&#x27;, label: &#x27;Elasticsearch&#x27; },
+  { value: &#x27;kafka&#x27;, label: &#x27;Kafka&#x27; },
+  { value: &#x27;connect&#x27;, label: &#x27;Kafka Connect&#x27; },
+  { value: &#x27;search-indexer&#x27;, label: &#x27;Search indexer&#x27; },
+]
+// 4 个日志级别和常用时间范围
+const LEVELS: LogLevel[] = [&#x27;DEBUG&#x27;, &#x27;INFO&#x27;, &#x27;WARN&#x27;, &#x27;ERROR&#x27;]
+const RANGES = [
+  { value: &#x27;15m&#x27;, label: &#x27;最近 15 分钟&#x27;, ms: 15 * 60 * 1000 },
+  { value: &#x27;1h&#x27;, label: &#x27;最近 1 小时&#x27;, ms: 60 * 60 * 1000 },
+  { value: &#x27;6h&#x27;, label: &#x27;最近 6 小时&#x27;, ms: 6 * 60 * 60 * 1000 },
+  { value: &#x27;24h&#x27;, label: &#x27;最近 24 小时&#x27;, ms: 24 * 60 * 60 * 1000 },
+  { value: &#x27;7d&#x27;, label: &#x27;最近 7 天&#x27;, ms: 7 * 24 * 60 * 60 * 1000 },
+] as const
+
+// ---------- 筛选条件 ----------
+const services = ref&lt;string[]&gt;([&#x27;app&#x27;, &#x27;ai&#x27;, &#x27;eval-worker&#x27;, &#x27;nginx&#x27;])
+const levels = ref&lt;LogLevel[]&gt;([&#x27;DEBUG&#x27;, &#x27;INFO&#x27;, &#x27;WARN&#x27;, &#x27;ERROR&#x27;])
+const traceId = ref(&#x27;&#x27;)
+const keyword = ref(&#x27;&#x27;)
+const range = ref(&#x27;1h&#x27;)
+const autoRefresh = ref(true)
+const paused = ref(false)
+const hideHealthChecks = ref(true)
+// ---------- 页面状态 ----------
+const entries = ref&lt;LogEntryView[]&gt;([])
+const loading = ref(false)
+const loadingOlder = ref(false)
+const error = ref(&#x27;&#x27;)
+const lastRefreshed = ref&lt;Date | null&gt;(null)
+const olderCursor = ref&lt;string | null&gt;(null)
+const hasMoreOlder = ref(false)
+const pendingNew = ref(0)
+const selected = ref&lt;LogEntryView | null&gt;(null)
+const drawerOpen = ref(false)
+const logPanel = ref&lt;HTMLElement | null&gt;(null)
+let timer: number | undefined
+
+// 把原始日志转成中文摘要；默认隐藏健康检查日志
+const rows = computed(() =&gt;
+  entries.value
+    .map((entry) =&gt; ({ entry, view: formatLogEntry(entry) }))
+    .filter(({ view }) =&gt; !hideHealthChecks.value || !view.isHealthCheck),
+)
+// 被隐藏的健康检查条数
+const hiddenCount = computed(() =&gt; entries.value.length - rows.value.length)
+const selectedView = computed(() =&gt; (selected.value ? formatLogEntry(selected.value) : null))
+// 只有“没有日志且请求失败”时才显示整页错误；已有日志时只显示行内错误
+const fatalError = computed(() =&gt; entries.value.length === 0 &amp;&amp; !!error.value)
+
+function rangeMs(): number {
+  return RANGES.find((item) =&gt; item.value === range.value)?.ms ?? 60 * 60 * 1000
+}
+
+// 组装传给后端的查询参数
+function queryParams(from?: string, to?: string) {
+  return {
+    service: services.value,
+    level: levels.value.length === LEVELS.length ? undefined : levels.value,
+    trace_id: traceId.value || undefined,
+    keyword: keyword.value || undefined,
+    from: from ?? new Date(Date.now() - rangeMs()).toISOString(),
+    to: to ?? new Date().toISOString(),
+    limit: 200,
+  }
+}
+
+// 拉取最新日志：replace 表示整页刷新，append 表示 5 秒轮询追加
+async function fetchLatest(mode: &#x27;replace&#x27; | &#x27;append&#x27;): Promise&lt;void&gt; {
+  if (mode === &#x27;replace&#x27;) {
+    loading.value = true
+    error.value = &#x27;&#x27;
+  }
+  try {
+    const result = await queryLogs(queryParams())
+    if (mode === &#x27;replace&#x27;) {
+      entries.value = result.entries
+      pendingNew.value = 0
+      // 只有整页刷新才重置“加载更早”的游标，轮询不会覆盖它
+      olderCursor.value = result.next_to
+      hasMoreOlder.value = result.has_more &amp;&amp; result.next_to != null
+    } else {
+      const incoming = hideHealthChecks.value
+        ? result.entries.filter((entry) =&gt; !isHealthCheckEntry(entry))
+        : result.entries
+      const freshCount = countNewEntries(entries.value, incoming)
+      const panel = logPanel.value
+      const previousHeight = panel?.scrollHeight ?? 0
+      const previousTop = panel?.scrollTop ?? 0
+      entries.value = mergeEntries(entries.value, result.entries)
+      if (previousTop &gt; 24) {
+        await nextTick()
+        if (panel) {
+          panel.scrollTop = previousTop + Math.max(0, panel.scrollHeight - previousHeight)
+        }
+        if (freshCount &gt; 0) {
+          pendingNew.value += freshCount
+        }
+      }
+    }
+    lastRefreshed.value = new Date()
+    error.value = &#x27;&#x27;
+  } catch (cause) {
+    error.value = (cause as { message?: string }).message ?? &#x27;日志加载失败&#x27;
+  } finally {
+    loading.value = false
+  }
+}
+
+// 加载更早的日志：从上一页最旧时间继续往前查
+async function loadOlder(): Promise&lt;void&gt; {
+  if (!olderCursor.value || !hasMoreOlder.value || loadingOlder.value) {
+    return
+  }
+  loadingOlder.value = true
+  try {
+    const to = olderCursor.value
+    const from = new Date(new Date(to).getTime() - rangeMs()).toISOString()
+    const result = await queryLogs(queryParams(from, to))
+    entries.value = mergeEntries(entries.value, result.entries)
+    olderCursor.value = result.entries.length &gt; 0 ? result.next_to : null
+    hasMoreOlder.value = result.has_more &amp;&amp; olderCursor.value != null
+  } catch (cause) {
+    error.value = (cause as { message?: string }).message ?? &#x27;加载更早日志失败&#x27;
+  } finally {
+    loadingOlder.value = false
+  }
+}
+
+// 筛选条件变化时，清空列表并重新查询
+function resetAndLoad(): void {
+  entries.value = []
+  olderCursor.value = null
+  hasMoreOlder.value = false
+  pendingNew.value = 0
+  void fetchLatest(&#x27;replace&#x27;)
+}
+
+// 点击某一行，打开详情抽屉
+function openEntry(entry: LogEntryView): void {
+  selected.value = entry
+  drawerOpen.value = true
+}
+
+// 点击 trace_id 后，只查看这次请求的相关日志
+function onlyTrace(entry: LogEntryView): void {
+  if (!entry.trace_id) {
+    return
+  }
+  traceId.value = entry.trace_id
+  range.value = &#x27;24h&#x27;
+  drawerOpen.value = false
+}
+
+async function copyTrace(): Promise&lt;void&gt; {
+  if (selected.value?.trace_id) {
+    await navigator.clipboard.writeText(selected.value.trace_id)
+  }
+}
+
+function jumpToLatest(): void {
+  pendingNew.value = 0
+  if (logPanel.value) {
+    logPanel.value.scrollTop = 0
+  }
+  void fetchLatest(&#x27;replace&#x27;)
+}
+
+function onScroll(): void {
+  if (logPanel.value &amp;&amp; logPanel.value.scrollTop &lt; 24) {
+    pendingNew.value = 0
+  }
+}
+
+function levelClass(level: LogLevel | null): string {
+  return level ? `log-row--${level.toLowerCase()}` : &#x27;log-row--raw&#x27;
+}
+
+function formatTime(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return value
+  }
+  return date.toLocaleString(&#x27;zh-CN&#x27;, { hour12: false })
+}
+
+// 只要筛选条件变化，就重新加载
+watch([services, levels, traceId, keyword, range], resetAndLoad, { deep: true })
+
+// 页面打开时先加载一次，然后每 5 秒检查是否自动刷新
+onMounted(() =&gt; {
+  void fetchLatest(&#x27;replace&#x27;)
+    // 暂停、打开详情抽屉、页面不在前台时，不自动刷新
+  timer = window.setInterval(() =&gt; {
+    if (autoRefresh.value &amp;&amp; !paused.value &amp;&amp; !drawerOpen.value
+        &amp;&amp; document.visibilityState === &#x27;visible&#x27;) {
+      void fetchLatest(&#x27;append&#x27;)
+    }
+  }, 5000)
+})
+
+// 离开页面时停止定时器，避免继续发请求
+onUnmounted(() =&gt; {
+  window.clearInterval(timer)
+})
+&lt;/script&gt;
+
+&lt;template&gt;
+  &lt;div class=&quot;page&quot;&gt;
+    &lt;!-- 页面顶部：标题、日志服务状态、暂停/刷新按钮 --&gt;
+    &lt;header class=&quot;page-head&quot;&gt;
+      &lt;div class=&quot;page-head__main&quot;&gt;
+        &lt;p class=&quot;eyebrow&quot;&gt;ADMIN / 可观测性&lt;/p&gt;
+        &lt;h1 class=&quot;page-title&quot;&gt;日志中心&lt;/h1&gt;
+        &lt;p class=&quot;page-lead&quot;&gt;统一查看 Java、Python、Nginx 与基础设施容器日志，按服务、级别、trace_id 快速定位。&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;head-actions log-status&quot;&gt;
+        &lt;span class=&quot;badge&quot; :class=&quot;error ? &#x27;badge--danger&#x27; : &#x27;badge--success&#x27;&quot;&gt;
+          {{ error ? &#x27;日志服务异常&#x27; : &#x27;日志服务正常&#x27; }}
+        &lt;/span&gt;
+        &lt;span v-if=&quot;lastRefreshed&quot; class=&quot;field-hint&quot;&gt;
+          最近刷新 {{ lastRefreshed.toLocaleTimeString(&#x27;zh-CN&#x27;, { hour12: false }) }}
+        &lt;/span&gt;
+        &lt;button type=&quot;button&quot; class=&quot;btn btn--secondary btn--sm&quot; @click=&quot;paused = !paused&quot;&gt;
+          {{ paused ? &#x27;继续刷新&#x27; : &#x27;暂停刷新&#x27; }}
+        &lt;/button&gt;
+        &lt;button type=&quot;button&quot; class=&quot;btn btn--secondary btn--sm&quot; @click=&quot;fetchLatest(&#x27;replace&#x27;)&quot;&gt;
+          刷新
+        &lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/header&gt;
+
+    &lt;!-- 筛选栏：服务、级别、trace_id、关键字、时间范围 --&gt;
+    &lt;section class=&quot;log-toolbar&quot;&gt;
+      &lt;label class=&quot;field log-field&quot;&gt;
+        &lt;span class=&quot;label&quot;&gt;服务&lt;/span&gt;
+        &lt;ElSelect v-model=&quot;services&quot; multiple collapse-tags collapse-tags-tooltip placeholder=&quot;选择服务&quot;&gt;
+          &lt;ElOption v-for=&quot;item in SERVICE_OPTIONS&quot; :key=&quot;item.value&quot; :label=&quot;item.label&quot; :value=&quot;item.value&quot; /&gt;
+        &lt;/ElSelect&gt;
+      &lt;/label&gt;
+      &lt;label class=&quot;field log-field&quot;&gt;
+        &lt;span class=&quot;label&quot;&gt;级别&lt;/span&gt;
+        &lt;ElSelect v-model=&quot;levels&quot; multiple collapse-tags placeholder=&quot;全部级别&quot;&gt;
+          &lt;ElOption v-for=&quot;level in LEVELS&quot; :key=&quot;level&quot; :label=&quot;level&quot; :value=&quot;level&quot; /&gt;
+        &lt;/ElSelect&gt;
+      &lt;/label&gt;
+      &lt;label class=&quot;field log-field&quot;&gt;
+        &lt;span class=&quot;label&quot;&gt;trace_id&lt;/span&gt;
+        &lt;input v-model.trim=&quot;traceId&quot; class=&quot;input&quot; placeholder=&quot;8f14e45fceea&quot;&gt;
+      &lt;/label&gt;
+      &lt;label class=&quot;field log-field log-field--wide&quot;&gt;
+        &lt;span class=&quot;label&quot;&gt;关键字&lt;/span&gt;
+        &lt;input v-model.trim=&quot;keyword&quot; class=&quot;input&quot; placeholder=&quot;错误信息 / 路径 / 事件名&quot;&gt;
+      &lt;/label&gt;
+      &lt;label class=&quot;field log-field log-field--range&quot;&gt;
+        &lt;span class=&quot;label&quot;&gt;时间范围&lt;/span&gt;
+        &lt;select v-model=&quot;range&quot; class=&quot;input&quot;&gt;
+          &lt;option v-for=&quot;item in RANGES&quot; :key=&quot;item.value&quot; :value=&quot;item.value&quot;&gt;{{ item.label }}&lt;/option&gt;
+        &lt;/select&gt;
+      &lt;/label&gt;
+      &lt;label class=&quot;log-auto&quot;&gt;
+        &lt;input v-model=&quot;autoRefresh&quot; type=&quot;checkbox&quot;&gt; 自动刷新 5s
+      &lt;/label&gt;
+      &lt;label class=&quot;log-auto&quot;&gt;
+        &lt;input v-model=&quot;hideHealthChecks&quot; type=&quot;checkbox&quot;&gt; 隐藏健康检查
+      &lt;/label&gt;
+    &lt;/section&gt;
+
+    &lt;!-- 日志列表区域：加载中 / 出错 / 空状态 / 日志行 --&gt;
+    &lt;section ref=&quot;logPanel&quot; class=&quot;log-console&quot; @scroll=&quot;onScroll&quot;&gt;
+      &lt;LoadingState v-if=&quot;loading &amp;&amp; entries.length === 0&quot; text=&quot;正在加载日志…&quot; /&gt;
+      &lt;ErrorState
+        v-else-if=&quot;fatalError&quot;
+        title=&quot;日志服务不可用&quot;
+        :message=&quot;error&quot;
+        @retry=&quot;fetchLatest(&#x27;replace&#x27;)&quot;
+      /&gt;
+      &lt;EmptyState
+        v-else-if=&quot;entries.length === 0&quot;
+        title=&quot;暂无日志&quot;
+        description=&quot;当前时间范围内没有日志。&quot;
+        icon=&quot;file&quot;
+      /&gt;
+      &lt;div v-else class=&quot;log-rows&quot;&gt;
+        &lt;p v-if=&quot;error&quot; class=&quot;log-row-error&quot;&gt;{{ error }}&lt;/p&gt;
+        &lt;div
+          v-for=&quot;row in rows&quot;
+          :key=&quot;entryKey(row.entry)&quot;
+          class=&quot;log-row&quot;
+          :class=&quot;levelClass(row.view.level)&quot;
+          role=&quot;button&quot;
+          tabindex=&quot;0&quot;
+          @click=&quot;openEntry(row.entry)&quot;
+          @keydown.enter=&quot;openEntry(row.entry)&quot;
+          @keydown.space.prevent=&quot;openEntry(row.entry)&quot;
+        &gt;
+          &lt;span class=&quot;log-row__time&quot;&gt;{{ formatTime(row.entry.timestamp) }}&lt;/span&gt;
+          &lt;span class=&quot;log-row__service&quot;&gt;{{ row.view.serviceLabel }}&lt;/span&gt;
+          &lt;span class=&quot;log-row__level&quot;&gt;{{ row.view.levelLabel }}&lt;/span&gt;
+          &lt;button
+            v-if=&quot;row.entry.trace_id&quot;
+            type=&quot;button&quot;
+            class=&quot;log-row__trace&quot;
+            title=&quot;只看该 trace&quot;
+            @click.stop=&quot;onlyTrace(row.entry)&quot;
+          &gt;
+            {{ row.entry.trace_id }}
+          &lt;/button&gt;
+          &lt;span v-else class=&quot;log-row__trace&quot;&gt;—&lt;/span&gt;
+          &lt;span class=&quot;log-row__message&quot; :title=&quot;row.entry.message&quot;&gt;{{ row.view.summary }}&lt;/span&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+
+      &lt;!-- 底部：加载更早、条数统计、新日志提示 --&gt;
+      &lt;div class=&quot;log-footer&quot;&gt;
+        &lt;button
+          type=&quot;button&quot;
+          class=&quot;btn btn--ghost btn--sm&quot;
+          :disabled=&quot;!olderCursor || !hasMoreOlder || loadingOlder&quot;
+          @click=&quot;loadOlder&quot;
+        &gt;
+          {{ loadingOlder ? &#x27;加载中…&#x27; : &#x27;加载更早&#x27; }}
+        &lt;/button&gt;
+        &lt;span class=&quot;field-hint&quot;&gt;
+          显示 {{ rows.length }} 条&lt;template v-if=&quot;hiddenCount &gt; 0&quot;&gt;（已隐藏 {{ hiddenCount }} 条健康检查）&lt;/template&gt;
+        &lt;/span&gt;
+        &lt;button v-if=&quot;pendingNew &gt; 0&quot; type=&quot;button&quot; class=&quot;btn btn--primary btn--sm&quot; @click=&quot;jumpToLatest&quot;&gt;
+          有 {{ pendingNew }} 条新日志，跳到最新
+        &lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/section&gt;
+
+    &lt;!-- 日志详情抽屉：中文摘要 + 原始日志 --&gt;
+    &lt;AppDrawer v-model=&quot;drawerOpen&quot; title=&quot;日志详情&quot; :subtitle=&quot;selected?.service&quot;&gt;
+      &lt;div v-if=&quot;selected&quot; class=&quot;log-detail&quot;&gt;
+        &lt;dl class=&quot;log-detail__meta&quot;&gt;
+          &lt;div&gt;&lt;dt&gt;时间&lt;/dt&gt;&lt;dd&gt;{{ formatTime(selected.timestamp) }}&lt;/dd&gt;&lt;/div&gt;
+          &lt;div&gt;&lt;dt&gt;服务&lt;/dt&gt;&lt;dd&gt;{{ serviceLabel(selected.service) }}（{{ selected.service }}）&lt;/dd&gt;&lt;/div&gt;
+          &lt;div&gt;&lt;dt&gt;输出&lt;/dt&gt;&lt;dd&gt;{{ selected.stream }}&lt;/dd&gt;&lt;/div&gt;
+          &lt;div&gt;&lt;dt&gt;级别&lt;/dt&gt;&lt;dd&gt;{{ levelLabel(selectedView?.level ?? null) }}{{ selectedView?.level ? `（${selectedView.level}）` : &#x27;&#x27; }}&lt;/dd&gt;&lt;/div&gt;
+        &lt;/dl&gt;
+        &lt;div class=&quot;log-detail__trace&quot;&gt;
+          &lt;span class=&quot;label&quot;&gt;trace_id&lt;/span&gt;
+          &lt;code&gt;{{ selected.trace_id ?? &#x27;—&#x27; }}&lt;/code&gt;
+          &lt;button v-if=&quot;selected.trace_id&quot; type=&quot;button&quot; class=&quot;btn btn--ghost btn--sm&quot; @click=&quot;copyTrace&quot;&gt;复制&lt;/button&gt;
+          &lt;button v-if=&quot;selected.trace_id&quot; type=&quot;button&quot; class=&quot;btn btn--secondary btn--sm&quot; @click=&quot;onlyTrace(selected)&quot;&gt;
+            只看该 trace
+          &lt;/button&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;log-detail__summary&quot;&gt;
+          &lt;span class=&quot;label&quot;&gt;中文摘要&lt;/span&gt;
+          &lt;p&gt;{{ selectedView?.summary }}&lt;/p&gt;
+        &lt;/div&gt;
+        &lt;span class=&quot;label&quot;&gt;原始日志&lt;/span&gt;
+        &lt;pre class=&quot;log-detail__message&quot;&gt;{{ selected.message }}&lt;/pre&gt;
+      &lt;/div&gt;
+    &lt;/AppDrawer&gt;
+  &lt;/div&gt;
+&lt;/template&gt;
+
+&lt;style scoped&gt;
+.log-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.log-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.log-field {
+  min-width: 140px;
+  gap: 4px;
+}
+
+.log-field--wide {
+  flex: 1;
+  min-width: 200px;
+}
+
+.log-field--range {
+  min-width: 150px;
+}
+
+.log-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.log-console {
+  overflow: auto;
+  max-height: calc(100vh - 300px);
+  border: 1px solid #1f2933;
+  border-radius: var(--r-lg);
+  background: #10171e;
+  color: #d7e0e8;
+  font-family: ui-monospace, SFMono-Regular, Consolas, &#x27;Liberation Mono&#x27;, monospace;
+  font-size: 12px;
+}
+
+.log-rows {
+  min-width: 760px;
+}
+
+.log-row-error {
+  margin: 0;
+  padding: 8px 12px;
+  color: #ffc857;
+  background: rgba(255, 200, 87, 0.1);
+  border-bottom: 1px solid rgba(255, 200, 87, 0.2);
+}
+
+.log-row {
+  display: grid;
+  grid-template-columns: 160px 72px 44px 128px minmax(280px, 1fr);
+  gap: 8px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.log-row:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.log-row__time,
+.log-row__trace {
+  overflow: hidden;
+  color: #8fa3b5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-row__service {
+  color: #7fd1b9;
+  font-weight: 600;
+}
+
+.log-row__level {
+  color: #c9d6e2;
+  font-weight: 700;
+}
+
+.log-row__trace {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.log-row__message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.log-row--error .log-row__level { color: #ff7a7a; }
+.log-row--warn .log-row__level { color: #ffc857; }
+.log-row--info .log-row__level { color: #7fb3ff; }
+.log-row--debug .log-row__level { color: #8c98a4; }
+.log-row--raw .log-row__level { color: #8c98a4; }
+
+.log-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #10171e;
+}
+
+.log-detail__meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+
+.log-detail__meta dt {
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.log-detail__meta dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
+.log-detail__trace {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.log-detail__trace code {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.log-detail__summary {
+  margin-bottom: 14px;
+}
+
+.log-detail__summary p {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.log-detail__message {
+  overflow: auto;
+  max-height: 50vh;
+  margin: 4px 0 0;
+  padding: 12px;
+  border-radius: var(--r-sm);
+  background: #10171e;
+  color: #d7e0e8;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+&lt;/style&gt;
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>前端 · 中文日志摘要</b><span class="code-path">frontend/src/views/system/logsFormat.ts</span></span>
+          <span class="code-meta"><span class="code-lang">TypeScript</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 日志展示层：把 Java / Python / Nginx / PostgreSQL 的原始日志转换成中文摘要
+import type { LogEntryView, LogLevel } from &#x27;../../api/logs&#x27;
+
+/**
+ * 日志中心展示层：把 Java / Python / Nginx / PostgreSQL 等原始日志行
+ * 转成中文可读摘要。原始日志仍保留在 LogEntryView.message 中，详情抽屉展示。
+ */
+
+export interface FormattedLogEntry {
+  serviceLabel: string
+  level: LogLevel | null
+  levelLabel: string
+  summary: string
+  isHealthCheck: boolean
+}
+
+// 服务英文名 -&gt; 中文显示名
+const SERVICE_LABELS: Record&lt;string, string&gt; = {
+  app: &#x27;应用&#x27;,
+  ai: &#x27;AI&#x27;,
+  &#x27;eval-worker&#x27;: &#x27;评测&#x27;,
+  nginx: &#x27;网关&#x27;,
+  postgres: &#x27;数据库&#x27;,
+  redis: &#x27;缓存&#x27;,
+  minio: &#x27;对象存储&#x27;,
+  elasticsearch: &#x27;搜索引擎&#x27;,
+  kafka: &#x27;消息队列&#x27;,
+  connect: &#x27;数据同步&#x27;,
+  &#x27;search-indexer&#x27;: &#x27;搜索索引&#x27;,
+}
+
+// 日志级别 -&gt; 中文
+const LEVEL_LABELS: Record&lt;LogLevel, string&gt; = {
+  DEBUG: &#x27;调试&#x27;,
+  INFO: &#x27;信息&#x27;,
+  WARN: &#x27;警告&#x27;,
+  ERROR: &#x27;错误&#x27;,
+}
+
+// 日志中常见的 key=value 字段名 -&gt; 中文标签
+const KEY_LABELS: Record&lt;string, string&gt; = {
+  account_id: &#x27;账号&#x27;,
+  user_id: &#x27;用户&#x27;,
+  student_id: &#x27;学生&#x27;,
+  teacher_id: &#x27;教师&#x27;,
+  course_id: &#x27;课程&#x27;,
+  task_id: &#x27;任务&#x27;,
+  session_id: &#x27;会话&#x27;,
+  evaluation_id: &#x27;评测&#x27;,
+  template_id: &#x27;模板&#x27;,
+  school_id: &#x27;学校&#x27;,
+  session: &#x27;会话&#x27;,
+  task: &#x27;任务&#x27;,
+  student: &#x27;学生&#x27;,
+  course: &#x27;课程&#x27;,
+  method: &#x27;方式&#x27;,
+  reason: &#x27;原因&#x27;,
+  purpose: &#x27;用途&#x27;,
+  role: &#x27;角色&#x27;,
+  status: &#x27;状态&#x27;,
+  count: &#x27;数量&#x27;,
+  total: &#x27;总数&#x27;,
+  page: &#x27;页码&#x27;,
+  name: &#x27;名称&#x27;,
+  type: &#x27;类型&#x27;,
+  path: &#x27;路径&#x27;,
+  provider: &#x27;提供方&#x27;,
+  model: &#x27;模型&#x27;,
+  bucket: &#x27;存储桶&#x27;,
+  endpoint: &#x27;地址&#x27;,
+  port: &#x27;端口&#x27;,
+  profiles: &#x27;环境&#x27;,
+  duration_ms: &#x27;耗时&#x27;,
+  took_ms: &#x27;耗时&#x27;,
+  step: &#x27;步骤&#x27;,
+  temporarydeleted: &#x27;临时录像删除&#x27;,
+  submitteddeleted: &#x27;已提交录像删除&#x27;,
+  failed: &#x27;失败&#x27;,
+}
+
+// 常见的英文错误码 / 枚举值 -&gt; 中文
+const VALUE_LABELS: Record&lt;string, string&gt; = {
+  password: &#x27;密码&#x27;,
+  email: &#x27;邮箱&#x27;,
+  wechat: &#x27;微信&#x27;,
+  bad_password: &#x27;密码错误&#x27;,
+  account_not_found: &#x27;账号不存在&#x27;,
+  code_missing: &#x27;未输入验证码&#x27;,
+  code_unusable: &#x27;验证码不可用&#x27;,
+  code_mismatch: &#x27;验证码不匹配&#x27;,
+  email_taken: &#x27;邮箱已绑定&#x27;,
+  not_bound: &#x27;未绑定&#x27;,
+  resend_interval: &#x27;重发间隔过短&#x27;,
+  email_hourly: &#x27;邮箱验证码次数超限&#x27;,
+  ip_hourly: &#x27;IP 验证码次数超限&#x27;,
+  state_invalid: &#x27;登录状态无效&#x27;,
+  provider_unavailable: &#x27;外部服务不可用&#x27;,
+  admin: &#x27;管理员&#x27;,
+  teacher: &#x27;教师&#x27;,
+  student: &#x27;学生&#x27;,
+}
+
+// 常见日志格式的匹配规则（Java、Python、uvicorn、Nginx、PostgreSQL）
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const CJK = /[一-鿿]/
+const HEALTH_CHECK = /\/healthz\b|\/actuator\/health\b/
+
+const JAVA_LINE =
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[.,]\d+\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+\[[^\]]*\]\s+\[trace_id=[^\]]*\]\s+(\S+)\s+-\s+([\s\S]*)$/
+const PY_LINE =
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[.,]\d+\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL)\s+(\S+)\s+request_id=(\S*)\s+([\s\S]*)$/
+const UVICORN_LINE =
+  /^(INFO|WARNING|ERROR):\s+\S+\s+-\s+&quot;(\S+)\s+(\S+)\s+HTTP\/[\d.]+&quot;\s+(\d{3})\b/
+const NGINX_LINE =
+  /^\S+ - \S+ \[[^\]]+\] &quot;(\S+) (\S+) HTTP\/[\d.]+&quot; (\d{3}) \d+ &quot;[^&quot;]*&quot; &quot;[^&quot;]*&quot;(?: trace_id=\S+)? request_time=(\S+)/
+const POSTGRES_LINE =
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d+ UTC \[\d+\] (LOG|WARNING|ERROR|FATAL|PANIC|DETAIL|STATEMENT):\s*([\s\S]*)$/
+const HTTP_REQUEST =
+  /^http_request method=(\S+) path=(\S+) status=(\d+) duration_ms=([\d.]+)/
+const HTTP_FAILED =
+  /^http_request_failed method=(\S+) path=(\S+) duration_ms=([\d.]+)/
+
+export function serviceLabel(service: string): string {
+  return SERVICE_LABELS[service] ?? service
+}
+
+export function levelLabel(level: LogLevel | null): string {
+  return level ? LEVEL_LABELS[level] : &#x27;—&#x27;
+}
+
+export function isHealthCheckEntry(entry: LogEntryView): boolean {
+  return HEALTH_CHECK.test(entry.message)
+}
+
+// 把各种级别写法统一成 DEBUG / INFO / WARN / ERROR
+function normalizeLevel(raw: string | null | undefined): LogLevel | null {
+  switch (raw?.toUpperCase()) {
+    case &#x27;DEBUG&#x27;:
+    case &#x27;TRACE&#x27;:
+      return &#x27;DEBUG&#x27;
+    case &#x27;INFO&#x27;:
+    case &#x27;LOG&#x27;:
+      return &#x27;INFO&#x27;
+    case &#x27;WARN&#x27;:
+    case &#x27;WARNING&#x27;:
+      return &#x27;WARN&#x27;
+    case &#x27;ERROR&#x27;:
+    case &#x27;CRITICAL&#x27;:
+    case &#x27;FATAL&#x27;:
+    case &#x27;PANIC&#x27;:
+      return &#x27;ERROR&#x27;
+    default:
+      return null
+  }
+}
+
+function formatNumber(value: string): string {
+  return value.replace(/\.0+$/, &#x27;&#x27;).replace(/(\.\d*?)0+$/, &#x27;$1&#x27;)
+}
+
+// 把 HTTP 访问日志转成中文句子，例如：请求 GET /xxx 成功（200，耗时 4ms）
+function httpSummary(method: string, path: string, status: number, duration?: string): string {
+  const result = status &gt;= 400 ? &#x27;失败&#x27; : &#x27;成功&#x27;
+  const suffix = duration
+    ? `（${status}，耗时 ${formatNumber(duration)}ms）`
+    : `（${status}）`
+  return `请求 ${method} ${path} ${result}${suffix}`
+}
+
+// 长 ID 只显示前后几位，避免摘要太长
+function shortenId(value: string): string {
+  if (UUID.test(value)) {
+    return `${value.slice(0, 8)}…${value.slice(-4)}`
+  }
+  return value
+}
+
+// 把 key=value 形式的业务日志翻译成中文，例如：密码登录成功（账号 xxx，方式 密码）
+function translateKeyValuePayload(payload: string): string {
+  const first = /(?:^|\s)([A-Za-z_][\w]*)=/.exec(payload)
+  if (!first) {
+    return CJK.test(payload) ? payload : translateKnownEnglish(payload)
+  }
+  const base = payload.slice(0, first.index).trim()
+  const rest = payload.slice(first.index).trim()
+  const pairs: string[] = []
+  for (const match of rest.matchAll(/([A-Za-z_][\w]*)=([^\s]+)/g)) {
+    const key = match[1]!
+    const rawValue = match[2]!
+    const label = KEY_LABELS[key] ?? KEY_LABELS[key.toLowerCase()] ?? key
+    let value = VALUE_LABELS[rawValue] ?? rawValue
+    if (key.endsWith(&#x27;_id&#x27;)) {
+      value = shortenId(value)
+    }
+    if (key === &#x27;duration_ms&#x27; || key === &#x27;took_ms&#x27;) {
+      value = `${formatNumber(value)}ms`
+    }
+    pairs.push(`${label} ${value}`)
+  }
+  const detail = pairs.join(&#x27;，&#x27;)
+  if (base &amp;&amp; CJK.test(base)) {
+    return detail ? `${base}（${detail}）` : base
+  }
+  if (detail) {
+    return detail
+  }
+  return translateKnownEnglish(payload)
+}
+
+function isoDurationLabel(value: string): string {
+  const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value)
+  if (!match) {
+    return value
+  }
+  const parts: string[] = []
+  if (match[1]) parts.push(`${match[1]} 小时`)
+  if (match[2]) parts.push(`${match[2]} 分钟`)
+  if (match[3]) parts.push(`${match[3]} 秒`)
+  return parts.join(&#x27; &#x27;) || value
+}
+
+// 常见英文启动日志、数据库日志的中文翻译规则
+function translateKnownEnglish(text: string): string {
+  const trimmed = text.trim()
+  const rules: Array&lt;[RegExp, (...groups: string[]) =&gt; string]&gt; = [
+    [/^Started \S+ in ([\d.]+) seconds.*$/, (s) =&gt; `应用启动完成（耗时 ${s} 秒）`],
+    [/^Tomcat started on port (\d+) \((\w+)\) with context path &#x27;([^&#x27;]*)&#x27;$/, (port, proto, path) =&gt;
+      `Web 服务已启动（端口 ${port}，${proto}，路径 ${path || &#x27;/&#x27;}）`],
+    [/^Tomcat initialized with port (\d+) \((\w+)\)$/, (port, proto) =&gt; `Web 服务初始化（端口 ${port}，${proto}）`],
+    [/^Completed initialization in (\d+) ms$/, (ms) =&gt; `请求分发组件初始化完成（耗时 ${ms}ms）`],
+    [/^Initializing Spring DispatcherServlet\b.*$/, () =&gt; &#x27;正在初始化请求分发组件&#x27;],
+    [/^Successfully validated (\d+) migrations.*$/, (n) =&gt; `数据库迁移校验通过（共 ${n} 个）`],
+    [/^Current version of schema &quot;([^&quot;]+)&quot;: (\d+)$/, (_schema, version) =&gt; `当前数据库结构版本：${version}`],
+    [/^Schema &quot;([^&quot;]+)&quot; is up to date\. No migration necessary\.$/, () =&gt; &#x27;数据库结构已是最新，无需迁移&#x27;],
+    [/^Database: jdbc:(\w+):\/\/[^/\s]+\/(\w+).*$/, (driver, db) =&gt; `已连接数据库：${db}（${driver}）`],
+    [/^HikariPool-\d+ - Start completed\.$/, () =&gt; &#x27;数据库连接池启动完成&#x27;],
+    [/^Exposing (\d+) endpoint.*$/, (n) =&gt; `已暴露 ${n} 个监控端点`],
+    [/^outOfOrder mode is active\..*$/, () =&gt; &#x27;已启用乱序迁移模式（仅用于演示环境）&#x27;],
+    [
+      /^Retention cleanup run: temporaryDeleted=(\d+), submittedDeleted=(\d+), failed=(\d+)$/,
+      (a, b, c) =&gt; `录像保留清理完成（临时录像删除 ${a}，已提交录像删除 ${b}，失败 ${c}）`,
+    ],
+    [
+      /^Session startup reconciliation marked (\d+) task session\(s\) failed$/,
+      (n) =&gt; `启动会话对账完成（${n} 个任务会话标记为失败）`,
+    ],
+    [
+      /^Recording retention scheduler started: initialDelay=(PT\S+), interval=(PT\S+)$/,
+      (delay, interval) =&gt; `录像保留清理任务已启动（首次延迟 ${isoDurationLabel(delay)}，间隔 ${isoDurationLabel(interval)}）`,
+    ],
+    [
+      /^Training maintenance scheduler started: auto_end=(.+?) template_reconcile=(.+?) cleanup=(.+)$/,
+      (a, b, c) =&gt; `训练维护任务已启动（自动结束 ${a}，模板对账 ${b}，清理 ${c}）`,
+    ],
+    [/^Hibernate ORM core version .*$/, () =&gt; `数据访问框架 Hibernate 已加载`],
+    [/^checkpoint starting: time$/, () =&gt; &#x27;数据库检查点开始（定时）&#x27;],
+    [/^checkpoint complete: .*$/, () =&gt; &#x27;数据库检查点完成&#x27;],
+    [/^database system was shut down at .*$/, () =&gt; &#x27;数据库服务已关闭&#x27;],
+    [/^database system is ready to accept connections$/, () =&gt; &#x27;数据库已就绪，可接受连接&#x27;],
+    [/^Ready to accept connections tcp$/, () =&gt; &#x27;缓存服务已就绪，可接受连接&#x27;],
+  ]
+  for (const [pattern, render] of rules) {
+    const match = pattern.exec(trimmed)
+    if (match) {
+      return render(...match.slice(1).map((item) =&gt; item ?? &#x27;&#x27;))
+    }
+  }
+  return trimmed
+}
+
+// 根据日志内容选择翻译方式：HTTP 访问日志 / 键值对 / 常见英文日志
+function translatePayload(payload: string): string {
+  const trimmed = payload.trim()
+  if (!trimmed) {
+    return &#x27;&#x27;
+  }
+  const http = HTTP_REQUEST.exec(trimmed)
+  if (http) {
+    return httpSummary(http[1]!, http[2]!, Number(http[3]), http[4]!)
+  }
+  const failed = HTTP_FAILED.exec(trimmed)
+  if (failed) {
+    return `请求 ${failed[1]} ${failed[2]} 处理异常（耗时 ${formatNumber(failed[3]!)}ms）`
+  }
+  if (CJK.test(trimmed) || /(?:^|\s)[A-Za-z_][\w]*=/.test(trimmed)) {
+    return translateKeyValuePayload(trimmed)
+  }
+  return translateKnownEnglish(trimmed)
+}
+
+// 主入口：识别日志格式，取出级别和正文，生成中文摘要
+export function formatLogEntry(entry: LogEntryView): FormattedLogEntry {
+  const message = entry.message ?? &#x27;&#x27;
+  let parsedLevel: LogLevel | null = null
+  let payload = message
+
+  // 依次尝试 Java -&gt; Python -&gt; uvicorn -&gt; Nginx -&gt; PostgreSQL 格式
+  const java = JAVA_LINE.exec(message)
+  if (java) {
+    parsedLevel = normalizeLevel(java[1])
+    payload = java[3]!
+  } else {
+    const python = PY_LINE.exec(message)
+    if (python) {
+      parsedLevel = normalizeLevel(python[1])
+      payload = python[4]!
+    } else {
+      const uvicorn = UVICORN_LINE.exec(message)
+      if (uvicorn) {
+        parsedLevel = normalizeLevel(uvicorn[1])
+        const status = Number(uvicorn[4])
+        payload = httpSummary(uvicorn[2]!, uvicorn[3]!, status)
+      } else {
+        const nginx = NGINX_LINE.exec(message)
+        if (nginx) {
+          const seconds = Number(nginx[4])
+          const durationMs = Number.isFinite(seconds) ? `${Math.round(seconds * 1000)}` : undefined
+          payload = httpSummary(nginx[1]!, nginx[2]!, Number(nginx[3]), durationMs)
+        } else {
+          const postgres = POSTGRES_LINE.exec(message)
+          if (postgres) {
+            parsedLevel = normalizeLevel(postgres[1])
+            payload = postgres[2]!
+          }
+        }
+      }
+    }
+  }
+
+  // 后端已解析出级别就用后端的，否则用前端刚解析出来的
+  const level = entry.level ?? parsedLevel
+  const summary = translatePayload(payload) || message
+  return {
+    serviceLabel: serviceLabel(entry.service),
+    level,
+    levelLabel: levelLabel(level),
+    summary,
+    isHealthCheck: HEALTH_CHECK.test(message),
+  }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>前端 · 日志合并与去重</b><span class="code-path">frontend/src/views/system/logsMerge.ts</span></span>
+          <span class="code-meta"><span class="code-lang">TypeScript</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 日志去重、合并、排序工具
+import type { LogEntryView } from &#x27;../../api/logs&#x27;
+
+// 用“时间 + 服务 + 内容”作为一条日志的唯一标识
+export function entryKey(entry: LogEntryView): string {
+  return `${entry.timestamp}|${entry.service}|${entry.message}`
+}
+
+// 统计新拉到的日志里有多少条是之前没见过的
+export function countNewEntries(existing: LogEntryView[], incoming: LogEntryView[]): number {
+  const known = new Set(existing.map(entryKey))
+  return incoming.filter((entry) =&gt; !known.has(entryKey(entry))).length
+}
+
+// 合并新老日志：去重 -&gt; 按时间从新到旧排序 -&gt; 最多保留 max 条
+export function mergeEntries(
+  existing: LogEntryView[],
+  incoming: LogEntryView[],
+  max = 1000,
+): LogEntryView[] {
+  const seen = new Set&lt;string&gt;()
+  const merged: LogEntryView[] = []
+  for (const entry of [...incoming, ...existing]) {
+    const key = entryKey(entry)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    merged.push(entry)
+  }
+  // 最新的日志排在最前面
+  merged.sort((left, right) =&gt; Date.parse(right.timestamp) - Date.parse(left.timestamp))
+  // 只保留最新的 max 条，避免页面越来越卡
+  return merged.slice(0, max)
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>前端 · 日志接口封装</b><span class="code-path">frontend/src/api/logs.ts</span></span>
+          <span class="code-meta"><span class="code-lang">TypeScript</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// 前端日志接口的类型定义与请求封装
+import { authClient } from &#x27;./auth&#x27;
+
+export type LogLevel = &#x27;DEBUG&#x27; | &#x27;INFO&#x27; | &#x27;WARN&#x27; | &#x27;ERROR&#x27;
+
+// 后端返回的一条日志
+export interface LogEntryView {
+  timestamp: string
+  service: string
+  stream: string
+  level: LogLevel | null
+  trace_id: string | null
+  message: string
+}
+
+// 查询日志时可以传的参数
+export interface LogQueryParams {
+  service?: string[]
+  level?: LogLevel[]
+  trace_id?: string
+  keyword?: string
+  from?: string
+  to?: string
+  limit?: number
+  direction?: &#x27;backward&#x27; | &#x27;forward&#x27;
+}
+
+// 查询结果：日志列表、是否还有更早的、下一页游标
+export interface LogQueryResult {
+  entries: LogEntryView[]
+  has_more: boolean
+  next_to: string | null
+}
+
+// 把对象转成 URL 查询参数；数组会重复 append，例如 service=app&amp;service=ai
+export function toSearchParams(params: LogQueryParams): URLSearchParams {
+  const search = new URLSearchParams()
+  params.service?.forEach((value) =&gt; search.append(&#x27;service&#x27;, value))
+  params.level?.forEach((value) =&gt; search.append(&#x27;level&#x27;, value))
+  if (params.trace_id) {
+    search.set(&#x27;trace_id&#x27;, params.trace_id)
+  }
+  if (params.keyword) {
+    search.set(&#x27;keyword&#x27;, params.keyword)
+  }
+  if (params.from) {
+    search.set(&#x27;from&#x27;, params.from)
+  }
+  if (params.to) {
+    search.set(&#x27;to&#x27;, params.to)
+  }
+  if (params.limit != null) {
+    search.set(&#x27;limit&#x27;, String(params.limit))
+  }
+  if (params.direction) {
+    search.set(&#x27;direction&#x27;, params.direction)
+  }
+  return search
+}
+
+// 调用后端日志查询接口 GET /api/v1/system/logs
+export async function queryLogs(params: LogQueryParams): Promise&lt;LogQueryResult&gt; {
+  const { data } = await authClient.get&lt;LogQueryResult&gt;(&#x27;/system/logs&#x27;, {
+    params: toSearchParams(params),
+  })
+  return data
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>采集配置 · Alloy 读取容器日志</b><span class="code-path">infra/logging/alloy/config.alloy</span></span>
+          <span class="code-meta"><span class="code-lang">Config</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code>// Alloy 配置：自动发现 Docker 容器，把容器日志收集起来推给 Loki
+// 1. 通过 Docker 的 socket 发现当前运行的所有容器
+discovery.docker &quot;containers&quot; {
+  host = &quot;unix:///var/run/docker.sock&quot;
+}
+
+// 2. 给每条日志加标签，方便之后按服务查询
+discovery.relabel &quot;logs&quot; {
+  targets = discovery.docker.containers.targets
+
+  // 用 compose 服务名作为 service 标签（app / ai / nginx 等）
+  rule {
+    source_labels = [&quot;__meta_docker_container_label_com_docker_compose_service&quot;]
+    target_label  = &quot;service&quot;
+  }
+
+  // 记录容器名称
+  rule {
+    source_labels = [&quot;__meta_docker_container_name&quot;]
+    regex         = &quot;/(.*)&quot;
+    target_label  = &quot;container&quot;
+  }
+
+  // 不采集 Loki 和 Alloy 自己的日志，避免循环
+  rule {
+    source_labels = [&quot;service&quot;]
+    regex         = &quot;loki|alloy&quot;
+    action        = &quot;drop&quot;
+  }
+}
+
+// 3. 从 Docker 读取日志，并转发给下面的 Loki 写入器
+loki.source.docker &quot;containers&quot; {
+  host       = &quot;unix:///var/run/docker.sock&quot;
+  targets    = discovery.relabel.logs.output
+  forward_to = [loki.write.default.receiver]
+}
+
+// 4. 把日志推送到 Loki 的接口
+loki.write &quot;default&quot; {
+  endpoint {
+    url = &quot;http://loki:3100/loki/api/v1/push&quot;
+  }
+}
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>存储配置 · Loki 保留 7 天</b><span class="code-path">infra/logging/loki/loki-config.yml</span></span>
+          <span class="code-meta"><span class="code-lang">YAML</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code># Loki 配置：负责保存和清理日志
+# 单机内部使用，不开启额外认证（容器没有对外暴露端口）
+auth_enabled: false
+
+# Loki 监听的端口
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+
+# 数据存储位置：使用本地文件系统
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+# 数据格式与索引配置
+schema_config:
+  configs:
+    - from: 2024-04-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+# 保留和限制配置
+limits_config:
+  # 日志保留 168 小时 = 7 天
+  retention_period: 168h
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+
+# 定时清理过期日志
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+</code></pre>
+        </div>
+      </details>
+      <details class="code-card">
+        <summary>
+          <span class="code-title"><b>网关配置 · Nginx 日志格式与 trace_id</b><span class="code-path">nginx/templates/default.conf.template</span></span>
+          <span class="code-meta"><span class="code-lang">Nginx</span><span class="code-toggle">展开代码</span></span>
+        </summary>
+        <div class="code-body">
+          <button type="button" class="copy-btn" onclick="copyCode(this)">复制代码</button>
+          <pre><code># 日志相关重点：
+# 1. 尽量沿用请求头里的 X-Trace-Id，没有就由 Nginx 生成
+# 2. 访问日志只记录请求方法、路径和协议，不记录 ? 后面的参数
+# 3. access_log / error_log 写标准输出 / 错误输出，交给 Docker 收集
+# 试讲台网关（02 §2.2 / 03 §3.3）
+# 由官方 nginx 镜像的 envsubst 注入 ${M1_INTERNAL_TOKEN} 与 ${JAVA_UPSTREAM}。
+# 注意：location 内一旦出现 proxy_set_header，就不再继承 server 级设置，
+# 因此受保护路径与 WebSocket 处把清除头一并重写。
+
+limit_req_zone $binary_remote_addr zone=auth_limit:10m rate=5r/m;
+# 公开数据接口（学校 / 专业 / 年级 / 班级）：正常用户点击频率远低于此，
+# 主要用于挡住脚本批量镜像。
+limit_req_zone $binary_remote_addr zone=public_limit:10m rate=30r/m;
+
+# ============================================================================
+# 访问日志与链路追踪（16-日志与可观测）
+# - 前端 / 调用方带 X-Trace-Id 时沿用；没有则由 Nginx 生成 $request_id；
+# - 同一个 ID 透传给 Java（再由 Java 透传给 Python），三端日志可串联；
+# - 只记录 URI，不记录 query，避免 token 等敏感参数落日志。
+# ============================================================================
+# 优先沿用合法的 X-Trace-Id，否则生成 $request_id
+map $http_x_trace_id $shijiangtai_trace_id {
+    &quot;~^[A-Za-z0-9._-]{1,64}$&quot; $http_x_trace_id;
+    default                    $request_id;
+}
+
+# 访问日志格式：只记录请求方法、$uri 和协议，不记录 query 参数
+log_format shijiangtai &#x27;
+log_format shijiangtai &#x27;$remote_addr - $remote_user [$time_local] &#x27;
+                       &#x27;&quot;$request_method $uri $server_protocol&quot; $status $body_bytes_sent &#x27;
+                       &#x27;trace_id=$shijiangtai_trace_id &#x27;
+                       &#x27;request_time=$request_time upstream_time=$upstream_response_time &#x27;
+                       &#x27;&quot;$http_referer&quot; &quot;$http_user_agent&quot;&#x27;;
+# 日志输出到标准输出，由 Docker 和 Alloy 收集
+access_log /dev/stdout shijiangtai;
+error_log /dev/stderr warn;
+
+server {
+    listen 80;
+    server_name _;
+    client_max_body_size 21m;
+
+    # 默认是 503，语义不对：限流应返回 429（与后端 RATE_LIMITED 一致）
+    limit_req_status 429;
+
+    # 限流响应必须是 JSON：Nginx 默认返回 HTML 错误页，前端解析不了 {code, message}。
+    # 用 =429 强制状态码，内部 location 返回 200 以避免 error_page 递归。
+    error_page 429 =429 /__rate_limited.json;
+
+    location = /__rate_limited.json {
+        internal;
+        default_type application/json;
+        charset utf-8;
+        add_header X-Trace-Id $shijiangtai_trace_id always;
+        return 200 &#x27;{&quot;code&quot;:&quot;RATE_LIMITED&quot;,&quot;message&quot;:&quot;请求过于频繁，请稍后再试&quot;,&quot;details&quot;:{},&quot;trace_id&quot;:&quot;$shijiangtai_trace_id&quot;}&#x27;;
+    }
+
+    # 外部请求不可伪造身份头：默认清空（/api/ 与 /ws/ 内部另行覆盖）
+    proxy_set_header X-Account-Id &quot;&quot;;
+    proxy_set_header X-Account-Type &quot;&quot;;
+    proxy_set_header X-Account-Roles &quot;&quot;;
+    proxy_set_header X-School-Id &quot;&quot;;
+    proxy_set_header X-Internal-Token &quot;&quot;;
+    proxy_set_header X-Trace-Id $shijiangtai_trace_id;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+
+    # ---------------------------------------------------- 公开接口（免认证）
+    location = /api/v1/auth/register {
+        limit_req zone=auth_limit burst=5 nodelay;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/login {
+        limit_req zone=auth_limit burst=5 nodelay;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/login/email {
+        limit_req zone=auth_limit burst=5 nodelay;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/email/code {
+        limit_req zone=auth_limit burst=5 nodelay;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/oauth/wechat/qr {
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/oauth/wechat/callback {
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/oauth/wechat/status {
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/oauth/wechat/exchange {
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /api/v1/auth/oauth/wechat/register {
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location ^~ /api/v1/public/ {
+        limit_req zone=public_limit burst=20 nodelay;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+    location = /actuator/health {
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+
+    # ------------------------------------------- 受保护 API：先经 /_auth 校验
+    location /api/ {
+        auth_request /_auth;
+        auth_request_set $account_id   $upstream_http_x_account_id;
+        auth_request_set $account_type $upstream_http_x_account_type;
+        auth_request_set $account_roles $upstream_http_x_account_roles;
+        auth_request_set $school_id    $upstream_http_x_school_id;
+
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Account-Id   $account_id;
+        proxy_set_header X-Account-Type $account_type;
+        proxy_set_header X-Account-Roles $account_roles;
+        proxy_set_header X-School-Id    $school_id;
+        proxy_set_header X-Internal-Token &quot;&quot;;
+        proxy_set_header X-Trace-Id    $shijiangtai_trace_id;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+
+    # ------------------------------- WebSocket：不经过 auth_request，握手校验 ticket
+    location /ws/ {
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection &quot;upgrade&quot;;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Account-Id &quot;&quot;;
+        proxy_set_header X-Account-Type &quot;&quot;;
+        proxy_set_header X-Account-Roles &quot;&quot;;
+        proxy_set_header X-School-Id &quot;&quot;;
+        proxy_set_header X-Trace-Id $shijiangtai_trace_id;
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+        proxy_pass http://${JAVA_UPSTREAM};
+    }
+
+    # ---------------------------------------------------- 内部接口不暴露公网
+    location /internal/ {
+        deny all;
+    }
+
+    # ------------------------------------------------ auth_request 子请求
+    location = /_auth {
+        internal;
+        proxy_pass http://${JAVA_UPSTREAM}/internal/auth/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length &quot;&quot;;
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Internal-Token &quot;${M1_INTERNAL_TOKEN}&quot;;
+        proxy_set_header X-Trace-Id $shijiangtai_trace_id;
+        proxy_set_header Authorization $http_authorization;
+    }
+}
+</code></pre>
+        </div>
+      </details>
+      </div>
+      <div class="tip">建议先看「前端 · 日志中心页面」和「后端 · 日志查询接口」，再看 LogQL、Loki 和采集配置，就能把整个链路串起来。</div>
+    </section>
+
+    <footer>三尺讲台 · 日志与可观测功能说明</footer>
+  </div>
+
+  <script>
+    async function copyCode(button) {
+      const pre = button.parentElement.querySelector('pre code');
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        const old = button.textContent;
+        button.textContent = '已复制';
+        setTimeout(() => { button.textContent = old; }, 1500);
+      } catch (err) {
+        button.textContent = '复制失败';
+      }
+    }
+  </script>
+</body>
+</html>

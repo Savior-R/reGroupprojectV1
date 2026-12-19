@@ -105,3 +105,95 @@ it('reloads when the service filter changes', async () => {
   expect(mockedQuery).toHaveBeenCalledTimes(2)
   wrapper.unmount()
 })
+
+function javaEntry(timestamp: string, path: string, traceId = 'abc123') {
+  return {
+    timestamp,
+    service: 'app',
+    stream: 'stdout',
+    level: 'INFO' as const,
+    trace_id: traceId,
+    message:
+      `2026-12-14 10:00:00.000 INFO  [http-nio-8080-exec-1] [trace_id=${traceId}] `
+      + `c.s.s.infrastructure.web.TraceIdFilter - http_request method=GET path=${path} `
+      + 'status=200 duration_ms=4',
+  }
+}
+
+it('keeps the older cursor across auto-refresh and uses has_more', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const newest = javaEntry('2026-12-14T10:00:00Z', '/api/v1/courses')
+    mockedQuery
+      .mockResolvedValueOnce({
+        entries: [newest],
+        has_more: true,
+        next_to: '2026-12-14T09:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        entries: [javaEntry('2026-12-14T09:00:00Z', '/api/v1/older')],
+        has_more: true,
+        next_to: '2026-12-14T08:00:00Z',
+      })
+      .mockResolvedValueOnce({
+        entries: [newest],
+        has_more: false,
+        next_to: '2026-12-14T10:30:00Z',
+      })
+      .mockResolvedValueOnce({
+        entries: [javaEntry('2026-12-14T08:00:00Z', '/api/v1/oldest')],
+        has_more: false,
+        next_to: null,
+      })
+
+    const wrapper = mountPage()
+    await flushPromises()
+
+    const olderButton = () =>
+      wrapper.findAll('button').find((button) => button.text().includes('加载更早'))!
+    expect(olderButton().attributes('disabled')).toBeUndefined()
+
+    await olderButton().trigger('click')
+    await flushPromises()
+    expect(mockedQuery.mock.calls[1]![0]).toEqual(
+      expect.objectContaining({ to: '2026-12-14T09:00:00Z' }),
+    )
+
+    vi.advanceTimersByTime(5000)
+    await flushPromises()
+    expect(mockedQuery).toHaveBeenCalledTimes(3)
+    expect(olderButton().attributes('disabled')).toBeUndefined()
+
+    await olderButton().trigger('click')
+    await flushPromises()
+    expect(mockedQuery.mock.calls[3]![0]).toEqual(
+      expect.objectContaining({ to: '2026-12-14T08:00:00Z' }),
+    )
+    expect(olderButton().attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps rendered entries when a refresh fails', async () => {
+  mockedQuery
+    .mockResolvedValueOnce({
+      entries: [javaEntry('2026-12-14T10:00:00Z', '/api/v1/courses')],
+      has_more: false,
+      next_to: null,
+    })
+    .mockRejectedValueOnce(new Error('日志服务暂不可用'))
+
+  const wrapper = mountPage()
+  await flushPromises()
+  expect(wrapper.text()).toContain('请求 GET /api/v1/courses 成功（200，耗时 4ms）')
+
+  const refreshButton = wrapper.findAll('button').find((button) => button.text().trim() === '刷新')!
+  await refreshButton.trigger('click')
+  await flushPromises()
+
+  expect(wrapper.text()).toContain('请求 GET /api/v1/courses 成功（200，耗时 4ms）')
+  expect(wrapper.text()).toContain('日志服务暂不可用')
+  wrapper.unmount()
+})

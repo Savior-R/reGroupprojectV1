@@ -41,6 +41,6 @@ class LogQlBuilderTest {
                 .doesNotContain("DEBUG|INFO");
 
         assertThat(LogQlBuilder.build(query(List.of("WARN", "ERROR"), null, null)))
-                .contains("|~ \"\\\\s(WARN|ERROR)\\\\s\"");
+                .contains("|~ \"(?:^|\\\\s)(WARN|WARNING|ERROR|CRITICAL|FATAL|PANIC)(?:\\\\s|:)\"");
     }
 }

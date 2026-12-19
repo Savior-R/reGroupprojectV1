@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>三尺讲台 · 答辩演示流程</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #667085;
+      --line: #e4e9f0;
+      --blue: #2563eb;
+      --blue-soft: #eff5ff;
+      --green: #0f9d76;
+      --green-soft: #ecfbf5;
+      --amber: #b45309;
+      --amber-soft: #fff7e6;
+      --red: #c24141;
+      --red-soft: #fff1f1;
+      --code: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      line-height: 1.75;
+    }
+    .page { max-width: 1080px; margin: 0 auto; padding: 32px 20px 72px; }
+    .hero {
+      padding: 34px 32px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #1e3a8a, #2563eb 55%, #38bdf8);
+      color: #fff;
+      box-shadow: 0 14px 34px rgba(37, 99, 235, 0.22);
+    }
+    .hero small {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      background: rgba(255,255,255,0.18); font-size: 12px; letter-spacing: 1px;
+    }
+    .hero h1 { margin: 14px 0 8px; font-size: 30px; line-height: 1.3; }
+    .hero p { margin: 0; font-size: 15px; opacity: 0.92; }
+    .toc {
+      display: flex; flex-wrap: wrap; gap: 10px; margin: 22px 0 0;
+    }
+    .toc a {
+      display: inline-block; padding: 6px 14px; border-radius: 999px;
+      background: var(--card); border: 1px solid var(--line);
+      color: var(--blue); text-decoration: none; font-size: 13px;
+    }
+    .toc a:hover { background: var(--blue-soft); }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 26px 28px;
+      margin-top: 22px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+    h2 {
+      margin: 0 0 14px; font-size: 22px; display: flex; align-items: center; gap: 10px;
+    }
+    h2 .num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px; border-radius: 9px;
+      background: var(--blue-soft); color: var(--blue); font-size: 15px; font-weight: 700;
+    }
+    h3 { margin: 22px 0 8px; font-size: 17px; }
+    p { margin: 8px 0; }
+    ul, ol { margin: 8px 0; padding-left: 22px; }
+    li { margin: 5px 0; }
+    code {
+      font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+      background: #eef2f7; color: #0f172a; padding: 1px 6px; border-radius: 5px; font-size: 13px;
+    }
+    pre {
+      margin: 10px 0; padding: 14px 16px; border-radius: 10px;
+      background: var(--code); color: #e2e8f0; overflow-x: auto;
+      font-family: Consolas, "SFMono-Regular", Menlo, monospace; font-size: 13px; line-height: 1.6;
+    }
+    table {
+      width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;
+    }
+    th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 600; }
+    .tag {
+      display: inline-block; padding: 1px 8px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .tag-blue { background: var(--blue-soft); color: var(--blue); }
+    .tag-green { background: var(--green-soft); color: var(--green); }
+    .tag-amber { background: var(--amber-soft); color: var(--amber); }
+    .tag-red { background: var(--red-soft); color: var(--red); }
+    .callout {
+      border-radius: 10px; padding: 12px 16px; margin: 12px 0; font-size: 14px;
+      border-left: 4px solid var(--blue); background: var(--blue-soft);
+    }
+    .callout.warn { border-left-color: var(--amber); background: var(--amber-soft); }
+    .callout.ok { border-left-color: var(--green); background: var(--green-soft); }
+    .callout.bad { border-left-color: var(--red); background: var(--red-soft); }
+    .steps { counter-reset: step; list-style: none; padding-left: 0; }
+    .steps > li {
+      position: relative; padding-left: 42px; margin: 14px 0;
+    }
+    .steps > li::before {
+      counter-increment: step; content: counter(step);
+      position: absolute; left: 0; top: 2px;
+      width: 26px; height: 26px; border-radius: 50%;
+      background: var(--blue); color: #fff; font-size: 13px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .muted { color: var(--muted); font-size: 13px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 760px) {
+      .grid2 { grid-template-columns: 1fr; }
+      section { padding: 20px 16px; }
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <small>三尺讲台 · 答辩演示手册</small>
+    <h1>答辩演示流程（日志中心 / M5 题库 / M6 训练模式为主）</h1>
+    <p>本手册按演示顺序列出：启动准备 → 日志中心 → 结构化面试题库（M5）→ 训练模式（M6）→ 其他模块速览 → 演示注意事项。步骤与预期结果均已在本机 Demo 环境实测验证（2026-12-19）。</p>
+    <nav class="toc">
+      <a href="#prep">0. 演示前准备</a>
+      <a href="#logs">1. 日志中心</a>
+      <a href="#m5">2. M5 结构化面试题库</a>
+      <a href="#m6">3. M6 训练模式</a>
+      <a href="#others">4. 其他模块速览</a>
+      <a href="#caveats">5. 注意事项与降级方案</a>
+      <a href="#check">6. 本次检查结论</a>
+    </nav>
+  </header>
+
+  <!-- ===================== 0. 准备 ===================== -->
+  <section id="prep">
+    <h2><span class="num">0</span>演示前准备</h2>
+
+    <h3>0.1 启动环境</h3>
+    <ol class="steps">
+      <li>
+        确认 <strong>Docker Desktop 已启动</strong>。若终端里找不到 <code>docker</code>，先执行：
+        <pre>export PATH="$PATH:/c/Users/wsc20/AppData/Local/Programs/DockerDesktop/resources/bin"</pre>
+      </li>
+      <li>
+        在仓库根目录启动一键演示栈（Docker 服务 + Vite 前端）：
+        <pre>./scripts/dev.sh up</pre>
+        首次或修改过后端源码后，先重建后端镜像再启动：
+        <pre>./scripts/dev.sh up --build
+# 或手动重建：
+docker build --network=host -t shijiangtai-app:latest ./server
+docker compose -f docker-compose.yml -f scripts/compose.demo.yml up -d --force-recreate app</pre>
+      </li>
+      <li>
+        等待就绪（约 15–30 秒）：
+        <ul>
+          <li>后端健康：<code>curl http://localhost:8090/actuator/health</code> 返回 <code>"status":"UP"</code></li>
+          <li>前端登录页：<code>http://localhost:5173/login</code></li>
+        </ul>
+      </li>
+    </ol>
+
+    <table>
+      <tr><th>入口</th><th>地址</th><th>说明</th></tr>
+      <tr><td>前端（演示入口）</td><td><code>http://localhost:5173/login</code></td><td>必须用 <code>localhost</code>，不要用局域网 IP（录制/回放需要安全上下文）</td></tr>
+      <tr><td>后端 API</td><td><code>http://localhost:8090</code></td><td>健康检查 <code>/actuator/health</code></td></tr>
+      <tr><td>日志中心</td><td><code>http://localhost:5173/system/logs</code></td><td>系统管理员账号（<code>sysadmin</code>）可见（顶部导航「日志中心」）</td></tr>
+      <tr><td>审计日志</td><td><code>http://localhost:5173/system/audit</code></td><td>系统管理员只读审计：登录审计 / 课程审计 / 课堂事件</td></tr>
+      <tr><td>题库</td><td><code>http://localhost:5173/teacher/question-bank</code></td><td>教师账号顶部导航「题库」</td></tr>
+      <tr><td>训练（学生）</td><td><code>http://localhost:5173/student/training</code></td><td>学生账号顶部导航「训练」</td></tr>
+      <tr><td>训练模板（教师）</td><td><code>http://localhost:5173/teacher/training/templates</code></td><td>教师账号顶部导航「训练模板」</td></tr>
+    </table>
+
+    <h3>0.2 演示账号（密码统一 <code>Demo1234!</code>）</h3>
+    <p class="muted">登录页支持快捷填充演示账号；也可以手动输入。</p>
+    <table>
+      <tr><th>角色</th><th>账号</th><th>姓名 / 所属</th><th>演示用途</th></tr>
+      <tr><td><span class="tag tag-blue">系统管理员</span></td><td><code>sysadmin</code></td><td>系统管理员 / 平台级只读</td><td>日志中心、数据大屏、审计日志（不参与学校业务）</td></tr>
+      <tr><td><span class="tag tag-blue">学校管理员</span></td><td><code>admin.a</code></td><td>陈明 / 教务处（学校 A）</td><td>学校与组织、教师管理</td></tr>
+      <tr><td><span class="tag tag-green">教师</span></td><td><code>teacher.a1</code></td><td>王宁 / 语文教学论、英语教学论</td><td>题库、训练模板发布、课程与任务</td></tr>
+      <tr><td><span class="tag tag-amber">学生</span></td><td><code>student.a01</code></td><td>林小雨 / 语文2401</td><td>训练首页、训练记录与评测报告、任务</td></tr>
+      <tr><td>其他</td><td><code>student.a02</code>…<code>a10</code>、<code>teacher.a2</code>、<code>admin.b</code>、<code>teacher.b1</code>、<code>student.b01</code></td><td>学校 A / 学校 B</td><td>可选：展示跨校数据隔离</td></tr>
+    </table>
+
+    <div class="callout ok">
+      <strong>演示前 30 秒自检：</strong>依次打开 5173 登录页、用 <code>sysadmin</code> 看日志中心是否显示「日志服务正常」、审计日志是否有登录记录、用 <code>teacher.a1</code> 看题库是否有数据、用 <code>student.a01</code> 看训练记录是否有「荷塘月色 · 84.5」。全部正常即可开始。
+    </div>
+
+    <h3>0.3 建议演示顺序（约 12–15 分钟）</h3>
+    <table>
+      <tr><th>顺序</th><th>模块</th><th>账号</th><th>时长</th></tr>
+      <tr><td>1</td><td>日志中心与审计日志（重点）</td><td>sysadmin</td><td>3–4 分钟</td></tr>
+      <tr><td>2</td><td>M5 结构化面试题库（重点）</td><td>teacher.a1</td><td>3 分钟</td></tr>
+      <tr><td>3</td><td>M6 训练模式——教师模板（重点）</td><td>teacher.a1</td><td>2–3 分钟</td></tr>
+      <tr><td>4</td><td>M6 训练模式——学生训练与评测报告（重点）</td><td>student.a01</td><td>3 分钟</td></tr>
+      <tr><td>5</td><td>其他模块速览</td><td>按需切换</td><td>2–3 分钟</td></tr>
+    </table>
+  </section>
+
+  <!-- ===================== 1. 日志中心 ===================== -->
+  <section id="logs">
+    <h2><span class="num">1</span>日志中心（系统管理员 · <code>sysadmin</code>）</h2>
+    <p><strong>入口：</strong>登录 <code>sysadmin</code> → 顶部导航「<strong>日志中心</strong>」，或直接访问 <code>http://localhost:5173/system/logs</code>；顶部导航「<strong>审计日志</strong>」（<code>/system/audit</code>）可只读查看登录审计、课程审计与课堂事件，数据来自业务库审计表，与 Loki 运行日志独立。</p>
+
+    <h3>1.1 页面默认状态（打开即可讲）</h3>
+    <ul>
+      <li>右上角状态徽标显示 <span class="tag tag-green">日志服务正常</span>，表示后端已连通 Loki。</li>
+      <li>默认服务：<code>app</code>（应用）、<code>ai</code>（AI）、<code>eval-worker</code>（评测）、<code>nginx</code>（网关）；默认时间范围 1 小时、级别全部、每 5 秒自动刷新。</li>
+      <li>日志列表每一行显示：<strong>中文时间 + 服务标签 + 级别标签 + 中文可读摘要</strong>，例如「请求 GET /api/v1/... 成功（200，耗时 4ms）」「密码登录成功（账号 20000000…0001，方式 密码）」。</li>
+      <li>底部显示「显示 N 条（已隐藏 M 条健康检查）」——默认隐藏 <code>/healthz</code>、<code>/actuator/health</code> 探测日志，让演示画面更干净。</li>
+    </ul>
+
+    <h3>1.2 演示动作与预期结果</h3>
+    <ol class="steps">
+      <li>
+        <strong>看中文摘要：</strong>随便指两行日志说明已做中文翻译，服务名、级别也显示为中文（应用 / AI / 评测 / 网关；信息 / 警告 / 错误）。
+      </li>
+      <li>
+        <strong>点击某行的 <code>trace_id</code> 小标签：</strong>自动按该 trace 过滤，列表只剩这个请求链路的相关日志，搜索框同步填入 trace 值。
+        <span class="muted">（实测点击后命中 1 条对应日志）</span>
+      </li>
+      <li>
+        <strong>查看日志详情：</strong>点击任意一行 → 右侧弹出详情抽屉，上半部分是「中文摘要」，下半部分是「原始日志」（可对照说明保留了原始文本）。抽屉打开期间 5 秒轮询自动暂停，关闭后恢复。
+      </li>
+      <li>
+        <strong>关键字筛选：</strong>在搜索框输入 <code>http_request</code>（或「登录成功」）→ 列表只保留匹配日志。
+      </li>
+      <li>
+        <strong>级别筛选：</strong>级别选择「警告」→ 只显示 WARN 日志（Java 的 WARN 与 Python 的 WARNING 都能匹配）。
+      </li>
+      <li>
+        <strong>服务与时间范围：</strong>服务下拉可切换 <code>app</code> / <code>ai</code> / <code>eval-worker</code> / <code>postgres</code> / <code>redis</code> / <code>minio</code>；时间范围可切 15 分钟 / 1 小时 / 6 小时 / 24 小时。演示数据库日志时可勾选「数据库」。
+      </li>
+      <li>
+        <strong>刷新控制：</strong>「暂停刷新」↔「继续刷新」切换按钮；点「刷新」立即拉取；「加载更早」可翻到当前时间窗内更早的日志（不会覆盖已有列表，分页游标与 5 秒轮询相互独立）。
+      </li>
+      <li>
+        <strong>空态：</strong>输入一个不存在的关键字（如 <code>zzzz-not-exist</code>）→ 显示「暂无日志」空态，说明筛选生效。
+      </li>
+    </ol>
+
+    <div class="callout">
+      <strong>讲解要点：</strong>容器 stdout/stderr → Alloy 采集 → Loki 存储 → 后端 <code>GET /api/v1/system/logs</code> 拼 LogQL 查询 → 前端日志中心；通过 <code>trace_id</code> 把 Java 后端、Python AI、评测 worker 的同一条请求链路串起来；健康检查默认过滤；轮询与“加载更早”游标分离。
+    </div>
+
+    <div class="callout warn">
+      <strong>默认栈注意：</strong>「网关（nginx）」服务在默认演示栈里没有启动 Nginx 容器，所以选 <code>nginx</code> 会看到 0 条日志，这是预期现象。演示时保持默认四服务或改勾 <code>app</code> / <code>ai</code> / <code>eval-worker</code> / <code>postgres</code> 即可；若需要 nginx 日志，需另外启用网关 profile。
+    </div>
+  </section>
+
+  <!-- ===================== 2. M5 ===================== -->
+  <section id="m5">
+    <h2><span class="num">2</span>M5 结构化面试题库（教师 · <code>teacher.a1</code>）</h2>
+    <p><strong>入口：</strong>登录 <code>teacher.a1</code> → 顶部导航「<strong>题库</strong>」，或访问 <code>http://localhost:5173/teacher/question-bank</code>。</p>
+    <p class="muted">用途：教师按类别维护结构化面试题（题干、参考答案要点、评分要点、难度等），创建 M3 面试任务时可从题库抽题并生成题目快照。</p>
+
+    <h3>2.1 页面初始数据（学校 A）</h3>
+    <ul>
+      <li>初始显示 <strong>6 道题、3 个类别</strong>（Demo seed 数据），列表含题干、类别、难度、启用状态等。</li>
+      <li>右上角有「类别管理」入口和新建题目按钮。</li>
+    </ul>
+
+    <h3>2.2 演示动作与预期结果</h3>
+    <ol class="steps">
+      <li>
+        <strong>搜索：</strong>在搜索框输入「课堂」→ 列表过滤为 2 条，说明关键字检索生效。
+      </li>
+      <li>
+        <strong>类别筛选：</strong>选择某个类别 → 列表只显示该类别题目（实测 2 条）。
+      </li>
+      <li>
+        <strong>新建题目（可现场建也可只演示校验）：</strong>点新建 → 右侧抽屉打开；直接保存会提示校验文案「题干不能为空，且不超过 500 字。」；填写题干、答案要点、选择类别后保存 → 新题出现在列表，统计数字 +1。
+      </li>
+      <li>
+        <strong>编辑题目：</strong>点击某题编辑 → 修改后保存，列表回显新内容。
+      </li>
+      <li>
+        <strong>启用 / 停用：</strong>点击题目状态开关 → 状态在「启用 / 停用」之间切换（停用后不可再被新面试任务选用，演示完可切回启用）。
+      </li>
+      <li>
+        <strong>类别管理：</strong>点「类别管理」进入 <code>/teacher/question-bank/categories</code>：
+        <ul>
+          <li>新建类别：输入名称（占位提示「例如：班级管理」）→ 保存后出现在表格；</li>
+          <li>可编辑名称、移动、停用 / 启用类别。</li>
+        </ul>
+      </li>
+    </ol>
+
+    <div class="callout">
+      <strong>讲解要点：</strong>题库属于 M5，题目被面试任务引用的机制是「任务创建时生成题目快照」，后续修改题库不影响已发布任务的面试内容；题目与类别带启用状态，停用不等于物理删除。
+    </div>
+
+    <div class="callout warn">
+      <strong>注意：</strong>管理员账号（<code>admin.a</code>）顶部导航没有「题库」入口；如需展示请用教师账号 <code>teacher.a1</code>。演示时现场新建的测试题目/类别建议结束后删除或停用，保持初始 6 题 / 3 类别的整洁状态。
+    </div>
+  </section>
+
+  <!-- ===================== 3. M6 ===================== -->
+  <section id="m6">
+    <h2><span class="num">3</span>M6 训练模式</h2>
+    <p>训练模式分两段演示：<strong>教师发布训练模板</strong> → <strong>学生选择模板 / 查看训练记录与评测报告</strong>。</p>
+
+    <h3>3.1 教师端：训练模板管理（<code>teacher.a1</code>）</h3>
+    <p><strong>入口：</strong>顶部导航「<strong>训练模板</strong>」→ <code>http://localhost:5173/teacher/training/templates</code>。</p>
+    <ul>
+      <li>初始有 1 个可用模板「<strong>荷塘月色 · 进阶</strong>」，已发布到课程「语文教学论」。</li>
+      <li>点击模板进入详情：显示「配置已锁定」、发布记录、关联任务等。</li>
+    </ul>
+    <ol class="steps">
+      <li>
+        <strong>创建模板：</strong>点「新建模板」（<code>/teacher/training/templates/new</code>）→ 填写「模板名称」和「课题」→ 点「创建模板」，跳转到模板详情页。
+      </li>
+      <li>
+        <strong>编辑保存：</strong>修改模板名称 → 点「保存模板」，页面回显新名称。
+      </li>
+      <li>
+        <strong>发布模板：</strong>点「发布模板」→ 弹窗列出可发布的课程（如「英语教学论」，标注 未发布 / 学生人数）→ 勾选课程 → 点「发布」。发布后页面显示「已发布」，按钮变为「下架」。
+      </li>
+      <li>
+        <strong>下架：</strong>点「下架」→ 状态变回未发布，对应学生端不再可见。
+      </li>
+      <li>
+        <strong>删除模板：</strong>点「删除模板」→ 确认弹窗点红色确认按钮 → 返回列表，模板已从列表消失（可在列表页展示发布抽屉中「英语教学论 · 3 名学生 · 未发布」）。
+      </li>
+    </ol>
+    <div class="callout ok">实测完整走通：创建 → 改名保存 → 发布 → 下架 → 删除，全流程无控制台错误、无失败请求。</div>
+
+    <h3>3.2 学生端：训练首页与训练记录（<code>student.a01</code>）</h3>
+    <p><strong>入口：</strong>登录 <code>student.a01</code> → 顶部导航「<strong>训练</strong>」→ <code>http://localhost:5173/student/training</code>。</p>
+    <p><strong>预期看到：</strong></p>
+    <ul>
+      <li>统计卡：本周训练 <strong>1</strong>、平均分 <strong>84.5</strong>；</li>
+      <li>教师模板卡：「<strong>荷塘月色 · 进阶</strong>」（来自语文教学论课程发布）；</li>
+      <li>「我的模板」：已复制/自建模板区域；</li>
+      <li>「最近训练记录」：<strong>84.5 · 荷塘月色 · 进阶 · 已完成 · 剩余 27 天 · 报告</strong>入口。</li>
+    </ul>
+
+    <h3>3.3 训练记录 → 详情 → 评测报告（重点展示）</h3>
+    <ol class="steps">
+      <li>
+        <strong>训练记录列表：</strong>点「查看全部」或访问 <code>/student/training/records</code>。
+        预期有一行：课题「<strong>荷塘月色</strong>」、模板 ID <code>a0000000</code>、难度「进阶」、时间 2026/12/17、状态「评测完成」、总分 <strong>84.5</strong>、剩余 <strong>27 天</strong>，操作「详情 / 报告 / 删除」。
+      </li>
+      <li>
+        <strong>训练详情：</strong>点「详情」→ 显示综合得分、训练记录信息，以及「查看回放」「查看完整评测报告」按钮。
+      </li>
+      <li>
+        <strong>评测报告：</strong>点「报告」或直接访问
+        <code>http://localhost:5173/student/training/records/a0000000-0000-0000-0000-000000000011/report</code>。
+        预期显示：
+        <ul>
+          <li>标题「训练评测报告」，总分 <strong>84.5 / 100</strong>；</li>
+          <li>五维得分：内容 <strong>86</strong>、表达 <strong>82</strong>、互动 <strong>80</strong>、板书 <strong>88</strong>、时间 <strong>87</strong>；</li>
+          <li>改进建议，包括「提问后等待时间不足」（提问后至少等待 3 秒，再点名或补充）、「只叫了前排学生」、「语速偏快」等。</li>
+        </ul>
+      </li>
+      <li>
+        <strong>（可选）学生训练配置页：</strong>从学生端进入自由训练配置（<code>/student/training/config</code>）和已复制模板配置页（<code>/student/training/templates/&lt;publicationId&gt;</code>），展示「已复制」后复制按钮置灰等状态。
+      </li>
+    </ol>
+
+    <div class="callout">
+      <strong>讲解要点：</strong>训练记录保留 1 个月，到期后由清理任务物理删除（记录 + 评测 + 会话 + 对象存储文件）；演示记录的时间戳由迁移 <code>V903__demo_training_record_refresh.sql</code> 按当前时间动态生成（2 天前训练、28 天后过期），所以无论哪天答辩，学生端都有一条「剩 27 天、已评测 84.5 分」的完整记录。
+    </div>
+
+    <div class="callout warn">
+      <strong>注意：</strong>现场不要点「删除」这条演示记录，否则学生端训练记录与报告会变空；如需重新生成，可执行 <code>./scripts/dev.sh reset-demo</code> 或重新应用 <code>V903</code> 迁移恢复。
+    </div>
+  </section>
+
+  <!-- ===================== 4. 其他模块 ===================== -->
+  <section id="others">
+    <h2><span class="num">4</span>其他模块速览（时间富余时展示）</h2>
+    <table>
+      <tr><th>模块</th><th>账号 / 入口</th><th>可展示内容</th></tr>
+      <tr><td>M1 组织与教师</td><td><code>admin.a</code> → 学校与组织 / 教师管理</td><td>专业班级管理、教师角色与权限抽屉</td></tr>
+      <tr><td>M2 课程</td><td><code>teacher.a1</code> → 课程</td><td>语文教学论 / 英语教学论两门课程、学生名单、老师组</td></tr>
+      <tr><td>M3 课堂 / 面试</td><td><code>student.a01</code> → 任务 → 语文教学论「荷塘月色」任务</td><td>任务详情、课前检查、课堂 / 结构化面试入口（录制需 localhost）</td></tr>
+      <tr><td>M4 评测报告</td><td><code>student.a01</code> → 任务完成后的报告；<code>teacher.a1</code> 成绩 / 统计</td><td>多维度得分、问题时间线、教学建议</td></tr>
+      <tr><td>M7 评分与统计</td><td><code>teacher.a1</code> → 课程 → 任务 → 评分 / 统计</td><td>评分配置、教师评分、最终分与统计</td></tr>
+      <tr><td>M9 消息与通知</td><td>任意账号 → 顶栏消息图标 / <code>/messages</code></td><td>1:1 聊天、系统通知、未读角标</td></tr>
+      <tr><td>M10 全局搜索</td><td>顶栏搜索框</td><td>默认演示栈未启动 ES 搜索服务，搜索页可能无结果，属预期（见注意事项）</td></tr>
+    </table>
+  </section>
+
+  <!-- ===================== 5. 注意事项 ===================== -->
+  <section id="caveats">
+    <h2><span class="num">5</span>注意事项与降级方案</h2>
+    <table>
+      <tr><th>现象</th><th>原因</th><th>演示建议 / 处理</th></tr>
+      <tr>
+        <td>日志中心日志服务选「nginx」没有日志</td>
+        <td>默认演示栈不启动 Nginx 网关容器</td>
+        <td>保持默认 app / ai / eval-worker，或勾选 postgres / redis / minio 展示；不要选 nginx</td>
+      </tr>
+      <tr>
+        <td>学生端训练记录为空</td>
+        <td>旧版 Demo seed 的训练记录过期被 1 个月保留策略清理</td>
+        <td>已新增 <code>V903</code> 用相对时间重建演示记录；若仍为空，执行 <code>./scripts/dev.sh reset-demo</code> 后刷新</td>
+      </tr>
+      <tr>
+        <td>录制 / 回放页面打不开摄像头或屏幕共享</td>
+        <td>浏览器要求安全上下文</td>
+        <td>必须用 <code>http://localhost:5173</code>，不要用局域网 IP</td>
+      </tr>
+      <tr>
+        <td>管理员顶部没有「题库」菜单</td>
+        <td>题库入口仅对教师角色显示</td>
+        <td>M5 演示请用 <code>teacher.a1</code> 登录</td>
+      </tr>
+      <tr>
+        <td>全局搜索没有结果 / 报错</td>
+        <td>M10 搜索依赖 ES（<code>search</code> 相关 profile），默认演示栈不启用</td>
+        <td>答辩不主动展示搜索，或说明「搜索为可选增强，需单独启用」</td>
+      </tr>
+      <tr>
+        <td>日志中心显示「日志服务异常」</td>
+        <td>Loki 容器未启动，或后端镜像过旧</td>
+        <td>确认 <code>docker compose ps</code> 中 loki / alloy 为 Up；用 <code>./scripts/dev.sh up --build</code> 重建后端镜像</td>
+      </tr>
+      <tr>
+        <td>页面数据看起来像旧版本</td>
+        <td>后端镜像未包含最新源码</td>
+        <td>重建：<code>docker build --network=host -t shijiangtai-app:latest ./server</code>，再 <code>up -d --force-recreate app</code></td>
+      </tr>
+      <tr>
+        <td>F-11 / F-12 已知问题</td>
+        <td>M3 REST 启动训练会话空指针（WebSocket 主路径正常）；M5 题库首次并发懒初始化竞态</td>
+        <td>演示走页面正常路径（WebSocket 课堂、单人操作题库）即可规避，已记录在测试报告</td>
+      </tr>
+      <tr>
+        <td>现场新建的测试数据</td>
+        <td>演示创建题目 / 模板 / 类别后残留</td>
+        <td>演示结束删除或停用；必要时 <code>./scripts/dev.sh reset-demo</code> 重置演示库</td>
+      </tr>
+    </table>
+
+    <h3>5.1 演示前命令速查</h3>
+    <pre># 启动 / 重建
+export PATH="$PATH:/c/Users/wsc20/AppData/Local/Programs/DockerDesktop/resources/bin"
+./scripts/dev.sh up
+./scripts/dev.sh up --build
+
+# 状态与日志
+./scripts/dev.sh status
+./scripts/dev.sh logs app
+./scripts/dev.sh down
+
+# 健康检查
+curl http://localhost:8090/actuator/health
+
+# 重置演示数据库（恢复完整 Demo 数据）
+./scripts/dev.sh reset-demo</pre>
+  </section>
+
+  <!-- ===================== 6. 检查结论 ===================== -->
+  <section id="check">
+    <h2><span class="num">6</span>本次检查结论（2026-12-19）</h2>
+    <p>已对演示栈做 API + 浏览器端到端实测，重点覆盖日志中心、M5、M6：</p>
+    <table>
+      <tr><th>范围</th><th>检查结果</th></tr>
+      <tr>
+        <td>日志中心</td>
+        <td>
+          <span class="tag tag-green">通过</span> 中文摘要（全部行可翻译，含启动/关闭日志）、trace 过滤、详情抽屉、关键字/级别/服务/时间筛选、暂停刷新、加载更早、健康检查隐藏、5 秒轮询均正常；无控制台错误、无 4xx/5xx。
+        </td>
+      </tr>
+      <tr>
+        <td>M5 题库</td>
+        <td>
+          <span class="tag tag-green">通过</span> 列表 6 题 / 3 类别、搜索、类别筛选、新建校验、创建、编辑、启用/停用、类别创建/停用均正常；测试数据已清理。
+        </td>
+      </tr>
+      <tr>
+        <td>M6 训练</td>
+        <td>
+          <span class="tag tag-green">通过</span> 教师模板列表/详情/创建/编辑/发布/下架/删除、发布抽屉；学生训练首页、训练记录、详情、评测报告（84.5 分、五维得分、改进建议）均正常；学生/教师/管理员权限边界正确（403）。
+        </td>
+      </tr>
+      <tr>
+        <td>本轮修复</td>
+        <td>
+          <span class="tag tag-blue">已处理</span>
+          ① 新增 Demo 迁移 <code>V903__demo_training_record_refresh.sql</code>，解决训练记录过期被清理导致学生端无演示数据的问题；
+          ② 日志摘要补齐 HikariPool 关闭日志翻译，并兼容没有 <code>trace_id</code> 的 Java 启动/关闭日志行；
+          ③ 重建后端镜像，使未提交的日志查询/筛选修复（LogQlBuilder / LogQueryService / Nginx 访问日志格式）在演示栈生效，<code>V903</code> 已成功应用（Flyway success = true）。
+        </td>
+      </tr>
+      <tr>
+        <td>测试</td>
+        <td>前端日志相关单测 16/16 通过；重启后页面冒烟：日志中心 / 训练首页 / 训练报告 / 题库全部正常，无错误。</td>
+      </tr>
+    </table>
+  </section>
+
+  <p class="muted" style="margin-top:24px;text-align:center;">三尺讲台 · 答辩演示流程 · 2026-12-19</p>
+</div>
+</body>
+</html>

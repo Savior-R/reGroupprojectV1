@@ -55,7 +55,8 @@ const loading = ref(false)
 const loadingOlder = ref(false)
 const error = ref('')
 const lastRefreshed = ref<Date | null>(null)
-const nextTo = ref<string | null>(null)
+const olderCursor = ref<string | null>(null)
+const hasMoreOlder = ref(false)
 const pendingNew = ref(0)
 const selected = ref<LogEntryView | null>(null)
 const drawerOpen = ref(false)
@@ -69,6 +70,7 @@ const rows = computed(() =>
 )
 const hiddenCount = computed(() => entries.value.length - rows.value.length)
 const selectedView = computed(() => (selected.value ? formatLogEntry(selected.value) : null))
+const fatalError = computed(() => entries.value.length === 0 && !!error.value)
 
 function rangeMs(): number {
   return RANGES.find((item) => item.value === range.value)?.ms ?? 60 * 60 * 1000
@@ -96,6 +98,8 @@ async function fetchLatest(mode: 'replace' | 'append'): Promise<void> {
     if (mode === 'replace') {
       entries.value = result.entries
       pendingNew.value = 0
+      olderCursor.value = result.next_to
+      hasMoreOlder.value = result.has_more && result.next_to != null
     } else {
       const incoming = hideHealthChecks.value
         ? result.entries.filter((entry) => !isHealthCheckEntry(entry))
@@ -115,7 +119,6 @@ async function fetchLatest(mode: 'replace' | 'append'): Promise<void> {
         }
       }
     }
-    nextTo.value = result.next_to
     lastRefreshed.value = new Date()
     error.value = ''
   } catch (cause) {
@@ -126,16 +129,17 @@ async function fetchLatest(mode: 'replace' | 'append'): Promise<void> {
 }
 
 async function loadOlder(): Promise<void> {
-  if (!nextTo.value || loadingOlder.value) {
+  if (!olderCursor.value || !hasMoreOlder.value || loadingOlder.value) {
     return
   }
   loadingOlder.value = true
   try {
-    const to = nextTo.value
+    const to = olderCursor.value
     const from = new Date(new Date(to).getTime() - rangeMs()).toISOString()
     const result = await queryLogs(queryParams(from, to))
     entries.value = mergeEntries(entries.value, result.entries)
-    nextTo.value = result.next_to
+    olderCursor.value = result.entries.length > 0 ? result.next_to : null
+    hasMoreOlder.value = result.has_more && olderCursor.value != null
   } catch (cause) {
     error.value = (cause as { message?: string }).message ?? '加载更早日志失败'
   } finally {
@@ -145,7 +149,8 @@ async function loadOlder(): Promise<void> {
 
 function resetAndLoad(): void {
   entries.value = []
-  nextTo.value = null
+  olderCursor.value = null
+  hasMoreOlder.value = false
   pendingNew.value = 0
   void fetchLatest('replace')
 }
@@ -275,7 +280,7 @@ onUnmounted(() => {
     <section ref="logPanel" class="log-console" @scroll="onScroll">
       <LoadingState v-if="loading && entries.length === 0" text="正在加载日志…" />
       <ErrorState
-        v-else-if="error"
+        v-else-if="fatalError"
         title="日志服务不可用"
         :message="error"
         @retry="fetchLatest('replace')"
@@ -287,6 +292,7 @@ onUnmounted(() => {
         icon="file"
       />
       <div v-else class="log-rows">
+        <p v-if="error" class="log-row-error">{{ error }}</p>
         <div
           v-for="row in rows"
           :key="entryKey(row.entry)"
@@ -316,7 +322,12 @@ onUnmounted(() => {
       </div>
 
       <div class="log-footer">
-        <button type="button" class="btn btn--ghost btn--sm" :disabled="!nextTo || loadingOlder" @click="loadOlder">
+        <button
+          type="button"
+          class="btn btn--ghost btn--sm"
+          :disabled="!olderCursor || !hasMoreOlder || loadingOlder"
+          @click="loadOlder"
+        >
           {{ loadingOlder ? '加载中…' : '加载更早' }}
         </button>
         <span class="field-hint">
@@ -412,6 +423,14 @@ onUnmounted(() => {
 
 .log-rows {
   min-width: 760px;
+}
+
+.log-row-error {
+  margin: 0;
+  padding: 8px 12px;
+  color: #ffc857;
+  background: rgba(255, 200, 87, 0.1);
+  border-bottom: 1px solid rgba(255, 200, 87, 0.2);
 }
 
 .log-row {

@@ -116,7 +116,7 @@ location = /_auth {
   - 学生可看本校全部启用课程（跨专业可加入）；只能操作自己的课程关系。
   - 教师可只读检索本校课程；只有本组课程可管理、查看任务 / 名单 / 统计；任务、提交、报告按课程老师组校验。
   - 学校管理员（`admin`）只能管理本校元数据；不能创建课程；不能访问 M7 评分 / 统计 / 导出。
-  - 系统管理员（`system_admin`）不管理学校，只能访问 `/api/v1/system/**`（日志中心、数据大屏）与本人认证接口；访问学校业务 API 返回 403。
+  - 系统管理员（`system_admin`）不管理学校，只能访问 `/api/v1/system/**`（日志中心、数据大屏、只读审计）与本人认证接口；访问学校业务 API 返回 403。
   - M5 题库按 `school_id` 隔离。
   - M6 训练结果仅学生本人可见。
 - 关键权限码：
@@ -128,6 +128,7 @@ location = /_auth {
 | `admin:teacher_majors` | 修改本校教师专业范围 |
 | `system:logs` | 查看运行日志（仅系统管理员） |
 | `system:dashboard` | 查看系统数据大屏（仅系统管理员） |
+| `system:audit` | 查看系统只读审计（登录审计 / 课程审计 / 课堂事件；仅系统管理员） |
 | `course:read` | 查看课程 |
 | `course:create` | 创建课程（仅教师） |
 | `course:manage` | 编辑课程名称 / 结束日期 |
@@ -167,6 +168,7 @@ location = /_auth {
 | `admin:school` | — | — | ✓ | — |
 | `system:logs` | — | — | — | ✓ |
 | `system:dashboard` | — | — | — | ✓ |
+| `system:audit` | — | — | — | ✓ |
 | `admin:org` | — | — | ✓ | — |
 | `admin:teacher_majors` | — | — | ✓ | — |
 | `course:read` | ✓ | ✓ | ✓ | — |
@@ -245,6 +247,7 @@ location = /_auth {
 | PUT | `/api/v1/admin/teachers/{account_id}/roles` | `admin:roles` | 授予 / 撤销管理员角色（`{"admin":true}`）；不改主身份，需重新登录生效 |
 | GET | `/api/v1/system/logs` | `system:logs` | 日志中心（系统管理员）：按服务 / 级别 / `trace_id` / 关键字 / 时间查询；`limit` 默认 200，最大 1000 |
 | GET | `/api/v1/system/dashboard/overview` | `system:dashboard` | 系统数据大屏（系统管理员）：跨校聚合统计；`days` 默认 7（1—90），含指标 / 趋势 / 分布 / 学校 Top 5 |
+| GET | `/api/v1/system/audit` | `system:audit` | 只读审计（系统管理员）：`category=login\|course\|classroom`，可选 `from` / `to`（ISO-8601 Instant）、`keyword`、`limit`（默认 100，1—500）；仅查询业务库审计表，不写业务表 |
 
 #### 4.1.1 邮箱验证码与微信扫码
 

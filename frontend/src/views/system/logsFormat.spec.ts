@@ -79,3 +79,11 @@ it('detects health check lines across services', () => {
   expect(isHealthCheckEntry(entry({ message: 'GET /actuator/health 200' }))).toBe(true)
   expect(isHealthCheckEntry(entry({ message: 'GET /api/v1/courses 200' }))).toBe(false)
 })
+
+it('formats Hikari pool shutdown into a Chinese summary', () => {
+  const view = formatLogEntry(entry({
+    message: '2026-12-19 10:01:51.000 INFO  [SpringApplicationShutdownHook] com.zaxxer.hikari.HikariDataSource - HikariPool-1 - Shutdown completed.',
+  }))
+
+  expect(view.summary).toBe('数据库连接池已关闭')
+})

@@ -287,6 +287,17 @@ export const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/system/audit',
+    name: 'system-audit',
+    component: () => import('../views/system/AuditView.vue'),
+    meta: {
+      requiresAuth: true,
+      systemAdminOnly: true,
+      layout: 'app',
+      title: '审计日志',
+    },
+  },
+  {
     path: '/system',
     redirect: '/system/dashboard',
   },

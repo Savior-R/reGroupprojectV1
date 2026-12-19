@@ -100,7 +100,7 @@ const CJK = /[一-鿿]/
 const HEALTH_CHECK = /\/healthz\b|\/actuator\/health\b/
 
 const JAVA_LINE =
-  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[.,]\d+\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+\[[^\]]*\]\s+\[trace_id=[^\]]*\]\s+(\S+)\s+-\s+([\s\S]*)$/
+  /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[.,]\d+\s+(TRACE|DEBUG|INFO|WARN|ERROR)\s+\[[^\]]*\]\s+(?:\[trace_id=[^\]]*\]\s+)?(\S+)\s+-\s+([\s\S]*)$/
 const PY_LINE =
   /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[.,]\d+\s+(DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL)\s+(\S+)\s+request_id=(\S*)\s+([\s\S]*)$/
 const UVICORN_LINE =
@@ -223,6 +223,7 @@ function translateKnownEnglish(text: string): string {
     [/^Schema "([^"]+)" is up to date\. No migration necessary\.$/, () => '数据库结构已是最新，无需迁移'],
     [/^Database: jdbc:(\w+):\/\/[^/\s]+\/(\w+).*$/, (driver, db) => `已连接数据库：${db}（${driver}）`],
     [/^HikariPool-\d+ - Start completed\.$/, () => '数据库连接池启动完成'],
+    [/^HikariPool-\d+ - Shutdown completed\.$/, () => '数据库连接池已关闭'],
     [/^Exposing (\d+) endpoint.*$/, (n) => `已暴露 ${n} 个监控端点`],
     [/^outOfOrder mode is active\..*$/, () => '已启用乱序迁移模式（仅用于演示环境）'],
     [
