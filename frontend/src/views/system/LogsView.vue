@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElOption, ElSelect } from 'element-plus'
 import AppDrawer from '../../components/common/AppDrawer.vue'
 import EmptyState from '../../components/common/EmptyState.vue'
@@ -8,6 +8,12 @@ import LoadingState from '../../components/common/LoadingState.vue'
 import { queryLogs } from '../../api/logs'
 import type { LogEntryView, LogLevel } from '../../api/logs'
 import { countNewEntries, entryKey, mergeEntries } from './logsMerge'
+import {
+  formatLogEntry,
+  isHealthCheckEntry,
+  levelLabel,
+  serviceLabel,
+} from './logsFormat'
 
 /**
  * 日志中心（16 §11 /system/logs，仅系统管理员）：
@@ -43,6 +49,7 @@ const keyword = ref('')
 const range = ref('1h')
 const autoRefresh = ref(true)
 const paused = ref(false)
+const hideHealthChecks = ref(true)
 const entries = ref<LogEntryView[]>([])
 const loading = ref(false)
 const loadingOlder = ref(false)
@@ -54,6 +61,14 @@ const selected = ref<LogEntryView | null>(null)
 const drawerOpen = ref(false)
 const logPanel = ref<HTMLElement | null>(null)
 let timer: number | undefined
+
+const rows = computed(() =>
+  entries.value
+    .map((entry) => ({ entry, view: formatLogEntry(entry) }))
+    .filter(({ view }) => !hideHealthChecks.value || !view.isHealthCheck),
+)
+const hiddenCount = computed(() => entries.value.length - rows.value.length)
+const selectedView = computed(() => (selected.value ? formatLogEntry(selected.value) : null))
 
 function rangeMs(): number {
   return RANGES.find((item) => item.value === range.value)?.ms ?? 60 * 60 * 1000
@@ -82,7 +97,10 @@ async function fetchLatest(mode: 'replace' | 'append'): Promise<void> {
       entries.value = result.entries
       pendingNew.value = 0
     } else {
-      const freshCount = countNewEntries(entries.value, result.entries)
+      const incoming = hideHealthChecks.value
+        ? result.entries.filter((entry) => !isHealthCheckEntry(entry))
+        : result.entries
+      const freshCount = countNewEntries(entries.value, incoming)
       const panel = logPanel.value
       const previousHeight = panel?.scrollHeight ?? 0
       const previousTop = panel?.scrollTop ?? 0
@@ -249,6 +267,9 @@ onUnmounted(() => {
       <label class="log-auto">
         <input v-model="autoRefresh" type="checkbox"> 自动刷新 5s
       </label>
+      <label class="log-auto">
+        <input v-model="hideHealthChecks" type="checkbox"> 隐藏健康检查
+      </label>
     </section>
 
     <section ref="logPanel" class="log-console" @scroll="onScroll">
@@ -267,30 +288,30 @@ onUnmounted(() => {
       />
       <div v-else class="log-rows">
         <div
-          v-for="entry in entries"
-          :key="entryKey(entry)"
+          v-for="row in rows"
+          :key="entryKey(row.entry)"
           class="log-row"
-          :class="levelClass(entry.level)"
+          :class="levelClass(row.view.level)"
           role="button"
           tabindex="0"
-          @click="openEntry(entry)"
-          @keydown.enter="openEntry(entry)"
-          @keydown.space.prevent="openEntry(entry)"
+          @click="openEntry(row.entry)"
+          @keydown.enter="openEntry(row.entry)"
+          @keydown.space.prevent="openEntry(row.entry)"
         >
-          <span class="log-row__time">{{ formatTime(entry.timestamp) }}</span>
-          <span class="log-row__service">{{ entry.service }}</span>
-          <span class="log-row__level">{{ entry.level ?? '—' }}</span>
+          <span class="log-row__time">{{ formatTime(row.entry.timestamp) }}</span>
+          <span class="log-row__service">{{ row.view.serviceLabel }}</span>
+          <span class="log-row__level">{{ row.view.levelLabel }}</span>
           <button
-            v-if="entry.trace_id"
+            v-if="row.entry.trace_id"
             type="button"
             class="log-row__trace"
             title="只看该 trace"
-            @click.stop="onlyTrace(entry)"
+            @click.stop="onlyTrace(row.entry)"
           >
-            {{ entry.trace_id }}
+            {{ row.entry.trace_id }}
           </button>
           <span v-else class="log-row__trace">—</span>
-          <span class="log-row__message">{{ entry.message }}</span>
+          <span class="log-row__message" :title="row.entry.message">{{ row.view.summary }}</span>
         </div>
       </div>
 
@@ -298,7 +319,9 @@ onUnmounted(() => {
         <button type="button" class="btn btn--ghost btn--sm" :disabled="!nextTo || loadingOlder" @click="loadOlder">
           {{ loadingOlder ? '加载中…' : '加载更早' }}
         </button>
-        <span class="field-hint">{{ entries.length }} 条</span>
+        <span class="field-hint">
+          显示 {{ rows.length }} 条<template v-if="hiddenCount > 0">（已隐藏 {{ hiddenCount }} 条健康检查）</template>
+        </span>
         <button v-if="pendingNew > 0" type="button" class="btn btn--primary btn--sm" @click="jumpToLatest">
           有 {{ pendingNew }} 条新日志，跳到最新
         </button>
@@ -309,9 +332,9 @@ onUnmounted(() => {
       <div v-if="selected" class="log-detail">
         <dl class="log-detail__meta">
           <div><dt>时间</dt><dd>{{ formatTime(selected.timestamp) }}</dd></div>
-          <div><dt>服务</dt><dd>{{ selected.service }}</dd></div>
+          <div><dt>服务</dt><dd>{{ serviceLabel(selected.service) }}（{{ selected.service }}）</dd></div>
           <div><dt>输出</dt><dd>{{ selected.stream }}</dd></div>
-          <div><dt>级别</dt><dd>{{ selected.level ?? '—' }}</dd></div>
+          <div><dt>级别</dt><dd>{{ levelLabel(selectedView?.level ?? null) }}{{ selectedView?.level ? `（${selectedView.level}）` : '' }}</dd></div>
         </dl>
         <div class="log-detail__trace">
           <span class="label">trace_id</span>
@@ -321,6 +344,11 @@ onUnmounted(() => {
             只看该 trace
           </button>
         </div>
+        <div class="log-detail__summary">
+          <span class="label">中文摘要</span>
+          <p>{{ selectedView?.summary }}</p>
+        </div>
+        <span class="label">原始日志</span>
         <pre class="log-detail__message">{{ selected.message }}</pre>
       </div>
     </AppDrawer>
@@ -388,7 +416,7 @@ onUnmounted(() => {
 
 .log-row {
   display: grid;
-  grid-template-columns: 160px 92px 52px 130px minmax(280px, 1fr);
+  grid-template-columns: 160px 72px 44px 128px minmax(280px, 1fr);
   gap: 8px;
   width: 100%;
   padding: 7px 12px;
@@ -486,10 +514,25 @@ onUnmounted(() => {
   background: var(--surface-2);
 }
 
+.log-detail__summary {
+  margin-bottom: 14px;
+}
+
+.log-detail__summary p {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
 .log-detail__message {
   overflow: auto;
   max-height: 50vh;
-  margin: 0;
+  margin: 4px 0 0;
   padding: 12px;
   border-radius: var(--r-sm);
   background: #10171e;
