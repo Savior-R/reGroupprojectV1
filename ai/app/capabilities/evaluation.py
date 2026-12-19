@@ -308,8 +308,6 @@ class EvaluationCapability:
     async def _expression(self, context: EvaluationContext) -> _DimensionOutcome:
         if not context.texts:
             return _DimensionOutcome(None, [], [], ["TRANSCRIPT_MISSING"], Usage())
-        if context.audio is None:
-            return _DimensionOutcome(None, [], [], ["AUDIO_MISSING"], Usage())
 
         spoken = [item for item in context.texts if item.speaker_type == "teacher"]
         if not spoken:
@@ -318,12 +316,19 @@ class EvaluationCapability:
         span_ms = max(context.duration_ms, 1)
         speech_minutes = max(span_ms / 60000.0, 0.01)
 
+        partial_reasons: list[str] = []
+        audio = context.audio
+        if audio is None:
+            # 06 §6.2: without audio, keep the text-based sub-scores and renormalize instead
+            # of dropping the whole expression dimension; mark partial with AUDIO_MISSING.
+            partial_reasons.append("AUDIO_MISSING")
+
         sub_scores: dict[str, float] = {}
         sub_scores["speech_rate"] = _score_speech_rate(characters / speech_minutes)
-        if context.audio.long_pause_ratio is not None:
-            sub_scores["pause"] = _linear_low(context.audio.long_pause_ratio, 0.05, 0.20)
-        if context.audio.volume_low_ratio is not None:
-            sub_scores["volume"] = _linear_low(context.audio.volume_low_ratio, 0.02, 0.30)
+        if audio is not None and audio.long_pause_ratio is not None:
+            sub_scores["pause"] = _linear_low(audio.long_pause_ratio, 0.05, 0.20)
+        if audio is not None and audio.volume_low_ratio is not None:
+            sub_scores["volume"] = _linear_low(audio.volume_low_ratio, 0.02, 0.30)
         filler_per_100 = _filler_per_100("".join(item.text for item in spoken), characters)
         sub_scores["filler"] = _linear_low(filler_per_100, 2.0, 10.0)
 
@@ -335,7 +340,7 @@ class EvaluationCapability:
                         {"at_ms": item.at_ms, "text": item.text}
                         for item in spoken[:200]
                     ],
-                    "audio": context.audio.available(),
+                    "audio": audio.available() if audio is not None else {},
                     "filler_per_100": round(filler_per_100, 2),
                 },
             )
@@ -346,15 +351,27 @@ class EvaluationCapability:
         if len(sub_scores) < 2:
             return _DimensionOutcome(None, [], [], ["DIMENSION_FAILED"], tokens)
 
-        return self._outcome(
+        outcome = self._outcome(
             "expression",
             sub_scores,
             output,
             context.duration_ms,
             [],
             tokens,
-            confidence_cap=0.8 if "fluency" not in sub_scores else None,
+            confidence_cap=(
+                0.6 if audio is None
+                else (0.8 if "fluency" not in sub_scores else None)
+            ),
         )
+        if partial_reasons:
+            return _DimensionOutcome(
+                outcome.result,
+                outcome.issues,
+                outcome.warnings,
+                partial_reasons,
+                outcome.tokens,
+            )
+        return outcome
 
     # -------------------------------------------------------------- interaction
 

@@ -144,10 +144,16 @@ public class SecurityConfig {
                         .requestMatchers("/actuator/**").permitAll()
                         // M1 范围启用表驱动授权（RBAC）
                         .requestMatchers("/api/v1/admin/**").access(permissionManager)
+                        .requestMatchers("/api/v1/system/**").access(permissionManager)
                         .requestMatchers("/api/v1/auth/**").access(permissionManager)
                         .requestMatchers("/api/v1/chat/**", "/api/v1/notifications/**")
                                 .access(permissionManager)
                         .requestMatchers("/api/v1/search/**").access(permissionManager)
+                        // 系统管理员只管系统功能（/api/v1/system/** 与本人认证），
+                        // 不能通过已登录身份访问学校业务 API（M2—M7 暂用登录即可的路径）。
+                        .requestMatchers("/api/v1/**").access((authentication, context) ->
+                                new org.springframework.security.authorization.AuthorizationDecision(
+                                        !isSystemAdminOnly(authentication.get())))
                         // M2—M7 路径暂用「登录即可」，待各自 owner 核对 api_permissions
                         // 后再逐个切到 access(permissionManager)，避免漏配导致误拒
                         .anyRequest().authenticated())
@@ -182,6 +188,49 @@ public class SecurityConfig {
         return NimbusJwtDecoder.withSecretKey(key)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+    }
+
+    /**
+     * 是否“仅系统管理员”身份（无学生 / 教师 / 学校管理员角色）。
+     *
+     * <p>系统管理员只允许访问系统管理接口（/api/v1/system/**）与本人认证接口；
+     * 其余 /api/v1/**（M2—M7 学校业务）在本类统一拒绝，避免出现无 school_id 的
+     * 业务请求或误用学校管理能力。若账号同时拥有其他角色，则按多角色并集处理。
+     */
+    private static boolean isSystemAdminOnly(
+            org.springframework.security.core.Authentication authentication) {
+        if (authentication == null) {
+            return false;
+        }
+        java.util.Set<String> roles = new java.util.HashSet<>();
+        Object principal = authentication.getPrincipal();
+        if (principal instanceof org.springframework.security.oauth2.jwt.Jwt jwt) {
+            java.util.List<String> claim = jwt.getClaimAsStringList("roles");
+            if (claim == null || claim.isEmpty()) {
+                String type = jwt.getClaimAsString("account_type");
+                if (type != null && !type.isBlank()) {
+                    claim = java.util.List.of(type);
+                }
+            }
+            if (claim != null) {
+                for (String role : claim) {
+                    if (role != null && !role.isBlank()) {
+                        roles.add(role.toLowerCase(java.util.Locale.ROOT));
+                    }
+                }
+            }
+        }
+        if (roles.isEmpty()) {
+            for (org.springframework.security.core.GrantedAuthority authority
+                    : authentication.getAuthorities()) {
+                String value = authority.getAuthority();
+                if (value != null && value.startsWith("ROLE_")) {
+                    roles.add(value.substring("ROLE_".length()).toLowerCase(java.util.Locale.ROOT));
+                }
+            }
+        }
+        return roles.contains("system_admin") && roles.stream()
+                .allMatch(role -> role.equals("system_admin"));
     }
 
     /**

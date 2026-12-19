@@ -355,7 +355,23 @@ onMounted(() => {
 
           <ErrorState v-if="errorMessage" title="学生名单加载失败" :message="errorMessage" @retry="load" />
           <LoadingState v-else-if="loading" text="正在加载学生名单…" inline />
-          <EmptyState v-else-if="displayedStudents.length === 0" description="当前筛选下没有学生" icon="users" />
+          <EmptyState
+            v-else-if="displayedStudents.length === 0"
+            :title="total === 0 ? '暂无在课学生' : ''"
+            :description="total === 0
+              ? '当前课程还没有在课学生。可点击「添加学生」按班级或账号加入；学生也可在课程列表自行加入。'
+              : '当前筛选下没有学生'"
+            icon="users"
+          >
+            <button
+              v-if="total === 0 && isTeacher"
+              type="button"
+              class="btn btn--primary btn--sm"
+              @click="addStudentVisible = true"
+            >
+              <AppIcon name="plus" />添加学生
+            </button>
+          </EmptyState>
           <template v-else>
             <div class="table-wrap">
               <table class="table">

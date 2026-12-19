@@ -93,6 +93,16 @@ public final class ClassroomStateMachine {
     }
 
     /**
+     * Teacher directly addresses a named student while lecturing. Opens the answer QA intent
+     * with voice source so the actor can immediately call on that student without a hand window.
+     */
+    public List<ClassroomEvent> askNamedStudent(Instant now) {
+        Objects.requireNonNull(now, "now");
+        this.lastVoiceQuestionAt = now;
+        return enterWaitingHands(INTENT_ANSWER, SOURCE_VOICE, "voice", now);
+    }
+
+    /**
      * Teacher asks students to pose questions; intent {@code student_question}. Manual asks are
      * always allowed while the classroom has not ended and restart a fresh hand window from any
      * current QA phase.

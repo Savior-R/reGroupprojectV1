@@ -40,7 +40,7 @@ public final class EvaluationJob {
 
     /**
      * Initial job: attempt 1 is published immediately; the retry timestamp only matters when the
-     * first {@code XADD} is lost, so the scheduler picks it up after the first backoff window.
+     * first Kafka message is lost, so the scheduler picks it up after the first backoff window.
      */
     public static EvaluationJob queue(
             UUID id, UUID evaluationId, Instant nextRetryAt, Instant now) {

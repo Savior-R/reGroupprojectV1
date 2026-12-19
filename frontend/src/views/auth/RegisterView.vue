@@ -48,7 +48,7 @@ const form = reactive({
 const ACCOUNT_TYPES = [
   { key: 'student', title: '学生', icon: 'graduation', desc: '参加课程、试讲任务与训练，查看自己的报告。' },
   { key: 'teacher', title: '教师', icon: 'podium', desc: '创建课程与任务、管理题库、评分与统计。' },
-  { key: 'admin', title: '管理员', icon: 'shield', desc: '创建学校、维护组织与教师权限。' },
+  { key: 'admin', title: '学校管理员', icon: 'shield', desc: '创建学校、维护本校组织与教师权限。' },
 ] as const
 
 const typeLabel = computed(() => {
@@ -58,7 +58,7 @@ const typeLabel = computed(() => {
     case 'teacher':
       return '教师'
     case 'admin':
-      return '管理员'
+      return '学校管理员'
     default:
       return ''
   }
@@ -206,7 +206,7 @@ onMounted(async () => {
       <header class="register-head">
         <p class="eyebrow">CREATE ACCOUNT</p>
         <h1>先选身份，再进课堂。</h1>
-        <p>账号类型提交后不可变更；学生和教师需要绑定学校、专业与班级，管理员注册后进入建校流程。</p>
+        <p>账号类型提交后不可变更；学生和教师需要绑定学校、专业与班级，学校管理员注册后进入建校流程。</p>
         <div class="step-indicator" aria-label="注册步骤">
           <span class="step-indicator__item is-active">
             <span class="step-indicator__num">1</span>身份与组织
@@ -228,7 +228,7 @@ onMounted(async () => {
             <span class="reg-section__num">01</span>
             <div>
               <h2>选择账号类型</h2>
-              <p>学生 / 教师 / 管理员；注册后不可变更。</p>
+              <p>学生 / 教师 / 学校管理员；注册后不可变更。</p>
             </div>
           </div>
 
@@ -337,7 +337,7 @@ onMounted(async () => {
                 </button>
               </div>
               <span v-else class="field-hint">选择学校后加载可申报专业。</span>
-              <span class="field-hint">教师可进入对应专业的课程与任务；管理员可后续调整。</span>
+              <span class="field-hint">教师可进入对应专业的课程与任务；学校管理员可后续调整。</span>
             </div>
           </div>
         </section>
@@ -346,8 +346,8 @@ onMounted(async () => {
           <div class="reg-section__head">
             <span class="reg-section__num">02</span>
             <div>
-              <h2>管理员说明</h2>
-              <p>管理员不绑定学校；注册后先创建学校。</p>
+              <h2>学校管理员说明</h2>
+              <p>学校管理员不绑定学校；注册后先创建学校。</p>
             </div>
           </div>
           <div class="alert alert--note">
@@ -464,7 +464,7 @@ onMounted(async () => {
         <ul>
           <li>学生班级必须属于所选学校、专业和年级。</li>
           <li>教师至少选择一个本校启用专业。</li>
-          <li>管理员注册后先建校，再维护组织与教师。</li>
+          <li>学校管理员注册后先建校，再维护组织与教师。</li>
           <li>用户名平台唯一，建议使用真实姓名；重名可加后缀。</li>
         </ul>
       </section>

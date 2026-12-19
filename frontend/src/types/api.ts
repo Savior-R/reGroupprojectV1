@@ -5,7 +5,7 @@
  * TypeScript shapes below intentionally keep snake_case instead of camelCase.
  */
 
-export type AccountType = 'STUDENT' | 'TEACHER' | 'ADMIN'
+export type AccountType = 'STUDENT' | 'TEACHER' | 'ADMIN' | 'SYSTEM_ADMIN'
 
 /** Dev-only identity presets until M1 auth lands. */
 export type DevRole = 'student' | 'teacher'

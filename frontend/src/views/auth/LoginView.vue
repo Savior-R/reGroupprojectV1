@@ -29,7 +29,8 @@ const showDemoEntry = import.meta.env.DEV
 const DEMO_ACCOUNTS = [
   { username: 'student.a01', label: '学生 · 林小雨' },
   { username: 'teacher.a1', label: '教师 · 王宁' },
-  { username: 'admin.a', label: '管理员 · 陈明' },
+  { username: 'admin.a', label: '学校管理员 · 陈明' },
+  { username: 'sysadmin', label: '系统管理员' },
 ] as const
 
 const passwordForm = reactive({
@@ -88,6 +89,10 @@ function finish(result: AuthResult): void {
     void router.push(homeFor(claims))
     return
   }
+  if (result.me.account_type === 'system_admin') {
+    void router.push('/system/dashboard')
+    return
+  }
   void router.push(result.me.account_type === 'admin' ? '/admin/org' : '/courses')
 }
 
@@ -106,7 +111,7 @@ async function signIn(username: string, password: string): Promise<void> {
     finish(await login(username, password))
   } catch (error) {
     const message = (error as { message?: string }).message ?? '登录失败'
-    loginError.value = `${message}（提交账号：${username}）。演示账号请使用下方「学生 / 教师 / 管理员」快捷登录，密码 Demo1234!。`
+    loginError.value = `${message}（提交账号：${username}）。演示账号请使用下方「学生 / 教师 / 学校管理员 / 系统管理员」快捷登录，密码 Demo1234!。`
     ElMessage.error(message)
   } finally {
     loading.value = false
@@ -119,6 +124,7 @@ async function quickLogin(username: string): Promise<void> {
   passwordForm.username = username
   passwordForm.password = 'Demo1234!'
   await signIn(username, 'Demo1234!')
+
 }
 
 async function requestCode(): Promise<void> {

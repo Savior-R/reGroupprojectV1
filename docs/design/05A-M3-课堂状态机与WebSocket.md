@@ -1,7 +1,7 @@
 # 05A M3 课堂状态机与 WebSocket
 
 > 上位文档：[M3 虚拟课堂与录制](../requirements/M3-虚拟课堂与录制.md)、[00 总体设计](00-总体设计.md)、[01 数据模型与迁移](01-数据模型与迁移.md)、[02 API 与实时协议](02-API与实时协议.md)、[04 M5 结构化面试题库设计](04-M5-结构化面试题库设计.md)、[05C 任务配置与结构化面试](05C-M3-任务配置与结构化面试.md)
-> 版本：V1.3（对话与教师意图第一版 + 本地线性模型）　状态：第一版契约冻结　更新日期：2026-11-21
+> 版本：V1.5（直接向指定学生提问立即回答）　状态：第一版契约冻结　更新日期：2026-12-19
 > 范围：05A；05B 录制 / 上传 / 回放、05C 任务配置 / 结构化面试 UI 见对应文档
 
 ## 1. 范围
@@ -11,7 +11,7 @@
 - Session 状态机：任务与非任务训练共用
 - 课堂 WebSocket：命令、事件、快照、心跳、时钟同步
 - 虚拟学生状态机：注意力、纪律、举手、回答、多轮对话
-- 教师按钮动作：让学生提问、向全班提问、点名、标记对 / 错 / 不完整、提醒、结束对话、结束试讲
+- 教师按钮动作：向全班提问、点名、标记对 / 错 / 不完整、提醒、结束对话、结束试讲（「让学生提问」/虚拟学生自主提问方向已于 2026-12-19 关闭：前端不显示按钮，`teacher.ask_student_question` 返回 `FORBIDDEN`；状态机与事件契约保留）
 - **点名即进入对话**：教师发起方向由教师追问驱动；学生发起方向由学生决定是否继续追问
 - **教师话语意图分类**：Java 规则识别提问 / 点名 / 纪律 / 评论 / 坐下 / 结束问答；可配置离线训练的本地线性模型，与规则混合推理（默认规则）
 - 事件落库与 seq 单调
@@ -188,7 +188,8 @@ WS /ws/v1/sessions/{session_id}/perception?ticket=...
   2. **讲解态语音提问**：保留现有 Python `/internal/v1/classroom/classify` 二分类；`label=question` 且置信度 ≥ 0.8 → `classroom.question_asked {source=voice}` 并进入举手窗口；低置信 → `classroom.question_suggested`；分类失败只记 WARN。
   3. **本地模型语音提问（active）**：若 `TeacherIntentClassifier.drivesLecturingQuestions()` 为真且 `ask_class / ask_student` 置信度 ≥ 0.85，本地模型可直接触发同一 voice QA；与 Python 分类共享课堂 10 秒冷却，并用 3 秒本地去重避免同一 final 重复开窗。`off` / `shadow` / 纯规则不启用此路径。
 - 对话中（`qa.dialogue`）教师 final 由规则意图驱动：追问 → 生成学生回答；评论 → 只写 `teacher.reply`，不自动标记；坐下 / 结束问答 → 结束对话并按 §5.5 回到 `lecturing`；规则低置信或不识别不推进状态。
-- `qa.waiting_hands` 中，规则识别到 `call_on` 且姓名唯一匹配 → 直接点名并进入对话；姓名歧义只写意图事件，不自动点名。
+- `qa.waiting_hands` 中，规则识别到 `call_on` 或 `ask_student` 且姓名唯一匹配（置信度 ≥ 0.85）→ 直接点名并进入对话；姓名歧义只写意图事件，不自动点名。
+- 讲解态（`lecturing`）中，教师语音命中 `ask_student` / `call_on` 且姓名唯一匹配、置信度 ≥ 0.85 → 立即以 `source=voice` 进入 `qa.waiting_hands` 并对该生执行 `call_on`，直接生成首条 `student.answer`，不调度举手窗口。选中学生点击「点名回答」在讲解态同样先进入 QA 再直接点名。
 - `comment_answer` 不自动写 `teacher.marked`；教师手动标记仍是唯一权威。
 - 结构化面试不做教师话语分类。
 
@@ -283,6 +284,7 @@ preparing → in_progress → ended → reviewing → selected → evaluated
   - 手动按钮始终可用。
 - **学生提问（student_question intent）**：
   - 老师点「让学生提问」→ `qa.waiting_hands`；点名后进入 `dialogue(initiator=student)`。
+  - **2026-12-19 起已关闭**：`SessionActor` 收到 `teacher.ask_student_question` 返回 `FORBIDDEN`；前端不显示按钮。状态机、事件与 `initiator=student` 路径保留供未来 A 阶段重新评估，当前不可触发。
 - **点名**：`teacher.call_on` 或 `qa.waiting_hands` 中的语音 `call_on` + 唯一姓名 → `dialogue.started`，不再先停在一次性回答阶段。
 - **举手**：1—3 人，保底至少 1 人；30 秒未点名 → `classroom.hand_window_timeout`，回 `lecturing`。
 - **教师追问**：`initiator=teacher` 且教师 final 命中提问意图 → 生成下一条 `student.answer`，轮次 +1；评论只写 `teacher.reply`，不生成回答。
@@ -426,8 +428,8 @@ p_discipline = discipline_probability * (1 - attention) * state_factor
   - 教师未点名 → 全部举手放下，写 `student.hand_lowered`（reason=`teacher_timeout`）；
   - 写 `classroom.hand_window_timeout`；
   - 状态从 `qa.waiting_hands` 回到 `lecturing`，写 `classroom.state_changed`。
-- 教师点名：`teacher.call_on`，其余举手放下；被点学生进入 `called_on`，随后立即创建对话（`dialogue.started`）并生成首条回答 / 提问，见 §5.5。
-- `qa.waiting_hands` 中教师语音说「张三你来说」且姓名唯一匹配 → 等同于 `teacher.call_on`；姓名歧义只写 `teacher.intent_classified`，不自动点名。
+- 教师点名：`teacher.call_on`，其余举手放下；被点学生进入 `called_on`，随后立即创建对话（`dialogue.started`）并生成首条回答 / 提问，见 §5.5。讲解态直接点名指定学生时先发 `classroom.question_asked {intent=answer, source=voice|manual}` 与 `waiting_hands` 过渡，再按同一路径点名。
+- `qa.waiting_hands` 中教师语音说「张三你来说」或在讲解态直接说「张三回答我… / 张三请回答」且姓名唯一匹配 → 等同于 `teacher.call_on`；姓名歧义只写 `teacher.intent_classified`，不自动点名。
 
 ### 5.5 回答与多轮对话
 
@@ -506,8 +508,8 @@ p_discipline = discipline_probability * (1 - attention) * state_factor
 | `session.start` | preparing | 进入 in_progress；启动 tick |
 | `session.resume` | grace 内 | 携带 `last_seq` / `recording_state` 重连；服务端补发事件 |
 | `teacher.ask_class` | in_progress | 老师向全班提问，触发举手窗口；intent=answer |
-| `teacher.ask_student_question` | in_progress | 让学生提问，触发举手窗口；intent=student_question |
-| `teacher.call_on` | in_progress | 点名；进入 called_on |
+| `teacher.ask_student_question` | in_progress | **2026-12-19 起已关闭**：返回 `FORBIDDEN`「虚拟学生自主提问功能已关闭」；原语义为让学生提问、触发举手窗口 intent=student_question |
+| `teacher.call_on` | in_progress | 点名；讲解态直接向选中学生提问（先进入 QA 再点名），`waiting_hands` 中可从举手学生点名；进入 called_on 并生成首条 `student.answer` |
 | `teacher.mark_answer` | in_progress | 标记回答 |
 | `teacher.manage_student` | in_progress | 提醒 / 纪律管理 |
 | `teacher.end_dialogue` | in_progress | 结束当前对话，回 waiting_hands |
@@ -541,7 +543,7 @@ p_discipline = discipline_probability * (1 - attention) * state_factor
 | `recording.ready_ack` | `{required_streams, ok}` | 客户端录制器就绪确认 |
 | `perception.screen_changed` | `{frame_id, at_ms, frame_type}` | 屏幕 OCR / 变化；仅 `processed` 帧写入 |
 | `perception.acoustic` | `{at_ms, event, value}` | **deferred**：M4 音频特征（音量 / 停顿 / 语速）；本轮不实现、不写事件 |
-| `student.hand_raised` | `{student_id, hand_raise_id, reason?}` | 举手；`reason=prompted`（本轮） / `spontaneous`（A 阶段预留） |
+| `student.hand_raised` | `{student_id, hand_raise_id, reason?}` | 举手；`reason=question`（本轮，表示举手回答；前端展示「举手回答」） / `spontaneous`（A 阶段预留） |
 | `student.hand_lowered` | `{student_id, hand_raise_id, reason}` | 放下 |
 | `teacher.called_on` | `{student_id, hand_raise_id?}` | 点名 |
 | `teacher.marked` | `{answer_id, correctness}` | 对 / 错 / 不完整；仍只由教师手动写 |

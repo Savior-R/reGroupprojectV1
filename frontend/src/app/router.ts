@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteRecordRaw } from 'vue-router'
 import { getToken } from '../api/auth'
-import { decodeJwt, hasRole, homeFor, isAdmin } from '../api/jwt'
+import { decodeJwt, hasRole, homeFor, isAdmin, isSystemAdmin } from '../api/jwt'
 import type { Role } from '../api/jwt'
 import { createLogger } from '../utils/logger'
 import { courseRoutes } from '../views/course/course.routes'
@@ -31,6 +31,8 @@ declare module 'vue-router' {
     title?: string
     /** 仅管理员可访问 */
     adminOnly?: boolean
+    /** 仅系统管理员可访问 */
+    systemAdminOnly?: boolean
     /** 仅学生可访问（保留兼容，优先使用 roles） */
     studentOnly?: boolean
     /** 管理员已建校才能访问；未建校跳 /admin/setup */
@@ -263,15 +265,34 @@ export const routes: RouteRecordRaw[] = [
     },
   },
   {
-    path: '/admin/logs',
-    name: 'admin-logs',
-    component: () => import('../views/admin/LogsView.vue'),
+    path: '/system/dashboard',
+    name: 'system-dashboard',
+    component: () => import('../views/system/DashboardView.vue'),
     meta: {
       requiresAuth: true,
-      adminOnly: true,
+      systemAdminOnly: true,
+      layout: 'blank',
+      title: '数据大屏',
+    },
+  },
+  {
+    path: '/system/logs',
+    name: 'system-logs',
+    component: () => import('../views/system/LogsView.vue'),
+    meta: {
+      requiresAuth: true,
+      systemAdminOnly: true,
       layout: 'app',
       title: '日志中心',
     },
+  },
+  {
+    path: '/system',
+    redirect: '/system/dashboard',
+  },
+  {
+    path: '/admin/logs',
+    redirect: '/system/logs',
   },
   {
     path: '/admin/courses/:courseId',
@@ -400,6 +421,10 @@ router.beforeEach((to) => {
   }
   if (to.meta.adminOnly && !isAdmin(claims)) {
     log.warn('route_denied', { path: to.path, reason: 'admin_only' })
+    return { path: '/403' }
+  }
+  if (to.meta.systemAdminOnly && !isSystemAdmin(claims)) {
+    log.warn('route_denied', { path: to.path, reason: 'system_admin_only' })
     return { path: '/403' }
   }
   if (to.meta.studentOnly && !hasRole(claims, 'student')) {

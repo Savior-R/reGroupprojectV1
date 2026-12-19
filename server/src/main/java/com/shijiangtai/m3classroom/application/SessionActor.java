@@ -332,8 +332,11 @@ public final class SessionActor {
         if (command instanceof SessionCommand.AskClass ask) {
             return handleAsk(false);
         }
-        if (command instanceof SessionCommand.AskStudentQuestion ask) {
-            return handleAsk(true);
+        if (command instanceof SessionCommand.AskStudentQuestion) {
+            // 2026-12-19: virtual-student questioning is disabled until the generated questions
+            // are mature enough for classroom use. The domain state machine keeps the path for
+            // a future re-enable; the command itself is rejected for every client.
+            throw new DomainException(ErrorCode.FORBIDDEN, "虚拟学生自主提问功能已关闭");
         }
         if (command instanceof SessionCommand.CallOn callOn) {
             return handleCallOn(callOn);
@@ -563,6 +566,11 @@ public final class SessionActor {
         }
 
         Instant now = clock.now();
+        // A manual call-on while lecturing is a direct question to the selected student; open the
+        // answer QA block first so the normal call-on → dialogue → first answer path applies.
+        if (classroom.macroState() == ClassroomMacroState.LECTURING) {
+            appendClassroomEvents(classroom.askClass(now), now);
+        }
         boolean studentQuestion =
                 ClassroomStateMachine.INTENT_STUDENT_QUESTION.equals(classroom.intent());
         List<ClassroomEvent> callOnEvents = classroom.callOn(command.studentId(), now);
@@ -1003,7 +1011,47 @@ public final class SessionActor {
             return;
         }
         if (classroom.macroState() == ClassroomMacroState.LECTURING) {
+            if (tryDirectNamedStudentQuestion(intent, now)) {
+                return;
+            }
             handleLocalVoiceQuestion(intent);
+        }
+    }
+
+    /**
+     * When the teacher names one student while lecturing ("林小雨回答我…" / "林小雨请回答"),
+     * start that student's answer immediately instead of opening a generic hand window. Names
+     * that are missing or ambiguous do not trigger an automatic call-on.
+     */
+    private boolean tryDirectNamedStudentQuestion(
+            TeacherUtteranceIntent intent, Instant now) {
+        boolean askStudent = intent.has(TeacherIntent.ASK_STUDENT)
+                && intent.confidenceOf(TeacherIntent.ASK_STUDENT)
+                        >= LOCAL_VOICE_QUESTION_THRESHOLD;
+        boolean callOn = intent.has(TeacherIntent.CALL_ON)
+                && intent.confidenceOf(TeacherIntent.CALL_ON) >= CALL_ON_INTENT_THRESHOLD;
+        if ((!askStudent && !callOn) || intent.studentName() == null) {
+            return false;
+        }
+        Optional<VirtualStudentRuntime> student = findStudentByName(intent.studentName());
+        if (student.isEmpty()) {
+            return false;
+        }
+        appendClassroomEvents(classroom.askNamedStudent(now), now);
+        try {
+            CommandResult result = handleCallOn(new SessionCommand.CallOn(
+                    "voice-direct-" + ids.nextId(), student.get().id(), null));
+            if (!result.ok()) {
+                LOG.warn("Direct voice call-on rejected for session {}: {}",
+                        session.id().value(), result.message());
+                return false;
+            }
+            lastLocalVoiceQuestionAtMs = currentAtMs();
+            return true;
+        } catch (DomainException exception) {
+            LOG.warn("Direct voice call-on failed for session {}: {}",
+                    session.id().value(), exception.getMessage());
+            return false;
         }
     }
 
@@ -1131,9 +1179,12 @@ public final class SessionActor {
             handleEndQa();
             return;
         }
-        if (!intent.has(TeacherIntent.CALL_ON)
-                || intent.confidenceOf(TeacherIntent.CALL_ON) < CALL_ON_INTENT_THRESHOLD
-                || intent.studentName() == null) {
+        boolean callOnIntent = intent.has(TeacherIntent.CALL_ON)
+                && intent.confidenceOf(TeacherIntent.CALL_ON) >= CALL_ON_INTENT_THRESHOLD;
+        boolean namedAsk = intent.has(TeacherIntent.ASK_STUDENT)
+                && intent.confidenceOf(TeacherIntent.ASK_STUDENT)
+                        >= LOCAL_VOICE_QUESTION_THRESHOLD;
+        if ((!callOnIntent && !namedAsk) || intent.studentName() == null) {
             return;
         }
         Optional<VirtualStudentRuntime> student = findStudentByName(intent.studentName());

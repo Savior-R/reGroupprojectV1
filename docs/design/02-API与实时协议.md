@@ -1,9 +1,9 @@
 # 02 API 与实时协议
 
 > 上位文档：[需求规格说明书](../requirements/需求规格说明书.md)、[00 总体设计](00-总体设计.md)、[01 数据模型与迁移](01-数据模型与迁移.md)
-> 版本：V2.4（M2 跨专业选课 / M10 搜索高亮与深分页）　状态：第一版契约冻结　更新日期：2026-12-06
+> 版本：V2.10（0 名在课学生允许创建任务）　状态：第一版契约冻结　更新日期：2026-12-19
 > 范围：M1—M7；M8 暂缓
-> 风格：REST / JSON + WebSocket + Redis Streams；Java 提供公开 API，Python 只提供内部 AI API
+> 风格：REST / JSON + WebSocket + Kafka；Java 提供公开 API，Python 只提供内部 AI API
 
 ## 1. 通用约定
 
@@ -19,10 +19,11 @@
 ### 2.1 JWT
 
 - HS256；有效期 2 小时；不做 refresh token。
-- Claims：`sub`（account_id）、`roles`（授权角色数组，如 `["teacher","admin"]`）、`account_type`（主身份：student / teacher / admin）、`school_id`（可空）、`exp`、`iat`、`jti`。
+- Claims：`sub`（account_id）、`roles`（授权角色数组，如 `["teacher","admin"]`）、`account_type`（主身份：student / teacher / admin / system_admin）、`school_id`（可空）、`exp`、`iat`、`jti`。V27 起 `admin` 为学校管理员、`system_admin` 为系统管理员（平台级，无 `school_id`）。
 - Java 使用 Spring Security 7.1 + OAuth2 Resource Server 校验 JWT；`/api/**` 为 stateless resource server；`/internal/**` 使用单独 filter chain，要求内部 token。
 - URL 级权限由自定义 `AuthorizationManager` 查询 `api_permissions` + `account_type_permissions`；**token 的 `roles` 可多值，判定取各角色权限的并集**（教师兼管理员，V14）；service 层仍做资源级权限。
-- 管理员未绑定学校时 `school_id` 为空；建校后返回新 token。
+- 学校管理员未绑定学校时 `school_id` 为空；建校后返回新 token。系统管理员无学校归属，`school_id` 始终为空。
+- 公开注册 / OAuth 引导注册仅接受 student / teacher / admin；`system_admin` 账号由数据库初始化（V27 唯一初始账号 `sysadmin`），不开放注册与 CRUD。
 - 用户名密码、邮箱验证码、微信扫码三种登录方式签发同一 claims 的 JWT；OAuth / 邮箱均不改变 token 有效期与角色范围。
 
 ### 2.2 Nginx `auth_request`
@@ -114,7 +115,8 @@ location = /_auth {
 - 资源级权限仍在 service 层：
   - 学生可看本校全部启用课程（跨专业可加入）；只能操作自己的课程关系。
   - 教师可只读检索本校课程；只有本组课程可管理、查看任务 / 名单 / 统计；任务、提交、报告按课程老师组校验。
-  - 管理员只能管理本校元数据；不能创建课程；不能访问 M7 评分 / 统计 / 导出。
+  - 学校管理员（`admin`）只能管理本校元数据；不能创建课程；不能访问 M7 评分 / 统计 / 导出。
+  - 系统管理员（`system_admin`）不管理学校，只能访问 `/api/v1/system/**`（日志中心、数据大屏）与本人认证接口；访问学校业务 API 返回 403。
   - M5 题库按 `school_id` 隔离。
   - M6 训练结果仅学生本人可见。
 - 关键权限码：
@@ -124,7 +126,8 @@ location = /_auth {
 | `admin:school` | 管理本校学校信息 |
 | `admin:org` | 专业 / 班级维护与导入 |
 | `admin:teacher_majors` | 修改本校教师专业范围 |
-| `admin:logs` | 查看运行日志（仅管理员） |
+| `system:logs` | 查看运行日志（仅系统管理员） |
+| `system:dashboard` | 查看系统数据大屏（仅系统管理员） |
 | `course:read` | 查看课程 |
 | `course:create` | 创建课程（仅教师） |
 | `course:manage` | 编辑课程名称 / 结束日期 |
@@ -159,45 +162,46 @@ location = /_auth {
 
 ### 3.1 账号类型 → 权限矩阵
 
-| 权限码 | 学生 | 教师 | 管理员 |
-|---|---|---|---|
-| `admin:school` | — | — | ✓ |
-| `admin:org` | — | — | ✓ |
-| `admin:teacher_majors` | — | — | ✓ |
-| `admin:logs` | — | — | ✓ |
-| `course:read` | ✓ | ✓ | ✓ |
-| `course:create` | — | ✓ | — |
-| `course:manage` | — | ✓ | ✓ |
-| `course:archive` | — | — | ✓ |
-| `course:join` / `course:leave` | ✓ | — | — |
-| `course:members:read` | — | ✓（本组） | ✓（本校） |
-| `course:members:manage` | — | ✓ | ✓ |
-| `task:read` | ✓ | ✓ | — |
-| `task:create` | — | ✓ | — |
-| `task:close` | — | ✓ | — |
-| `task:assignments:read` | — | ✓ | — |
-| `session:start` | ✓ | — | — |
-| `session:read` | ✓（本人） | ✓（本课程） | — |
-| `session:submit` | ✓ | — | — |
-| `session:replay` | ✓（本人） | ✓（本课程） | — |
-| `session:events:read` | ✓（本人） | ✓（本课程） | — |
-| `evaluation:read` | ✓（本人） | ✓（本课程） | — |
-| `question_bank:read` | — | ✓ | ✓ |
-| `question_bank:manage` | — | ✓ | ✓ |
-| `training:template:personal` | ✓ | ✓ | — |
-| `training:template:read` | ✓ | ✓ | — |
-| `training:template:manage` | — | ✓ | — |
-| `training:session:start` | ✓ | — | — |
-| `training:record:read` / `manage` | ✓ | — | — |
-| `teacher_eval:config` | — | ✓ | — |
-| `teacher_eval:read` | — | ✓ | — |
-| `teacher_eval:write` | — | ✓ | — |
-| `teacher_eval:export` | — | ✓ | — |
-| `student_result:read` | ✓ | — | — |
-| `ws:session` | ✓ | — | — |
-| `chat:use` | ✓ | ✓ | ✓ |
-| `notification:read` | ✓ | ✓ | ✓ |
-| `search:use` | ✓ | ✓ | — |
+| 权限码 | 学生 | 教师 | 学校管理员 | 系统管理员 |
+|---|---|---|---|---|
+| `admin:school` | — | — | ✓ | — |
+| `system:logs` | — | — | — | ✓ |
+| `system:dashboard` | — | — | — | ✓ |
+| `admin:org` | — | — | ✓ | — |
+| `admin:teacher_majors` | — | — | ✓ | — |
+| `course:read` | ✓ | ✓ | ✓ | — |
+| `course:create` | — | ✓ | — | — |
+| `course:manage` | — | ✓ | ✓ | — |
+| `course:archive` | — | — | ✓ | — |
+| `course:join` / `course:leave` | ✓ | — | — | — |
+| `course:members:read` | — | ✓（本组） | ✓（本校） | — |
+| `course:members:manage` | — | ✓ | ✓ | — |
+| `task:read` | ✓ | ✓ | — | — |
+| `task:create` | — | ✓ | — | — |
+| `task:close` | — | ✓ | — | — |
+| `task:assignments:read` | — | ✓ | — | — |
+| `session:start` | ✓ | — | — | — |
+| `session:read` | ✓（本人） | ✓（本课程） | — | — |
+| `session:submit` | ✓ | — | — | — |
+| `session:replay` | ✓（本人） | ✓（本课程） | — | — |
+| `session:events:read` | ✓（本人） | ✓（本课程） | — | — |
+| `evaluation:read` | ✓（本人） | ✓（本课程） | — | — |
+| `question_bank:read` | — | ✓ | ✓ | — |
+| `question_bank:manage` | — | ✓ | ✓ | — |
+| `training:template:personal` | ✓ | ✓ | — | — |
+| `training:template:read` | ✓ | ✓ | — | — |
+| `training:template:manage` | — | ✓ | — | — |
+| `training:session:start` | ✓ | — | — | — |
+| `training:record:read` / `manage` | ✓ | — | — | — |
+| `teacher_eval:config` | — | ✓ | — | — |
+| `teacher_eval:read` | — | ✓ | — | — |
+| `teacher_eval:write` | — | ✓ | — | — |
+| `teacher_eval:export` | — | ✓ | — | — |
+| `student_result:read` | ✓ | — | — | — |
+| `ws:session` | ✓ | — | — | — |
+| `chat:use` | ✓ | ✓ | ✓ | — |
+| `notification:read` | ✓ | ✓ | ✓ | — |
+| `search:use` | ✓ | ✓ | — | — |
 
 > 表中“本人 / 本课程”只是粗粒度说明，具体资源级校验在 service 层完成。管理员一律不能访问 M7 评分、统计、导出。
 
@@ -239,7 +243,8 @@ location = /_auth {
 | GET | `/api/v1/admin/teachers` | `admin:teacher_majors` | 本校教师列表（含 `roles`） |
 | PUT | `/api/v1/admin/teachers/{account_id}/majors` | `admin:teacher_majors` | 修改教师专业范围 |
 | PUT | `/api/v1/admin/teachers/{account_id}/roles` | `admin:roles` | 授予 / 撤销管理员角色（`{"admin":true}`）；不改主身份，需重新登录生效 |
-| GET | `/api/v1/admin/logs` | `admin:logs` | 日志中心：按服务 / 级别 / `trace_id` / 关键字 / 时间查询；`limit` 默认 200，最大 1000 |
+| GET | `/api/v1/system/logs` | `system:logs` | 日志中心（系统管理员）：按服务 / 级别 / `trace_id` / 关键字 / 时间查询；`limit` 默认 200，最大 1000 |
+| GET | `/api/v1/system/dashboard/overview` | `system:dashboard` | 系统数据大屏（系统管理员）：跨校聚合统计；`days` 默认 7（1—90），含指标 / 趋势 / 分布 / 学校 Top 5 |
 
 #### 4.1.1 邮箱验证码与微信扫码
 
@@ -272,7 +277,9 @@ POST /api/v1/auth/oauth/wechat/register
 ```
 
 - 需登录的绑定 / 解绑接口使用 `auth:self` 权限码（M1 seed）；公开登录 / 扫码 / 回调接口不写入 `api_permissions`，由 Nginx 白名单 + Spring `permitAll` 放行。
-- **URL 级权限由 `PermissionAuthorizationManager` 按 `api_permissions` 表判定**（RBAC）：`/api/v1/auth/**` 与 `/api/v1/admin/**` 已接入（M1）；表中查不到规则一律拒绝（fail closed），避免漏配被默认放行。M2—M7 路径暂用「登录即可」，待各自 owner 核对权限种子后再切换。
+- **URL 级权限由 `PermissionAuthorizationManager` 按 `api_permissions` 表判定**（RBAC）：`/api/v1/auth/**`、`/api/v1/admin/**` 与 `/api/v1/system/**` 已接入（M1）；表中查不到规则一律拒绝（fail closed），避免漏配被默认放行。M2—M7 路径暂用「登录即可」，待各自 owner 核对权限种子后再切换。
+- 系统管理员隔离：仅拥有 `system_admin` 角色的账号访问其余 `/api/v1/**`（学校业务 API）由 `SecurityConfig` 统一返回 403；学校管理员 / 教师 / 学生访问 `/api/v1/system/**` 由权限表拒绝（403）。
+- 旧 `admin:logs` 与旧路径 `/api/v1/admin/logs` 在 V27 删除 / 不可访问。
 - 数据级校域（跨校拒绝）不属 RBAC 范畴，仍由服务层 `CROSS_SCHOOL_ACCESS` 校验；两者互补：RBAC 管「能不能调这个接口」，数据权限管「能操作哪些行」。
 - 所有失败统一 `UNAUTHORIZED` 或 `VALIDATION_ERROR`，不区分邮箱 / 账号 / 微信身份是否存在。
 - 验证码限流：重发 60 秒；邮箱 5 次 / 小时；IP 20 次 / 小时；超限 429 `RATE_LIMITED`。
@@ -581,7 +588,7 @@ WS /ws/v1/sessions/{session_id}/perception?ticket=...  # 感知通道：二进�
 | `session.start` | `{}` | 开始课堂；前置 `recording.ready` |
 | `session.resume` | `{last_seq, recording_state}` | 30 秒 grace 内重连；`recording_state=active/lost` |
 | `teacher.ask_class` | `{}` | 向全班提问，触发举手窗口；intent=answer |
-| `teacher.ask_student_question` | `{}` | 让学生提问，触发举手窗口；intent=student_question |
+| `teacher.ask_student_question` | `{}` | **2026-12-19 起已关闭**：返回错误 `FORBIDDEN`「虚拟学生自主提问功能已关闭」；原为让学生提问、触发举手窗口 intent=student_question |
 | `teacher.call_on` | `{student_id, hand_raise_id}` | 点名 |
 | `teacher.mark_answer` | `{answer_id, correctness}` | 对 / 错 / 不完整 |
 | `teacher.manage_student` | `{student_id, action}` | 提醒 / 管理纪律 |
@@ -686,12 +693,13 @@ WS /ws/v1/sessions/{session_id}/perception?ticket=...  # 感知通道：二进�
 - 无序号与重放；断线后前端重新拉取会话与消息。
 - 在线状态为进程内连接态，不持久化。
 
-## 7. Redis Streams 协议
+## 7. Kafka 评测队列协议
 
 ### 7.1 评测任务
 
-- Stream：`evaluation:jobs`；consumer group：`eval-workers`。
-- 消息字段：
+- Broker：Kafka（KRaft 单节点，`kafka:9092`，Compose 默认核心服务）；Java 为生产者，Python eval-worker 为消费者。
+- Topic：`evaluation.jobs`；死信 topic：`evaluation.dead`；consumer group：`eval-workers`；Compose `kafka-init` 预建 `evaluation.jobs` 与 `evaluation.dead`（dead 保留 30 天），未预建时 broker 自动创建。
+- 消息 key：`evaluation_id`（同一评测的重试落在同一分区）；value 为 UTF-8 JSON（snake_case）：
 
 ```json
 {
@@ -700,15 +708,18 @@ WS /ws/v1/sessions/{session_id}/perception?ticket=...  # 感知通道：二进�
   "source_type": "task_submission",
   "source_id": "uuid",
   "session_id": "uuid",
-  "attempt": 1
+  "attempt": 1,
+  "published_at": "2026-11-20T08:00:00Z"
 }
 ```
 
+- `attempt` 为整数（>=1）；死信 `evaluation.dead` 的 payload 在上述字段基础上增加 `reason`（无原因时为空字符串）。
 - 消息不携带全文；worker 通过 `/internal/evaluations/{id}/input/*` 拉取配置、录像 URL、文本 / 帧 / 事件分页。
-- Java 创建 `evaluations` + `evaluation_jobs` 后 `XADD`；`XADD` 失败时任务保持 `queued`，由调度器重投。
-- Python worker `XREADGROUP` → 处理 → 回调 Java → `XACK`。
-- 回调失败不 `XACK`，留在 pending；超过最大尝试次数写入 `evaluation:dead`，Java 标记 `failed`。
-- Stream 设置 `MAXLEN ~ 10000`；consumer 名 `worker-{hostname}-{pid}`。
+- Java 创建 `evaluations` + `evaluation_jobs` 提交后 produce；produce 失败时任务保持 `queued`，由调度器重投。
+- Python worker `getmany` 消费 → 处理 → 回调 Java → 手动 `commit` offset（`enable_auto_commit=false`）。
+- 回调失败不提交该 offset（提交位置停在失败消息处），由 Java `evaluation_jobs` 调度器按 15 / 60 / 180 秒退避与 10 分钟 stale 规则重投；超过最大尝试次数写入 `evaluation.dead`（Java 标记 `failed` / `partial`）。
+- 无效 JSON / 不满足 `JobMessage` 的消息直接丢弃并 commit；consumer 名 `worker-{hostname}-{pid}`（`client.id`）。
+- 默认 broker 保留 7 天；DLQ 用于排障，不自动重放。
 
 ### 7.2 结果回调
 
@@ -794,7 +805,7 @@ Idempotency-Key: {job_id}
 | `TASK_DELETED` | 409 | 任务已软删除 |
 | `TASK_VERSION_CONFLICT` | 409 | 任务并发编辑冲突 |
 | `TASK_CLOSED` | 422 | 任务已关闭 |
-| `TASK_NO_STUDENTS` | 422 | 课程无在课学生 |
+| `TASK_NO_STUDENTS` | 422 | 保留错误码（历史）；课程无在课学生现已允许发布，不再返回 |
 | `COURSE_ENDED` | 422 | 课程已结束，不能新建 / 发布任务 |
 | `INVALID_END_AT` | 422 | 结束时间早于当前时间或格式非法 |
 | `TASK_CONFIG_INVALID` | 422 | 任务配置不完整或字段非法 |
@@ -871,14 +882,23 @@ Idempotency-Key: {job_id}
 
 ### 8.4 幂等与并发
 
-- `Idempotency-Key`：创建 / 提交类接口；服务端按 key 缓存结果 24 小时。
+- **通用 REST 幂等键**（`IdempotencyFilter` + `ops.idempotency_records`，2026-12-19 实现）：
+  - 请求头 `Idempotency-Key`：可选，1—128 位 `[A-Za-z0-9._:-]`；非法返回 400 `VALIDATION_ERROR`。仅作用于 `/api/v1/**` 的 POST / PUT / PATCH / DELETE；GET / HEAD / OPTIONS、`multipart/form-data` 上传与 `/internal/**` 不拦截；未带该头的请求保持原行为。
+  - 作用域：已认证账号（JWT `sub` / 测试身份头 `X-Account-Id`），未登录为 `anonymous`；唯一键 `(scope, idempotency_key)`。
+  - 请求指纹：`SHA-256(method + path + 排序后的 query + 原始 body)`；同 key 不同指纹返回 409 `IDEMPOTENCY_CONFLICT`。
+  - 生命周期：首请求先写入 `in_progress` 预留；执行成功（2xx）后缓存状态码、`Content-Type`、响应体，TTL 24 小时（`app.idempotency.ttl`，可配）；重复请求原样重放并带响应头 `Idempotency-Replayed: true`。
+  - 冲突：同 key 且首请求仍在处理中返回 409 `IDEMPOTENCY_CONFLICT`；预留超过 5 分钟未完成（`app.idempotency.in-progress-timeout`）或已过期可被后续请求接管。
+  - 失败不缓存：非 2xx 响应或处理异常会释放预留并返回原结果，客户端可修正后使用同一 key 重试。
+  - 存储不可用返回 503 `SERVICE_UNAVAILABLE`。
 - 业务唯一键兜底：`submission_id`、`source_type + source_id`、`submission_id` 教师评分。
+- WebSocket 命令：`command_id` 幂等（M3 会话 actor 命令历史去重）；M9 消息：`client_message_id` 幂等。
 - 乐观锁：M7 教师评分 `version`，冲突 409；M5 编辑可选 `version`（P1）。
 - 批量保存按行返回结果，允许部分成功。
 
 ## 9. Nginx 配置要点
 
 - `/api/` → Java；`/ws/` → Java；Vue 静态资源由 Nginx 托管。
+- 静态资源实现（2026-12-19）：`nginx/Dockerfile` 多阶段构建 `npm ci && npm run build`，把 `frontend/dist` 复制到镜像 `/usr/share/nginx/html`；模板配置 `root`、`try_files $uri $uri/ /index.html` SPA fallback、`/assets/` 长缓存与 `/index.html` `no-cache`、gzip。开发模式仍由 Vite 提供前端（`scripts/dev.sh up` 默认）；打包模式 `scripts/dev.sh up --nginx`（gateway profile）访问 8081。
 - `auth_request` 只做认证；权限在 Java。
 - WebSocket：
 
@@ -910,7 +930,7 @@ location /ws/ {
   - 启动时扫描并记录 `ERROR` 日志，但不阻止启动；
   - 默认拒绝，漏配即 403；公开接口维护白名单。
 - WebSocket 事件表与 M3 必需事件对齐；增加事件必须同步文档与测试。
-- Redis Stream 字段版本化：`payload_version`，Python 与 Java 兼容旧版本。
+- Kafka 消息字段版本化：`payload_version`，Python 与 Java 兼容旧版本。
 
 ## 11. 开放问题
 

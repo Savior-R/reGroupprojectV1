@@ -591,16 +591,19 @@ onBeforeUnmount(() => {
 <style scoped>
 .replay-player {
   display: flex;
+  width: 100%;
   min-height: 0;
+  height: 100%;
   flex: 1;
   flex-direction: column;
   gap: 10px;
 }
 
 .replay-player__stage {
+  position: relative;
   display: flex;
-  min-height: 260px;
-  flex: 1;
+  min-height: 0;
+  flex: 1 1 auto;
   flex-direction: column;
   align-items: stretch;
   justify-content: stretch;

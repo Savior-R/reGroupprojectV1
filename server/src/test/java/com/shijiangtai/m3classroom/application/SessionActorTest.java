@@ -2,7 +2,6 @@ package com.shijiangtai.m3classroom.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.shijiangtai.m3classroom.application.port.ContentResponse;
 import com.shijiangtai.m3classroom.domain.classroom.ClassroomMacroState;
 import com.shijiangtai.m3classroom.domain.classroom.ClassroomStateMachine;
 import com.shijiangtai.m3classroom.domain.classroom.QaPhase;
@@ -349,28 +348,20 @@ class SessionActorTest {
     }
 
     @Test
-    void studentQuestionCallOnEntersDialogue() {
+    void askStudentQuestionIsDisabled() {
         ActorFixture fixture = freeFixture(FakeContentClient::new);
         fixture.actor().handle(ready("ready-1"));
         fixture.actor().handle(new SessionCommand.StartSession("start-1"));
-        fixture.actor().handle(new SessionCommand.AskStudentQuestion("ask-1"));
-        fixture.scheduler().advance(Duration.ofSeconds(3));
-        SessionEvent raise = eventsOfType(fixture, "student.hand_raised").get(0);
-        UUID studentId = (UUID) raise.payload().get("student_id");
 
-        assertThat(fixture.actor().handle(new SessionCommand.CallOn(
-                "call-1", studentId, (UUID) raise.payload().get("hand_raise_id"))).ok())
-                .isTrue();
+        var result = fixture.actor().handle(new SessionCommand.AskStudentQuestion("ask-1"));
 
-        assertThat(fixture.actor().snapshot().virtualStudents())
-                .filteredOn(view -> studentId.equals(view.get("virtual_student_id")))
-                .singleElement()
-                .satisfies(view -> assertThat(view.get("state")).isEqualTo("dialogue"));
-        assertThat(eventsOfType(fixture, "student.question")).hasSize(1);
-        assertThat(eventsOfType(fixture, "student.question").get(0).payload())
-                .containsKey("question_id");
-        assertThat(eventsOfType(fixture, "student.question").get(0).payload().get("turn"))
-                .isEqualTo(1);
+        assertThat(result.ok()).isFalse();
+        assertThat(result.errorCode()).isEqualTo(ErrorCode.FORBIDDEN);
+        assertThat(result.message()).contains("已关闭");
+        assertThat(fixture.classroom().macroState()).isEqualTo(ClassroomMacroState.LECTURING);
+        assertThat(fixture.scheduler().pendingTasks()).isZero();
+        assertThat(eventsOfType(fixture, "classroom.question_asked")).isEmpty();
+        assertThat(eventsOfType(fixture, "student.hand_raised")).isEmpty();
     }
 
     @Test
@@ -579,36 +570,6 @@ class SessionActorTest {
         assertThat(stateChanged.payload().get("reason")).isEqualTo("teacher_manage");
         assertThat(fixture.dynamics().find(VIRTUAL_STUDENT_1).behavior())
                 .isEqualTo(VirtualStudentBehavior.FOCUSED);
-    }
-
-    @Test
-    void callOnStudentQuestionGeneratesTextAndAppliesDynamics() {
-        FakeContentClient client = new FakeContentClient().withQuestionResponse(
-                new ContentResponse("老师，这句话怎么理解？", 0.9, "fake-model", "prompt-v1"));
-        ActorFixture fixture = freeFixture(() -> client);
-        fixture.actor().handle(ready("ready-1"));
-        fixture.actor().handle(new SessionCommand.StartSession("start-1"));
-        fixture.actor().handle(new SessionCommand.AskStudentQuestion("ask-1"));
-        fixture.scheduler().advance(Duration.ofSeconds(3));
-
-        SessionEvent raise = eventsOfType(fixture, "student.hand_raised").get(0);
-        UUID studentId = (UUID) raise.payload().get("student_id");
-        UUID handRaiseId = (UUID) raise.payload().get("hand_raise_id");
-        double attentionBefore = fixture.dynamics().find(studentId).attention();
-
-        var result = fixture.actor().handle(
-                new SessionCommand.CallOn("call-1", studentId, handRaiseId));
-
-        assertThat(result.ok()).isTrue();
-        assertThat(eventsOfType(fixture, "student.question")).hasSize(1);
-        assertThat(fixture.dynamics().find(studentId).attention())
-                .isGreaterThan(attentionBefore);
-        assertThat(client.questionRequests()).hasSize(1);
-        List<com.shijiangtai.m3classroom.domain.session.SessionText> texts =
-                fixture.textStore().bySession(fixture.session().id(), "student");
-        assertThat(texts).hasSize(1);
-        assertThat(texts.get(0).text()).isEqualTo("老师，这句话怎么理解？");
-        assertThat(texts.get(0).kind()).isEqualTo("question");
     }
 
     @Test

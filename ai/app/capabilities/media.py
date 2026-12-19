@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 import math
+import shutil
 import struct
+import subprocess
 import wave
 from typing import Iterable
 
@@ -41,7 +44,7 @@ class MediaCapability:
             # The URL is presigned; never log it.
             logger.warning("media_audio_download_failed cause=%s", type(exc).__name__)
             return None
-        return analyze_wav(response.content)
+        return await asyncio.to_thread(analyze_audio, response.content)
 
     async def select_keyframes(self, frames: Iterable[FrameItem]) -> list[FrameItem]:
         candidates = [
@@ -67,8 +70,15 @@ class MediaCapability:
         )
 
 
+def analyze_audio(data: bytes) -> AudioFeatures | None:
+    """Analyzes PCM WAV directly or decodes WebM/other containers with ffmpeg."""
+    if data[:4] == b"RIFF":
+        return analyze_wav(data)
+    return _decode_with_ffmpeg(data)
+
+
 def analyze_wav(data: bytes) -> AudioFeatures | None:
-    """Computes silence ratios from a PCM WAV file; other containers return None."""
+    """Computes silence ratios from a PCM WAV file; non-WAV input returns None."""
     try:
         with wave.open(io.BytesIO(data), "rb") as handle:
             if handle.getsampwidth() != 2:
@@ -78,11 +88,59 @@ def analyze_wav(data: bytes) -> AudioFeatures | None:
             raw = handle.readframes(handle.getnframes())
     except (wave.Error, EOFError, struct.error):
         return None
+    return _features_from_pcm(raw, sample_rate, channels)
 
+
+def _decode_with_ffmpeg(data: bytes) -> AudioFeatures | None:
+    executable = shutil.which("ffmpeg")
+    if not executable:
+        logger.warning("media_audio_decode_failed cause=ffmpeg_missing")
+        return None
+    if not data:
+        return None
+    try:
+        process = subprocess.run(
+            [
+                executable,
+                "-hide_banner",
+                "-loglevel", "error",
+                "-i", "pipe:0",
+                "-vn",
+                "-ac", "1",
+                "-ar", "16000",
+                "-f", "s16le",
+                "-acodec", "pcm_s16le",
+                "pipe:1",
+            ],
+            input=data,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=30,
+            check=False,
+        )
+    except Exception as exc:
+        logger.warning("media_audio_decode_failed cause=%s", type(exc).__name__)
+        return None
+    if process.returncode != 0 or not process.stdout:
+        logger.warning(
+            "media_audio_decode_failed cause=ffmpeg_exit_%s", process.returncode
+        )
+        return None
+    features = _features_from_pcm(process.stdout, 16000, 1)
+    if features is None:
+        logger.warning("media_audio_decode_failed cause=empty_pcm")
+    return features
+
+
+def _features_from_pcm(
+    raw: bytes, sample_rate: int, channels: int
+) -> AudioFeatures | None:
     if not raw or sample_rate <= 0 or channels <= 0:
         return None
-
-    samples = struct.unpack("<" + "h" * (len(raw) // 2), raw)
+    sample_count = len(raw) // 2
+    if sample_count <= 0:
+        return None
+    samples = struct.unpack("<" + "h" * sample_count, raw[: sample_count * 2])
     window_samples = max(1, int(sample_rate * WINDOW_MS / 1000)) * channels
     threshold = 32768 * (10 ** (SILENCE_DBFS / 20))
 

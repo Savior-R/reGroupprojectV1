@@ -16,8 +16,12 @@
 # 首次启动（或源码改动后重建镜像）
 ./scripts/dev.sh up --build
 
-# 日常启动（镜像已存在）
+# 日常启动（镜像已存在；前端使用 Vite 开发服务器）
 ./scripts/dev.sh up
+
+# 打包模式：构建 Vue 到 Nginx 镜像（静态资源 + /api /ws 网关），访问 http://localhost:8081
+./scripts/dev.sh up --nginx
+./scripts/dev.sh up --nginx --build    # 前端或 Nginx 配置改动后重新打包
 
 # 只看状态
 ./scripts/dev.sh status
@@ -36,6 +40,12 @@
 # 重建 demo 数据库（会清空 demo 数据）
 ./scripts/dev.sh reset-demo --yes
 
+# 数据库备份与 WAL 日志恢复（见 infra/backup/README.md）
+bash scripts/dev.sh backup              # 创建 pg_basebackup 基础备份
+bash scripts/dev.sh restore-time --time '2026-12-15 07:15:58.365609+00' --db shijiangtai_demo
+bash scripts/dev.sh verify-recovery     # 校验 --keep 保留的临时恢复实例
+bash scripts/dev.sh demo-recovery       # 演示：误删 → WAL 重放到事故前
+
 # 只启动前端（后端已在运行）
 ./scripts/dev.sh frontend
 
@@ -52,6 +62,46 @@
 ./scripts/seed-deep-search.sh          # 默认 10,000 条
 ./scripts/seed-deep-search.sh 100000   # 自定义条数
 ```
+
+## 启动 M10 搜索（三种模式）
+
+`dev.sh up` 支持通过选项叠加 M10 搜索服务；模式会保存到 `.run/search-mode`，后续 `status` /
+`logs` / `stop` / `down` 自动沿用；切换模式时会先停止旧模式容器。
+
+```bash
+# search-lite（单机推荐）：仅 ES，app 内定时全量重建索引（不启动 Connect / indexer；Kafka 为 M4 核心服务）
+bash scripts/dev.sh up --search-lite
+
+# search（完整 CDC）：ES + Kafka + Kafka Connect + Debezium + search-indexer
+bash scripts/dev.sh up --search
+
+# search-embedded：ES + 内嵌 Debezium indexer（无 Kafka / Connect）
+bash scripts/dev.sh up --search-embedded
+
+# 关闭搜索服务，回到核心栈
+bash scripts/dev.sh up --no-search
+
+# 查看当前模式 / 搜索容器
+bash scripts/dev.sh status
+bash scripts/dev.sh logs elasticsearch
+```
+
+- 单机内存紧张时可压低 ES 堆：
+  `M10_ES_JAVA_OPTS="-Xms512m -Xmx512m" bash scripts/dev.sh up --search-lite`
+- 三种模式互斥，不要同时启动 `search` 与 `search-embedded` / `search-lite`。Kafka 现为 M4 评测队列的默认核心服务，随栈启动；搜索三模式共享同一 Kafka。
+- 切换模式后首次启动可能需要重建 / 更新 `app`、`search-indexer` 等容器；ES 首次构建带 IK / 拼音插件镜像耗时较长。
+- 详细说明见 `infra/search/README.md`。
+
+## 前端打包到 Nginx（生产 / 验收）与 Vite 开发
+
+- 开发（默认）：`bash scripts/dev.sh up` 启动 Vite，访问 `http://localhost:5173`。
+- 打包：`bash scripts/dev.sh up --nginx`（首次自动构建 `shijiangtai-nginx:latest`；前端改动后加 `--build`）：
+  - `nginx/Dockerfile` 多阶段构建：`node:22-alpine` 执行 `npm ci && npm run build` → `nginx:1.27-alpine`；
+  - Nginx 托管 `/usr/share/nginx/html` 下的 Vue 构建产物（SPA history fallback、`/assets/` 长缓存、`/index.html` 不缓存）；
+  - 同一容器继续代理 `/api`（含 `auth_request`、限流、身份头清理）、`/ws`、`/actuator/health`，并拒绝 `/internal/`；
+  - 访问 `http://localhost:8081`；`NGINX_PORT` 可覆盖宿主机端口；
+  - 也可手动：`docker compose --profile gateway up -d --build nginx`。
+- 两种模式互斥：`up --nginx` 会停止 Vite；普通 `up` 会停止打包 Nginx 容器；`down` / `stop` / `restart` 同时覆盖 gateway profile。
 
 ## M10 搜索 demo 数据档位
 
@@ -87,7 +137,8 @@
 |---|---|
 | `student.a01` | 学生 |
 | `teacher.a1` | 教师 |
-| `admin.a` | 管理员 |
+| `admin.a` | 学校管理员 |
+| `sysadmin` | 系统管理员（数据库初始唯一账号） |
 
 ## 录制页必须用 localhost
 

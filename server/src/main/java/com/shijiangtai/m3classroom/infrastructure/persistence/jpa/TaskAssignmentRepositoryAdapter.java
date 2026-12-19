@@ -6,21 +6,43 @@ import com.shijiangtai.m3classroom.domain.task.TaskAssignmentRepository;
 import com.shijiangtai.shared.domain.AccountId;
 import com.shijiangtai.shared.domain.ClassId;
 import com.shijiangtai.shared.domain.TaskId;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
 public class TaskAssignmentRepositoryAdapter implements TaskAssignmentRepository {
     private final TaskAssignmentJpaRepository repository;
+    private final JdbcTemplate jdbc;
 
-    public TaskAssignmentRepositoryAdapter(TaskAssignmentJpaRepository repository) {
+    public TaskAssignmentRepositoryAdapter(
+            TaskAssignmentJpaRepository repository, JdbcTemplate jdbc) {
         this.repository = repository;
+        this.jdbc = jdbc;
     }
 
     @Override
     public void saveAll(List<TaskAssignment> assignments) {
         repository.saveAll(assignments.stream().map(this::toEntity).toList());
+    }
+
+    @Override
+    public boolean insertIfAbsent(TaskAssignment assignment) {
+        return jdbc.update("""
+                INSERT INTO m3_classroom.task_assignments
+                    (id, task_id, student_account_id, class_id_snapshot, assigned_at, status)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (task_id, student_account_id) DO NOTHING
+                """,
+                assignment.id(),
+                assignment.taskId().value(),
+                assignment.studentAccountId().value(),
+                assignment.classIdSnapshot() == null
+                        ? null : assignment.classIdSnapshot().value(),
+                Timestamp.from(assignment.assignedAt()),
+                assignment.status().wireValue()) > 0;
     }
 
     @Override

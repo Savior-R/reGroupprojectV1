@@ -100,6 +100,11 @@ describe('router', () => {
     expect(resolved.params.courseId).toBe('course-1')
   })
 
+  it('redirects the legacy /teacher/courses/:courseId/students path', () => {
+    const routes = router.getRoutes()
+    expect(routes.some((route) => route.path === '/teacher/courses/:courseId/students')).toBe(true)
+  })
+
   it('resolves the course-join path', () => {
     const resolved = router.resolve('/courses/course-1/join')
 
@@ -112,5 +117,20 @@ describe('router', () => {
 
     expect(resolved.name).toBe('student-course-results')
     expect(resolved.params.courseId).toBe('course-1')
+  })
+})
+describe('system admin routes', () => {
+  it('registers system dashboard and log routes with systemAdminOnly meta', () => {
+    const routes = router.getRoutes()
+    const dashboard = routes.find((route) => route.path === '/system/dashboard')
+    const logs = routes.find((route) => route.path === '/system/logs')
+
+    expect(dashboard?.name).toBe('system-dashboard')
+    expect(dashboard?.meta.systemAdminOnly).toBe(true)
+    expect(dashboard?.meta.layout).toBe('blank')
+    expect(logs?.name).toBe('system-logs')
+    expect(logs?.meta.systemAdminOnly).toBe(true)
+    expect(routes.some((route) => route.path === '/system/logs')).toBe(true)
+    expect(routes.some((route) => route.path === '/admin/logs')).toBe(true)
   })
 })

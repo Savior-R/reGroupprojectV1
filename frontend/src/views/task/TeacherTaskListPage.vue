@@ -420,7 +420,7 @@ onMounted(async () => {
               <button type="button" class="quick-link" @click="openCourseStats"><AppIcon name="chart" />课程统计</button>
               <router-link class="quick-link" to="/teacher/question-bank"><AppIcon name="message" />结构化题库</router-link>
               <router-link class="quick-link" to="/teacher/training/templates"><AppIcon name="layers" />训练模板</router-link>
-              <router-link class="quick-link" :to="`/teacher/courses/${courseId}/students`"><AppIcon name="users" />学生管理</router-link>
+              <router-link class="quick-link" :to="`/courses/${courseId}/students`"><AppIcon name="users" />学生管理</router-link>
             </div>
           </div>
         </section>

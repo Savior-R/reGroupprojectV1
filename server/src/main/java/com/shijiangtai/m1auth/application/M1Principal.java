@@ -36,6 +36,10 @@ public record M1Principal(
         return hasRole(AccountType.ADMIN);
     }
 
+    public boolean isSystemAdmin() {
+        return hasRole(AccountType.SYSTEM_ADMIN);
+    }
+
     public boolean isAdminWithoutSchool() {
         return isAdmin() && schoolId == null;
     }

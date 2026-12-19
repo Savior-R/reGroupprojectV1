@@ -88,7 +88,7 @@ class TaskPublishServiceTest {
     }
 
     @Test
-    void zeroStudentsFailsAndLeavesNoTask() {
+    void zeroStudentsPublishesTaskWithEmptyAssignments() {
         FakeCourseQueryPort empty = new FakeCourseQueryPort();
         empty.addCourse(com.shijiangtai.m3classroom.TestFixtures.course());
         TaskPublishService emptyService = publishService(empty);
@@ -96,12 +96,15 @@ class TaskPublishServiceTest {
                 tasks, assignments, empty, new TaskAccessPolicy(empty),
                 emptyService, new InMemorySessionRepository(), () -> NOW);
 
-        assertCode(() -> emptyApplication.create(
-                teacher(), freeCommandWithStudent(), upload()), ErrorCode.TASK_NO_STUDENTS);
+        TaskView view = emptyApplication.create(
+                teacher(), freeCommandWithStudent(), upload());
 
-        assertThat(tasks.findByCourse(COURSE)).isEmpty();
-        assertThat(assignments.findByTask(new TaskId(UUID.randomUUID()))).isEmpty();
-        assertThat(events.events()).isEmpty();
+        TaskId taskId = new TaskId(view.taskId());
+        assertThat(view.status()).isEqualTo("published");
+        assertThat(tasks.findById(taskId).orElseThrow().snapshot()).isNotNull();
+        assertThat(assignments.findByTask(taskId)).isEmpty();
+        assertThat(events.events()).hasSize(1);
+        assertThat(((TaskPublishedEvent) events.events().get(0)).assignedCount()).isZero();
     }
 
     @Test

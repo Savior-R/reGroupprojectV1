@@ -24,7 +24,12 @@ class WorkerSettings(BaseSettings):
         case_sensitive=False,
     )
 
-    redis_url: str = "redis://localhost:6379/0"
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_topic: str = "evaluation.jobs"
+    kafka_dead_topic: str = "evaluation.dead"
+    consumer_group: str = "eval-workers"
+    auto_offset_reset: str = "earliest"
+
     java_base_url: str = "http://localhost:8080"
     service_token: str = ""
 
@@ -39,15 +44,9 @@ class WorkerSettings(BaseSettings):
     worker_concurrency: int = 3
     llm_concurrency: int = 8
 
-    stream: str = "evaluation:jobs"
-    dead_stream: str = "evaluation:dead"
-    consumer_group: str = "eval-workers"
     consumer_name: str = ""
     batch_size: int = 10
     block_ms: int = 2000
-    reclaim_idle_ms: int = 600_000
-    reclaim_interval_ms: int = 60_000
-    max_deliveries: int = 3
 
     text_page_size: int = 500
     frame_page_size: int = 200

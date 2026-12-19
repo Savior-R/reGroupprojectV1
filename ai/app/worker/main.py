@@ -1,7 +1,7 @@
 """Entrypoint: ``python -m app.worker.main``.
 
 Runs as a separate process from the FastAPI web service. It has no database access and only
-talks to Redis and the Java internal API.
+talks to Kafka and the Java internal API.
 """
 
 from __future__ import annotations
@@ -98,12 +98,12 @@ async def main() -> int:
         return 2
 
     logger.info(
-        "eval_worker_starting model=%s mock=%s consumer=%s stream=%s "
+        "eval_worker_starting model=%s mock=%s consumer=%s topic=%s "
         "worker_concurrency=%s llm_concurrency=%s job_timeout_s=%s",
         model,
         settings.ai_mock,
         settings.consumer(),
-        settings.stream,
+        settings.kafka_topic,
         settings.worker_concurrency,
         settings.llm_concurrency,
         settings.job_timeout_s,

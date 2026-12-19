@@ -9,7 +9,7 @@
  * 必须用 roles，不能用 account_type。
  */
 
-export type Role = 'student' | 'teacher' | 'admin'
+export type Role = 'student' | 'teacher' | 'admin' | 'system_admin'
 
 export interface JwtClaims {
   sub: string
@@ -39,6 +39,10 @@ export function hasRole(claims: JwtClaims | null, role: Role): boolean {
 
 export function isAdmin(claims: JwtClaims | null): boolean {
   return hasRole(claims, 'admin')
+}
+
+export function isSystemAdmin(claims: JwtClaims | null): boolean {
+  return hasRole(claims, 'system_admin')
 }
 
 function base64UrlDecode(input: string): string {
@@ -72,12 +76,16 @@ export function decodeJwt(token: string | null): JwtClaims | null {
 
 /**
  * 登录后应落地的页面：
- * - 管理员区分是否已建校；
+ * - 系统管理员进数据大屏；
+ * - 学校管理员区分是否已建校；
  * - 教师进课程列表（课程是教师主线入口）；
  * - 学生进任务中心；
  * - 其他情况退回账号安全。
  */
 export function homeFor(claims: JwtClaims): string {
+  if (isSystemAdmin(claims)) {
+    return '/system/dashboard'
+  }
   if (isAdmin(claims)) {
     return claims.school_id ? '/admin/org' : '/admin/setup'
   }

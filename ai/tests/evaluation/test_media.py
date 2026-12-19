@@ -5,7 +5,7 @@ import math
 import struct
 import wave
 
-from app.capabilities.media import MediaCapability, analyze_wav
+from app.capabilities.media import MediaCapability, analyze_audio, analyze_wav
 from app.schemas.evaluation import FrameItem
 
 
@@ -36,6 +36,14 @@ def test_analyze_wav_reports_silence_ratios() -> None:
 
 def test_analyze_wav_rejects_non_wav_input() -> None:
     assert analyze_wav(b"not a wave file") is None
+
+
+def test_analyze_audio_accepts_wav_and_rejects_garbage() -> None:
+    wav = _wav(silent_seconds=0.4, tone_seconds=0.2)
+    features = analyze_audio(wav)
+    assert features is not None
+    assert features.pause_ratio == 0.67
+    assert analyze_audio(b"not a media file") is None
 
 
 async def test_audio_features_returns_none_without_url() -> None:

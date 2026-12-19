@@ -698,10 +698,6 @@ function askClass(): void {
   sendCommand('teacher.ask_class')
 }
 
-function askStudentQuestion(): void {
-  sendCommand('teacher.ask_student_question')
-}
-
 function callOn(): void {
   const student = selectedStudent.value
   if (!student) {
@@ -1006,7 +1002,6 @@ onBeforeUnmount(() => {
             :ending="ending"
             :recording-active="recordersActive"
             @ask-class="askClass"
-            @ask-student-question="askStudentQuestion"
             @call-on="callOn"
             @mark="mark"
             @remind="remind"

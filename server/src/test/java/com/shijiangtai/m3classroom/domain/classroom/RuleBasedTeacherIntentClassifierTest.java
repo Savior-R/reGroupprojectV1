@@ -37,6 +37,17 @@ class RuleBasedTeacherIntentClassifierTest {
     }
 
     @Test
+    void callOnRecognizesNaturalAnswerPhrases() {
+        for (String text : List.of("张三来回答", "张三回答一下", "张三回答我", "张三来答")) {
+            TeacherUtteranceIntent intent = classifier.classify(context(text));
+            assertThat(intent.has(TeacherIntent.CALL_ON)).as(text).isTrue();
+            assertThat(intent.studentName()).as(text).isEqualTo("张三");
+            assertThat(intent.confidenceOf(TeacherIntent.CALL_ON)).as(text)
+                    .isGreaterThanOrEqualTo(0.9);
+        }
+    }
+
+    @Test
     void askStudentQuestionCarriesStudentName() {
         TeacherUtteranceIntent intent =
                 classifier.classify(context("张三，光合作用需要什么条件？"));

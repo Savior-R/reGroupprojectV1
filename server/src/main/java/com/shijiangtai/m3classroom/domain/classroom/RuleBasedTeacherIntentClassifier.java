@@ -46,7 +46,9 @@ public final class RuleBasedTeacherIntentClassifier implements TeacherIntentClas
             "不对", "错误", "不完整", "再想想");
     private static final List<String> CALL_ON_PHRASES = List.of(
             "你来说", "你说", "你回答", "你来答", "你来说说", "你试试", "你来",
-            "请回答", "你讲", "你读", "你解释", "你来说一下");
+            "请回答", "你讲", "你读", "你解释", "你来说一下",
+            "来回答", "回答一下", "回答我", "来答", "来答一下", "来说说",
+            "来读", "来讲解");
     private static final List<String> QUESTION_WORDS = List.of(
             "吗", "呢", "什么", "为什么", "怎么", "怎样", "哪", "谁", "多少",
             "几", "是不是", "对不对", "有没有", "能不能", "可不可以", "是否");

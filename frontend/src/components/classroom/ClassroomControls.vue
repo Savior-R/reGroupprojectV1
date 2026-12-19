@@ -40,7 +40,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   askClass: []
-  askStudentQuestion: []
   callOn: []
   mark: [correctness: Correctness]
   remind: []
@@ -54,13 +53,14 @@ const baseDisabled = computed(
 )
 const inQa = computed(() => props.macroState === 'qa')
 const askDisabled = computed(() => baseDisabled.value || inQa.value)
-const callOnDisabled = computed(
-  () =>
-    baseDisabled.value ||
-    !props.selectedStudentId ||
-    !inQa.value ||
-    props.qaPhase !== 'waiting_hands',
-)
+const callOnDisabled = computed(() => {
+  if (baseDisabled.value || !props.selectedStudentId) {
+    return true
+  }
+  // While lecturing the teacher can directly ask the selected student; during QA only the
+  // waiting-hands phase accepts a call-on.
+  return inQa.value && props.qaPhase !== 'waiting_hands'
+})
 const remindDisabled = computed(() => baseDisabled.value || !props.selectedStudentId)
 const markDisabled = computed(() => baseDisabled.value || !props.answerId)
 const dialogueDisabled = computed(() => baseDisabled.value || !props.dialogueActive)
@@ -81,17 +81,9 @@ const endQaDisabled = computed(() => baseDisabled.value || !inQa.value)
       </button>
       <button
         type="button"
-        class="btn btn--secondary btn--sm"
-        data-testid="ask-student-question"
-        :disabled="askDisabled"
-        @click="emit('askStudentQuestion')"
-      >
-        <AppIcon name="hand" />让学生提问
-      </button>
-      <button
-        type="button"
         class="btn btn--ghost btn--sm"
         data-testid="call-on"
+        title="向已选同学提问，学生将直接回答"
         :disabled="callOnDisabled"
         @click="emit('callOn')"
       >

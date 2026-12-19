@@ -77,7 +77,7 @@ async def test_sub_scores_and_dimension_score_contract() -> None:
             assert 0 <= value <= 100
 
 
-async def test_missing_audio_makes_expression_missing_and_result_partial() -> None:
+async def test_missing_audio_keeps_expression_partial_without_audio_sub_scores() -> None:
     context = EvaluationContext(
         manifest=helpers.manifest(),
         texts=helpers.texts(),
@@ -90,7 +90,14 @@ async def test_missing_audio_makes_expression_missing_and_result_partial() -> No
 
     assert result.status == "partial"
     assert "AUDIO_MISSING" in result.partial_reasons
-    assert "expression" not in {item.dimension for item in result.dimensions}
+    expression = next(
+        item for item in result.dimensions if item.dimension == "expression"
+    )
+    assert "pause" not in expression.sub_scores
+    assert "volume" not in expression.sub_scores
+    assert "speech_rate" in expression.sub_scores
+    assert "filler" in expression.sub_scores
+    assert expression.confidence <= 0.6
 
 
 async def test_no_usable_input_fails_without_dimensions() -> None:

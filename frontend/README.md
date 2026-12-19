@@ -82,3 +82,16 @@ parameter is only honoured when no role is stored yet. Clear that key to switch 
 ## Build
 
 `npm run build` 已通过；完整 Vitest / E2E 结果在整合验收后统一补录。
+
+### 开发模式 vs Nginx 打包模式
+
+- **开发**（默认）：`./scripts/dev.sh up` 启动 Vite（`http://localhost:5173`），热更新与
+  `/api`、`/ws` 代理沿用 `vite.config.ts`。
+- **打包模式**：`./scripts/dev.sh up --nginx`（或 `--nginx --build` 重新构建）由
+  `nginx/Dockerfile` 多阶段构建：`node:22-alpine` 执行 `npm ci && npm run build`，
+  把 `dist/` 放进 `nginx:1.27-alpine` 镜像的 `/usr/share/nginx/html`，再由 Nginx
+  托管 SPA（history fallback）、`/assets/` 长缓存、`/api`、`/ws` 与 `auth_request` 鉴权；
+  访问 `http://localhost:8081`（`NGINX_PORT` 可覆盖）。
+- 也可以手动执行 `docker compose --profile gateway up -d --build nginx`；
+  打包模式使用 `gateway` profile，与 Vite 开发模式互斥（`dev.sh up --nginx` 会停止 Vite，
+  普通 `dev.sh up` 会停止 `nginx` 容器）。

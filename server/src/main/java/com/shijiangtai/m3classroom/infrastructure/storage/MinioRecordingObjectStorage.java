@@ -48,6 +48,7 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
     private final MinioProperties properties;
     private final MinioAsyncClient internalClient;
     private final MinioClient presignClient;
+    private final MinioClient internalPresignClient;
     private final AtomicBoolean bucketReady = new AtomicBoolean(false);
 
     public MinioRecordingObjectStorage(MinioProperties properties) {
@@ -60,6 +61,11 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
                 .build();
         this.presignClient = MinioClient.builder()
                 .endpoint(presignEndpoint(properties))
+                .region(region)
+                .credentials(properties.accessKey(), properties.secretKey())
+                .build();
+        this.internalPresignClient = MinioClient.builder()
+                .endpoint(properties.endpoint())
                 .region(region)
                 .credentials(properties.accessKey(), properties.secretKey())
                 .build();
@@ -132,9 +138,18 @@ public class MinioRecordingObjectStorage implements RecordingObjectStorage {
 
     @Override
     public String presignGet(String objectKey, Duration ttl) {
+        return presignGet(presignClient, objectKey, ttl);
+    }
+
+    @Override
+    public String presignInternalGet(String objectKey, Duration ttl) {
+        return presignGet(internalPresignClient, objectKey, ttl);
+    }
+
+    private String presignGet(MinioClient client, String objectKey, Duration ttl) {
         try {
             log.debug("minio_presign_get object_key={} ttl_s={}", objectKey, ttl.toSeconds());
-            return presignClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return client.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET)
                     .bucket(properties.bucket())
                     .object(objectKey)

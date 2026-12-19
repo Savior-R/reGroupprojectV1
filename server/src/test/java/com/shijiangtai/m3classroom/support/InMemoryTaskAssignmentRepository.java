@@ -20,6 +20,18 @@ public class InMemoryTaskAssignmentRepository implements TaskAssignmentRepositor
     }
 
     @Override
+    public boolean insertIfAbsent(TaskAssignment assignment) {
+        boolean exists = assignments.values().stream().anyMatch(existing ->
+                existing.taskId().equals(assignment.taskId())
+                        && existing.studentAccountId().equals(assignment.studentAccountId()));
+        if (exists) {
+            return false;
+        }
+        assignments.put(assignment.id(), assignment);
+        return true;
+    }
+
+    @Override
     public List<TaskAssignment> findByTask(TaskId taskId) {
         return assignments.values().stream()
                 .filter(assignment -> assignment.taskId().equals(taskId))

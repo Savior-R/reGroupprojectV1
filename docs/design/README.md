@@ -20,7 +20,7 @@ Client → Nginx（TLS / 静态资源 / auth_request）
 Java 业务（M1/M2/M3/M5/M6/M7）
   ├─ PostgreSQL（业务系统记录）
   ├─ MinIO（录像 / 关键帧）
-  ├─ Redis Streams（M4 评测任务）
+  ├─ Kafka（M4 评测任务 + M10 CDC）
   └─ Python AI 服务（LLM / OCR / ASR / Vision，无状态）
         └─ Python 评测 worker（M4，无状态）
 ```
@@ -54,7 +54,7 @@ Java 业务（M1/M2/M3/M5/M6/M7）
 | 编号 | 决策 | 当前建议 | 影响 |
 |---|---|---|---|
 | D1 | 架构形态 | 已确认：Nginx + `auth_request` 网关 + Java 业务（M1/M2/M3/M5/M6/M7，模块化单体）+ Python AI / 评测（无状态）；Java 持有业务状态，Python 只做 AI 与媒体处理 | 部署、事务、联调成本 |
-| D2 | 异步任务 | Redis Streams + consumer group + Python worker；Java 记录任务状态，Python 无状态执行 | M4 重试、M3 分析、可靠性 |
+| D2 | 异步任务 | Kafka + consumer group + Python worker；Java 记录任务状态，Python 无状态执行（2026-12-15 由 Redis Streams 迁移） | M4 重试、M3 分析、可靠性 |
 | D3 | 录制与存储 | Java 负责录制生命周期、元数据与保留期；MinIO 预签名上传 / 下载；Python 只读处理，不持有业务状态 | 三路录制、回放、保留期 |
 | D4 | 实时协议 | WebSocket 由 Java 持有；Python 只提供流式 ASR / LLM 的临时连接；控制 WS 断线 30 秒 grace + 重连快照；页面刷新 / 录制器丢失 / Java 重启不恢复 | 课堂状态机与评测时间基准 |
 | D5 | AI / OCR / ASR | 统一适配层；DeepSeek `deepseek-flash` 负责文本与关键帧视觉；阿里云 Paraformer 实时 ASR + Qwen-OCR；OCR / ASR 云服务可替换；限流、重试、成本上限 | M3 实时分析、M4 评测 |
@@ -87,6 +87,8 @@ Java 业务（M1/M2/M3/M5/M6/M7）
 | 16 | 日志与可观测 | trace_id 链路、Java / Python / 前端 / Nginx / Docker 日志配置、脱敏与轮转 | 00 / 02 / 15 | P1 |
 | 17 | M9 消息与通知 | 1:1 私聊、联系人 / 会话 / 消息 / 已读、通知中心、`/ws/v1/chat`、数据模型与前端 | M1 / M2 / 02 / 09 / 12 | P1 |
 | 18 | M10 全局搜索 | 导航搜索、结果页、权限范围、ES 索引、Debezium + Kafka + Kafka Connect 同步、IK / 拼音 / 同义词、高亮、`search_after` 深分页 | M1—M6 / 02 / 09 / 12 | P1（课程要求） |
+| 19 | 数据库备份与恢复 | WAL 归档、`pg_basebackup` 基础备份、时间点恢复（PITR）、校验与演示脚本 | 12 / 16 | P0（课程要求） |
+| 20 | 系统管理员与数据大屏 | 学校管理员 / 系统管理员拆分、初始系统管理员种子、日志中心迁移到 `/system/logs`、系统数据大屏 API 与前端大屏 | 02 / 03 / 09 / 12 / 16 | P0（课程要求） |
 
 > M3 已拆为 [05A 课堂状态机与 WebSocket](05A-M3-课堂状态机与WebSocket.md)、[05B 录制、上传与回放](05B-M3-录制上传与回放.md)、[05C 任务配置与结构化面试](05C-M3-任务配置与结构化面试.md) 三份子设计，避免单文档过大。
 

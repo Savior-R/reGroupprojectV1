@@ -188,7 +188,7 @@ public class EvaluationInputService {
             views.add(new EvaluationInputManifestView.RecordingView(
                     stream.id(),
                     stream.streamType(),
-                    objectStorage.presignGet(stream.objectKey(), PRESIGN_TTL),
+                    objectStorage.presignInternalGet(stream.objectKey(), PRESIGN_TTL),
                     stream.durationMs(),
                     stream.offsetMs(),
                     stream.mime()));

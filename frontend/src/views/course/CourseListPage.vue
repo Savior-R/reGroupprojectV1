@@ -438,7 +438,7 @@ onMounted(() => {
             :aria-selected="viewRole === role"
             @click="switchViewRole(role)"
           >
-            {{ { student: '学生', teacher: '教师', admin: '管理员' }[role] }}
+            {{ { student: '学生', teacher: '教师', admin: '学校管理员', system_admin: '系统管理员' }[role] }}
           </button>
         </div>
         <span class="role-bar__hint">同一个 <span class="mono">/courses</span> 路由的三种呈现；切换后顶部导航同步变化。</span>

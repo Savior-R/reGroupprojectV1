@@ -126,6 +126,10 @@ m1:
 # - allowed-services 是查询白名单，超出范围按 400 拒绝。
 # ============================================================================
 app:
+  # REST Idempotency-Key（02 §8.4）：成功响应缓存 24 小时；处理超时后可被重试接管
+  idempotency:
+    ttl: ${APP_IDEMPOTENCY_TTL:PT24H}
+    in-progress-timeout: ${APP_IDEMPOTENCY_IN_PROGRESS_TIMEOUT:PT5M}
   log-query:
     base-url: ${LOKI_URL:http://localhost:3100}
     timeout: ${LOG_QUERY_TIMEOUT:PT3S}
@@ -148,6 +152,18 @@ app:
       - ai
       - eval-worker
       - nginx
+
+# ============================================================================
+# M4 AI 评测队列（06 §5.1、02 §7）
+# - Kafka 默认核心服务；app 生产、Python eval-worker 消费；
+# - 消息只带 ID（JSON snake_case），worker 通过内部 HTTP 拉取输入。
+# ============================================================================
+m4:
+  eval:
+    kafka:
+      bootstrap-servers: ${M4_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+      jobs-topic: ${M4_KAFKA_JOBS_TOPIC:evaluation.jobs}
+      dead-topic: ${M4_KAFKA_DEAD_TOPIC:evaluation.dead}
 
 # ============================================================================
 # M10 全局搜索（18-M10-全局搜索）

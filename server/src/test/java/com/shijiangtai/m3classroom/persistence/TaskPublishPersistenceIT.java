@@ -7,11 +7,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.shijiangtai.m3classroom.application.TaskApplicationService;
+import com.shijiangtai.m3classroom.application.TaskAssignmentSyncService;
 import com.shijiangtai.m3classroom.application.command.CreateTaskCommand;
 import com.shijiangtai.m3classroom.application.command.MaterialUpload;
 import com.shijiangtai.m3classroom.application.command.VirtualStudentSpec;
 import com.shijiangtai.m3classroom.application.view.TaskView;
 import com.shijiangtai.m3classroom.domain.task.CourseInfo;
+import com.shijiangtai.m3classroom.domain.task.CourseStudentInfo;
 import com.shijiangtai.m3classroom.domain.task.QuestionConfig;
 import com.shijiangtai.m3classroom.domain.task.Task;
 import com.shijiangtai.m3classroom.domain.task.TaskAssignmentRepository;
@@ -48,6 +50,8 @@ class TaskPublishPersistenceIT extends PostgresIntegrationTest {
 
     @Autowired
     private TaskApplicationService applicationService;
+    @Autowired
+    private TaskAssignmentSyncService assignmentSyncService;
     @Autowired
     private TaskRepository taskRepository;
     @Autowired
@@ -88,7 +92,7 @@ class TaskPublishPersistenceIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void zeroStudentsRollsBackTaskAndAssignments() {
+    void zeroStudentsPublishesTaskWithEmptyAssignments() {
         UUID emptyCourseId = UUID.randomUUID();
         String emptyCourseName = "空课程-" + emptyCourseId;
         jdbc.update("""
@@ -99,12 +103,53 @@ class TaskPublishPersistenceIT extends PostgresIntegrationTest {
                 emptyCourseId, SCHOOL_ID, emptyCourseName, true,
                 Instant.parse("2027-06-30T00:00:00Z"), List.of(TEACHER_ID)));
 
-        assertCode(() -> applicationService.create(
-                TEACHER, freeCommand(new CourseId(emptyCourseId)), upload()),
-                ErrorCode.TASK_NO_STUDENTS);
+        TaskView view = applicationService.create(
+                TEACHER, freeCommand(new CourseId(emptyCourseId)), upload());
 
-        assertThat(taskRepository.findByCourse(new CourseId(emptyCourseId))).isEmpty();
-        assertThat(recorder.events()).isEmpty();
+        TaskId taskId = new TaskId(view.taskId());
+        assertThat(view.status()).isEqualTo("published");
+        assertThat(taskRepository.findById(taskId)).isPresent();
+        assertThat(assignmentRepository.findByTask(taskId)).isEmpty();
+        assertThat(recorder.events()).hasSize(1);
+        assertThat(recorder.events().get(0).assignedCount()).isZero();
+        deleteTaskAndCourse(taskId, emptyCourseId);
+    }
+
+    @Test
+    void lateJoiningStudentReceivesPublishedTaskAssignment() {
+        UUID lateCourseId = UUID.randomUUID();
+        String courseName = "后加入学生课程-" + lateCourseId;
+        jdbc.update("""
+                insert into m2_course.courses (id, school_id, name, created_by)
+                values (?, ?, ?, ?) on conflict do nothing
+                """, lateCourseId, SCHOOL_ID, courseName, TEACHER_ID);
+        CourseId courseId = new CourseId(lateCourseId);
+        courseQueryPort.addCourse(new CourseInfo(
+                lateCourseId, SCHOOL_ID, courseName, true,
+                Instant.parse("2027-06-30T00:00:00Z"), List.of(TEACHER_ID)));
+
+        TaskView view = applicationService.create(
+                TEACHER, freeCommand(courseId), upload());
+        TaskId taskId = new TaskId(view.taskId());
+        assertThat(assignmentRepository.findByTask(taskId)).isEmpty();
+
+        UUID studentId = UUID.fromString("00000000-0000-0000-0000-000000000020");
+        UUID classId = UUID.fromString("00000000-0000-0000-0000-000000000200");
+        courseQueryPort.addStudent(courseId, new CourseStudentInfo(studentId, classId));
+
+        int created = assignmentSyncService.syncPublishedTasksToStudents(
+                courseId, List.of(new AccountId(studentId)));
+
+        assertThat(created).isEqualTo(1);
+        assertThat(assignmentRepository.findByTask(taskId))
+                .singleElement()
+                .satisfies(assignment -> {
+                    assertThat(assignment.studentAccountId().value()).isEqualTo(studentId);
+                    assertThat(assignment.classIdSnapshot().value()).isEqualTo(classId);
+                });
+        assertThat(assignmentSyncService.syncPublishedTasksToStudents(
+                courseId, List.of(new AccountId(studentId)))).isZero();
+        deleteTaskAndCourse(taskId, lateCourseId);
     }
 
     @Test
@@ -144,6 +189,13 @@ class TaskPublishPersistenceIT extends PostgresIntegrationTest {
                 null, "林小雨", "avatar-01", "性格外向",
                 new BigDecimal("0.60"), new BigDecimal("0.50"), new BigDecimal("0.70"),
                 new BigDecimal("0.50"), new BigDecimal("0.40"), 1, 1);
+    }
+
+    private void deleteTaskAndCourse(TaskId taskId, UUID courseId) {
+        jdbc.update("DELETE FROM m3_classroom.task_assignments WHERE task_id = ?", taskId.value());
+        jdbc.update("DELETE FROM m3_classroom.virtual_students WHERE task_id = ?", taskId.value());
+        jdbc.update("DELETE FROM m3_classroom.tasks WHERE id = ?", taskId.value());
+        jdbc.update("DELETE FROM m2_course.courses WHERE id = ?", courseId);
     }
 
     private void assertCode(Runnable action, ErrorCode expected) {

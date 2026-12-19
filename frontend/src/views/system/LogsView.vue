@@ -10,7 +10,7 @@ import type { LogEntryView, LogLevel } from '../../api/logs'
 import { countNewEntries, entryKey, mergeEntries } from './logsMerge'
 
 /**
- * 日志中心（16 §11 /admin/logs，仅管理员）：
+ * 日志中心（16 §11 /system/logs，仅系统管理员）：
  * 服务 / 级别 / trace_id / 关键字 / 时间筛选，5 秒轮询，行详情与时间游标加载更早。
  */
 
@@ -199,7 +199,7 @@ onUnmounted(() => {
   <div class="page">
     <header class="page-head">
       <div class="page-head__main">
-        <p class="eyebrow">ADMIN / 可观测性</p>
+        <p class="eyebrow">SYSTEM / 可观测性</p>
         <h1 class="page-title">日志中心</h1>
         <p class="page-lead">统一查看 Java、Python、Nginx 与基础设施容器日志，按服务、级别、trace_id 快速定位。</p>
       </div>

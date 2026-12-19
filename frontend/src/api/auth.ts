@@ -104,7 +104,7 @@ authClient.interceptors.response.use(
 
 // --------------------------------------------------------------------- 类型
 
-export type AccountType = 'student' | 'teacher' | 'admin'
+export type AccountType = 'student' | 'teacher' | 'admin' | 'system_admin'
 
 export interface MajorView {
   id: string

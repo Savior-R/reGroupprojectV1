@@ -1,6 +1,6 @@
 """Cross-language contract fixtures for the Java ↔ Python boundary (06 §5.1, §9.3).
 
-The JSON files are copied field-for-field from the Java DTOs (snake_case, Redis string
+The JSON files are copied field-for-field from the Java DTOs (snake_case, Kafka JSON
 fields, ISO-8601 instants). These tests fail as soon as either side renames a field or changes
 a nested shape.
 """
@@ -22,7 +22,7 @@ from app.schemas.evaluation import (
     Manifest,
     TextItem,
 )
-from app.worker.consumer import _decode
+from app.worker.consumer import _parse_message
 from app.worker.input_client import EvaluationInputClient
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "contract"
@@ -176,7 +176,7 @@ async def test_input_client_reads_fixtures_through_cursor_paging() -> None:
     assert [event.seq for event in events] == [1, 2, 3]
 
 
-def test_redis_queue_fixture_parses_as_a_worker_job_message() -> None:
+def test_kafka_queue_fixture_parses_as_a_worker_job_message() -> None:
     payload = _load("queue_message.json")
     assert set(payload) == {
         "job_id",
@@ -187,14 +187,12 @@ def test_redis_queue_fixture_parses_as_a_worker_job_message() -> None:
         "attempt",
         "published_at",
     }
-    assert isinstance(payload["attempt"], str)  # Java writes every hash field as a string
+    assert isinstance(payload["attempt"], int)  # Kafka JSON value keeps attempt as a number
 
     message = JobMessage.model_validate(payload)
-    # Redis may hand the worker bytes instead of str; _decode normalizes before validation.
-    decoded = _decode(
-        {key.encode(): str(value).encode() for key, value in payload.items()}
-    )
-    assert JobMessage.model_validate(decoded) == message
+    # Kafka delivers bytes; _parse_message normalizes before validation.
+    decoded = _parse_message(json.dumps(payload).encode())
+    assert decoded == message
     assert message.attempt == 2
 
 

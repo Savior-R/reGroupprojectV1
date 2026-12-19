@@ -42,7 +42,7 @@ const STATE_LABELS: Record<VirtualStudentState, string> = {
 }
 
 const HAND_RAISE_REASON_LABELS: Record<string, string> = {
-  question: '想问问题',
+  question: '举手回答',
 }
 
 const AVATAR_TONES = ['avatar--cinnabar', 'avatar--gold', 'avatar--blue']

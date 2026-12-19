@@ -74,8 +74,6 @@ function onVolume(event: Event): void {
       @input="onSeek"
     >
 
-    <span class="spacer"></span>
-
     <label class="replay-controls__field">
       <select
         class="player__speed replay-controls__select"
@@ -90,7 +88,7 @@ function onVolume(event: Event): void {
       </select>
     </label>
 
-    <label class="icon-btn replay-controls__volume-field" aria-label="音量">
+    <label class="replay-controls__volume-field" aria-label="音量">
       <AppIcon name="volume" />
       <input
         class="replay-controls__volume"
@@ -120,6 +118,7 @@ function onVolume(event: Event): void {
 <style scoped>
 .replay-controls {
   display: flex;
+  width: 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
@@ -127,6 +126,7 @@ function onVolume(event: Event): void {
 }
 
 .replay-controls__play {
+  flex: none;
   gap: 5px;
 }
 
@@ -136,16 +136,42 @@ function onVolume(event: Event): void {
 }
 
 .replay-controls__seek {
-  min-width: 100px;
-  flex: 1;
+  flex: 1 1 200px;
+  width: 100%;
+  min-width: 160px;
+  height: 20px;
+  margin: 0;
   accent-color: var(--stage-amber);
+  cursor: pointer;
 }
 
-.replay-controls__field,
-.replay-controls__volume-field {
+.replay-controls .player__time {
+  flex: none;
+  white-space: nowrap;
+}
+
+.replay-controls__field {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 5px;
+}
+
+.replay-controls__volume-field {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  color: var(--stage-muted);
+}
+
+.replay-controls__volume-field [data-icon] > svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--stage-muted);
 }
 
 .replay-controls__select {
@@ -159,8 +185,11 @@ function onVolume(event: Event): void {
 }
 
 .replay-controls__volume {
-  width: 70px;
+  width: 76px;
+  flex: none;
+  margin: 0;
   accent-color: var(--stage-amber);
+  cursor: pointer;
 }
 
 .replay-controls__fullscreen {

@@ -54,7 +54,7 @@ export function toSearchParams(params: LogQueryParams): URLSearchParams {
 }
 
 export async function queryLogs(params: LogQueryParams): Promise<LogQueryResult> {
-  const { data } = await authClient.get<LogQueryResult>('/admin/logs', {
+  const { data } = await authClient.get<LogQueryResult>('/system/logs', {
     params: toSearchParams(params),
   })
   return data

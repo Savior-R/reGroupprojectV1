@@ -10,16 +10,16 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-class AdminLogControllerTest {
+class SystemLogControllerTest {
 
     private final MockMvc mockMvc = MockMvcBuilders
-            .standaloneSetup(new AdminLogController(mock(LogQueryService.class)))
+            .standaloneSetup(new SystemLogController(mock(LogQueryService.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .build();
 
     @Test
     void nonNumericLimitReturnsBadRequest() throws Exception {
-        mockMvc.perform(get("/api/v1/admin/logs").param("limit", "abc"))
+        mockMvc.perform(get("/api/v1/system/logs").param("limit", "abc"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_ARGUMENT"));
     }

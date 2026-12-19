@@ -15,6 +15,7 @@ import com.shijiangtai.m2course.application.view.CourseTeacherView;
 import com.shijiangtai.m2course.domain.Course;
 import com.shijiangtai.m2course.domain.CoursePolicy;
 import com.shijiangtai.m2course.domain.CourseStudent;
+import com.shijiangtai.m2course.domain.CourseStudentsJoinedEvent;
 import com.shijiangtai.m2course.domain.CourseTeacher;
 import com.shijiangtai.m2course.domain.CourseTeacherRemovedEvent;
 import com.shijiangtai.m2course.domain.JoinMethod;
@@ -191,13 +192,19 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         int success = 0;
         int skipped = 0;
         List<BatchAddStudentsResult.Failure> errors = new ArrayList<>();
+        List<AccountId> added = new ArrayList<>();
         for (StudentSnapshot student : students) {
             if (memberRepository.hasActiveStudent(courseId, student.id())) {
                 skipped++;
                 continue;
             }
             memberRepository.addStudent(courseId, student.id(), method, now);
+            added.add(student.id());
             success++;
+        }
+        if (!added.isEmpty()) {
+            eventPublisher.publishAfterCommit(
+                    new CourseStudentsJoinedEvent(course.id(), added));
         }
         log.info("课程学生批量导入完成 course_id={} class_id={} total={} added={} skipped={}",
                 course.id().value(), classId.value(), students.size(), success, skipped);
@@ -229,6 +236,8 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
         } catch (DataIntegrityViolationException exception) {
             throw new DomainException(ErrorCode.ALREADY_JOINED, "该学生已在课程中");
         }
+        eventPublisher.publishAfterCommit(
+                new CourseStudentsJoinedEvent(course.id(), List.of(studentId)));
         log.info("课程学生新增成功 course_id={} student_id={} method={} operator_account_id={}",
                 course.id().value(), studentId.value(), method, user.accountId().value());
     }
@@ -266,6 +275,8 @@ public class CourseMembershipServiceImpl implements CourseMembershipService {
             // 并发加入绕过预检时由部分唯一索引兜底转为 409。
             throw new DomainException(ErrorCode.ALREADY_JOINED, "已加入该课程");
         }
+        eventPublisher.publishAfterCommit(
+                new CourseStudentsJoinedEvent(course.id(), List.of(user.accountId())));
         log.info("课程加入成功 course_id={} account_id={}",
                 course.id().value(), user.accountId().value());
     }

@@ -25,8 +25,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+/** 日志中心（20 §2、16 §11）：仅系统管理员可查询 /api/v1/system/logs。 */
 @AutoConfigureMockMvc
-class AdminLogIT extends PostgresIntegrationTest {
+class SystemLogIT extends PostgresIntegrationTest {
 
     private static final String PASSWORD = "Passw0rd!";
 
@@ -37,7 +38,7 @@ class AdminLogIT extends PostgresIntegrationTest {
     private LokiQueryPort loki;
 
     @Test
-    void adminCanQueryLogsWithSnakeCaseFields() throws Exception {
+    void systemAdminCanQueryLogsWithSnakeCaseFields() throws Exception {
         when(loki.queryRange(anyString(), any(), any(), anyInt(), anyBoolean())).thenReturn(List.of(
                 new LokiQueryPort.LokiEntry(
                         Instant.parse("2026-12-14T09:59:00Z"), "app", "stdout",
@@ -45,9 +46,9 @@ class AdminLogIT extends PostgresIntegrationTest {
                 new LokiQueryPort.LokiEntry(
                         Instant.parse("2026-12-14T10:00:00Z"), "app", "stdout",
                         "2026-12-14 10:00:00.000 INFO [t] [trace_id=abc123] http_request status=200")));
-        String token = register("admin", unique("日志管理员"));
+        String token = loginSysadmin();
 
-        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/system/logs").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.entries[0].service").value("app"))
                 .andExpect(jsonPath("$.entries[0].level").value("INFO"))
@@ -58,26 +59,38 @@ class AdminLogIT extends PostgresIntegrationTest {
     }
 
     @Test
-    void teacherAndStudentAreForbidden() throws Exception {
-        String teacher = register("teacher", unique("日志教师"));
-        String student = register("student", unique("日志学生"));
+    void schoolAdminTeacherAndStudentAreForbidden() throws Exception {
+        String admin = register("admin");
+        String teacher = register("teacher");
+        String student = register("student");
 
-        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + teacher))
+        for (String token : List.of(admin, teacher, student)) {
+            mockMvc.perform(get("/api/v1/system/logs").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
+    void oldAdminLogsPathIsForbidden() throws Exception {
+        String token = loginSysadmin();
+        String admin = register("admin");
+
+        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + admin))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + student))
+        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void unauthenticatedIsRejected() throws Exception {
-        mockMvc.perform(get("/api/v1/admin/logs")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/system/logs")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void invalidServiceReturnsBadRequest() throws Exception {
-        String token = register("admin", unique("日志参数"));
+        String token = loginSysadmin();
 
-        mockMvc.perform(get("/api/v1/admin/logs")
+        mockMvc.perform(get("/api/v1/system/logs")
                         .param("service", "evil")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest())
@@ -88,9 +101,9 @@ class AdminLogIT extends PostgresIntegrationTest {
     void lokiFailureMapsToServiceUnavailable() throws Exception {
         when(loki.queryRange(anyString(), any(), any(), anyInt(), anyBoolean()))
                 .thenThrow(new DomainException(ErrorCode.LOG_STORE_UNAVAILABLE, "日志服务暂不可用"));
-        String token = register("admin", unique("日志故障"));
+        String token = loginSysadmin();
 
-        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/system/logs").header("Authorization", "Bearer " + token))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("LOG_STORE_UNAVAILABLE"));
     }
@@ -99,18 +112,26 @@ class AdminLogIT extends PostgresIntegrationTest {
     void badLokiResponseMapsToBadGateway() throws Exception {
         when(loki.queryRange(anyString(), any(), any(), anyInt(), anyBoolean()))
                 .thenThrow(new DomainException(ErrorCode.LOG_STORE_BAD_RESPONSE, "日志服务返回异常"));
-        String token = register("admin", unique("日志解析"));
+        String token = loginSysadmin();
 
-        mockMvc.perform(get("/api/v1/admin/logs").header("Authorization", "Bearer " + token))
+        mockMvc.perform(get("/api/v1/system/logs").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value("LOG_STORE_BAD_RESPONSE"));
     }
 
-    private static String unique(String prefix) {
-        return prefix + UUID.randomUUID().toString().substring(0, 6);
+    private String loginSysadmin() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"sysadmin","password":"Demo1234!"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn();
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.token");
     }
 
-    private String register(String type, String username) throws Exception {
+    private String register(String type) throws Exception {
+        String username = "日志" + type + UUID.randomUUID().toString().substring(0, 6);
         String body = switch (type) {
             case "student" -> """
                     {"account_type":"student","username":"%s","password":"%s",

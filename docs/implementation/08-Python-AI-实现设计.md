@@ -59,8 +59,8 @@ ai/
 | `OCRGateway` / `ASRGateway` / `VisionGateway` | capabilities | 能力封装 |
 | `ClassroomContentCapability` | capabilities | 学生问题 / 回答 / 分类 |
 | `EvaluationCapability` | capabilities | 维度 prompt / 并行 / 建议 |
-| `MediaCapability` | capabilities | 音频特征 / 关键帧 |
-| `EvalWorker` | worker | Redis Streams 消费 |
+| `MediaCapability` | capabilities | 音频特征 / 关键帧；音频流通过内部 MinIO 预签名 URL 下载，ffmpeg 解码为 16 kHz 单声道 PCM 后计算 RMS（WAV 直接解析） |
+| `EvalWorker` | worker | Kafka 消费（`evaluation.jobs`，手动 commit） |
 | `EvaluationInputClient` | worker | 拉 manifest / 分页输入 |
 | `ResultCallback` | worker | start / result / fail |
 | `PromptRegistry` | prompts | 版本化模板 |
@@ -137,13 +137,13 @@ POST /internal/v1/classroom/question
 
 ```mermaid
 sequenceDiagram
-  participant Q as Redis Streams
+  participant Q as Kafka
   participant W as EvalWorker
   participant J as Java Input API
   participant E as EvaluationCapability
   participant P as Providers
   participant C as ResultCallback
-  Q->>W: XREADGROUP
+  Q->>W: poll evaluation.jobs
   W->>C: POST /start
   W->>J: GET manifest / texts / frames / events
   W->>E: evaluate(context, config)
@@ -152,11 +152,11 @@ sequenceDiagram
   E-->>W: EvaluationResult
   W->>C: POST /result
   C-->>W: 200
-  W->>Q: XACK
+  W->>Q: commit offset
 ```
 
 - worker 不写 DB；不计算总分 / 最终状态。
-- `(job_id, attempt)` 由 Java 幂等；回调失败不 XACK。
+- `(job_id, attempt)` 由 Java 幂等；回调失败不提交 offset。
 - 单 worker 并发 3；全局 LLM 并发 8；整份 90s。
 
 ### 4.4 维度评测
@@ -197,7 +197,7 @@ ResultCallback.fail(job_id, attempt, error)
 - `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL`
 - `OCR_PROVIDER` / `OCR_API_KEY` / `OCR_ENDPOINT`
 - `ASR_PROVIDER` / `ASR_API_KEY` / `ASR_ENDPOINT`
-- `REDIS_URL`、`JAVA_BASE_URL`、`SERVICE_TOKEN`
+- `KAFKA_BOOTSTRAP_SERVERS`、`KAFKA_TOPIC`、`CONSUMER_GROUP`、`JAVA_BASE_URL`、`SERVICE_TOKEN`
 - `AI_MOCK=true`、`MAX_CONCURRENCY`、`LLM_TIMEOUT_S`
 - 不配置 `DATABASE_URL`；不连业务库。
 - 日志脱敏：不打印密钥、全文、预签名 URL。
@@ -207,5 +207,5 @@ ResultCallback.fail(job_id, attempt, error)
 - Provider contract：mock HTTP / 超时 / 429 / 非法 JSON。
 - Capability：schema 校验 / 重试 / token / prompt 版本。
 - Evaluation fixture：free / scenario / interview / partial / failed。
-- Worker：XREADGROUP / start / result / fail / XACK / 重试。
+- Worker：Kafka poll / start / result / fail / commit offset / 重试。
 - 不在 CI 调真实厂商；staging 手工抽检。

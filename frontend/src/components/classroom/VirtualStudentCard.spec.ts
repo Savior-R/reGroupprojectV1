@@ -40,7 +40,8 @@ describe('VirtualStudentCard', () => {
 
     expect(wrapper.text()).toContain('小明')
     expect(wrapper.text()).toContain('举手')
-    expect(wrapper.text()).toContain('想问问题')
+    expect(wrapper.text()).toContain('举手回答')
+    expect(wrapper.text()).not.toContain('想问问题')
 
     const html = wrapper.html()
     for (const leaked of ['好胜', '敏感', '喜欢被表扬', '0.91', '0.77', '0.63', '0.8', '0.2']) {
@@ -83,7 +84,6 @@ describe('VirtualStudentCard', () => {
 describe('ClassroomControls', () => {
   const ALL_CONTROLS = [
     'ask-class',
-    'ask-student-question',
     'call-on',
     'mark-correct',
     'mark-partial',
@@ -114,7 +114,6 @@ describe('ClassroomControls', () => {
 
     for (const testId of [
       'ask-class',
-      'ask-student-question',
       'mark-correct',
       'mark-partial',
       'mark-wrong',
@@ -123,8 +122,8 @@ describe('ClassroomControls', () => {
     ]) {
       expect(isDisabled(wrapper, testId)).toBe(false)
     }
-    // Call-on/end-QA require the QA macro state; dialogue requires a dialogue.
-    expect(isDisabled(wrapper, 'call-on')).toBe(true)
+    // Lecturing can directly ask the selected student; end-QA/dialogue still need QA/dialogue.
+    expect(isDisabled(wrapper, 'call-on')).toBe(false)
     expect(isDisabled(wrapper, 'end-qa')).toBe(true)
     expect(isDisabled(wrapper, 'end-dialogue')).toBe(true)
 
@@ -134,7 +133,6 @@ describe('ClassroomControls', () => {
       dialogueActive: true,
     })
     expect(isDisabled(wrapper, 'ask-class')).toBe(true)
-    expect(isDisabled(wrapper, 'ask-student-question')).toBe(true)
     expect(isDisabled(wrapper, 'call-on')).toBe(false)
     expect(isDisabled(wrapper, 'end-qa')).toBe(false)
     expect(isDisabled(wrapper, 'end-dialogue')).toBe(false)
@@ -162,7 +160,7 @@ describe('ClassroomControls', () => {
 
     const lecturing: Array<[string, string]> = [
       ['ask-class', 'askClass'],
-      ['ask-student-question', 'askStudentQuestion'],
+      ['call-on', 'callOn'],
       ['mark-correct', 'mark'],
       ['mark-partial', 'mark'],
       ['mark-wrong', 'mark'],
@@ -189,6 +187,13 @@ describe('ClassroomControls', () => {
     }
 
     expect(wrapper.emitted('mark')).toEqual([['correct'], ['partial'], ['wrong']])
+  })
+
+  it('does not render the disabled virtual-student question action', () => {
+    const wrapper = mount(ClassroomControls, { props: { status: 'in_progress' } })
+
+    expect(wrapper.find('[data-testid="ask-student-question"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('让学生提问')
   })
 
   it('disables every control after a recording failure', () => {

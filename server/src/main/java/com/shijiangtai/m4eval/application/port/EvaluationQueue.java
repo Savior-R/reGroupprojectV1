@@ -3,7 +3,7 @@ package com.shijiangtai.m4eval.application.port;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Redis Streams producer (06 §5.1). Failures leave the job {@code queued} for the scheduler. */
+/** Kafka producer (06 §5.1). Failures leave the job {@code queued} for the scheduler. */
 public interface EvaluationQueue {
 
     void publish(EvaluationDispatchMessage message);

@@ -3,7 +3,7 @@
 #     -f scripts/compose.search-lite.yml --profile search-lite up -d
 #
 # 只启动 Elasticsearch；同步由 app 内的 SearchRebuildScheduler 定时全量重建，
-# 不启动 Kafka / Kafka Connect / Debezium / 独立 search-indexer 容器。
+# 不启动 Kafka Connect / Debezium / 独立 search-indexer 容器（Kafka 现为 M4 核心服务，随栈启动）。
 # 原 CDC 链路仍通过 `--profile search` 使用，两个 profile 不要同时启动。
 services:
   app:

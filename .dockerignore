@@ -1,0 +1,26 @@
+# 仅 nginx/Dockerfile 使用根上下文构建（frontend 打包进 nginx 镜像）。
+# 排除大目录、构建产物与本地密钥，避免把 1GB+ 数据卷 / node_modules 发给 Docker。
+.git
+.idea
+.run
+.superpowers
+backups
+docs
+infra
+perf
+scripts
+server
+ai
+node_modules
+**/node_modules
+**/__pycache__
+**/.env
+**/.env.*
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+frontend/e2e
+*.md
+DESIGN.md
+CLAUDE.md
+docker-compose*.yml

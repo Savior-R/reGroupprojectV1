@@ -29,16 +29,40 @@ services:
     depends_on:
       loki: { condition: service_started }
 
+  # WAL 归档目录初始化：宿主机 ./backups/pg-wal 首次由 Docker 创建时可能是
+  # root:root 0755，postgres 容器（uid 999）无法写入 archive_command 目标。
+  # 一次性容器先创建并放开写权限，再启动 postgres。
+  postgres-wal-init:
+    image: postgres:18-alpine
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["mkdir -p /wal-archive /base-backups && chmod 0777 /wal-archive /base-backups"]
+    logging: *default-logging
+    volumes:
+      - ./backups/pg-wal:/wal-archive
+      - ./backups/base:/base-backups
+
   postgres:
     image: postgres:18-alpine
     # 开机 / Docker Desktop 重启后自动拉起；数据在命名卷 postgres-data 中
     restart: unless-stopped
     logging: *default-logging
+    depends_on:
+      postgres-wal-init:
+        condition: service_completed_successfully
     # M10：Debezium 逻辑复制需要 logical WAL；另外两个参数给复制槽 / 发送进程留余量。
+    # 日志恢复（19 数据库备份与恢复）：开启 WAL 归档到独立目录 ./backups/pg-wal，
+    # 用于基础备份 + 时间点恢复（PITR）；archive_timeout 让未写满的 WAL 段也能尽快归档。
     command:
       - "postgres"
       - "-c"
       - "wal_level=logical"
+      - "-c"
+      - "archive_mode=on"
+      - "-c"
+      - "archive_timeout=60s"
+      - "-c"
+      - "archive_command=test ! -f /var/lib/postgresql/wal-archive/%f && cp %p /var/lib/postgresql/wal-archive/%f"
       - "-c"
       - "max_replication_slots=4"
       - "-c"
@@ -57,6 +81,11 @@ services:
     ports: ["5432:5432"]
     volumes:
       - postgres-data:/var/lib/postgresql
+      # WAL 归档目录独立于 postgres-data 卷，数据卷损坏时仍可用于恢复。
+      - ./backups/pg-wal:/var/lib/postgresql/wal-archive
+      # 基础备份输出目录（pg_basebackup 通过容器内本地 socket 执行，
+      # 默认 pg_hba.conf 只允许本机 replication 连接）。
+      - ./backups/base:/var/lib/postgresql/base-backups
       - ./server/docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U shijiangtai -d shijiangtai"]
@@ -95,6 +124,7 @@ services:
       - "-password=${POSTGRES_PASSWORD:-shijiangtai_dev}"
       - "-locations=filesystem:/flyway/sql,filesystem:/flyway/demo"
       - "-placeholderReplacement=false"
+      - "-outOfOrder=true"
       - "migrate"
 
   redis:
@@ -139,20 +169,23 @@ services:
       timeout: 5s
       retries: 10
 
-  # M4 评测 worker：消费 Redis Streams，读取 app 的内部输入接口并回调结果。
+  # M4 评测 worker：消费 Kafka evaluation.jobs，读取 app 的内部输入接口并回调结果。
   # web 服务不消费队列，缺了它评测会一直停在 pending。
   eval-worker:
     build: ./ai
     command: ["python", "-m", "app.worker.main"]
     environment:
-      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: ${M4_KAFKA_JOBS_TOPIC:-evaluation.jobs}
+      CONSUMER_GROUP: ${M4_KAFKA_CONSUMER_GROUP:-eval-workers}
       JAVA_BASE_URL: http://app:8080
       SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-dev-service-token}
       AI_MOCK: ${AI_MOCK:-true}
       LOG_LEVEL: ${AI_LOG_LEVEL:-INFO}
     logging: *default-logging
     depends_on:
-      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
       app: { condition: service_started }
     restart: unless-stopped
 
@@ -185,6 +218,10 @@ services:
       M10_REBUILD_INITIAL_DELAY: ${M10_REBUILD_INITIAL_DELAY:-PT60S}
       M10_REBUILD_TYPES: ${M10_REBUILD_TYPES:-}
       M10_REBUILD_CLEANUP: ${M10_REBUILD_CLEANUP:-true}
+      # M4 评测队列 Kafka（核心服务）
+      M4_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      M4_KAFKA_JOBS_TOPIC: ${M4_KAFKA_JOBS_TOPIC:-evaluation.jobs}
+      M4_KAFKA_DEAD_TOPIC: ${M4_KAFKA_DEAD_TOPIC:-evaluation.dead}
       # Java 应用日志级别；容器日志统一走 stdout，由下面的 logging 轮转。
       APP_LOG_LEVEL: ${APP_LOG_LEVEL:-INFO}
       # 日志中心：管理员页面的查询走后端 → Loki。
@@ -197,6 +234,8 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
       minio: { condition: service_healthy }
       ai: { condition: service_healthy }
 
@@ -219,20 +258,26 @@ services:
       postgres: { condition: service_healthy }
     command: ["gradle", "test", "--no-daemon", "--console=plain"]
 
-  # Nginx 网关（可选，02 §2.2）：验证 auth_request 链路时启用
-  # docker compose --profile gateway up -d nginx  →  http://localhost:8081
-  # 默认不启动：本机 8080 已被其他项目占用，日常直连 app:8080 即可
+  # Nginx 网关 / 打包前端（02 §2.2）：构建镜像时把 Vue 打包进 /usr/share/nginx/html，
+  # 由 Nginx 托管静态资源并代理 /api、/ws（开发模式仍用 scripts/dev.sh up 的 Vite）。
+  #   docker compose --profile gateway up -d --build nginx  →  http://localhost:8081
+  #   或 bash scripts/dev.sh up --nginx [--build]
+  # 默认不启动：本机 8080 已被其他项目占用，日常开发直连 Vite 5173 → app:8090。
   nginx:
     profiles: ["gateway"]
-    image: nginx:1.27-alpine
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    image: shijiangtai-nginx:latest
     logging: *default-logging
-    ports: ["8081:80"]
+    ports: ["${NGINX_PORT:-8081}:80"]
     # 与 app 共用同一份 .env，保证内部令牌一致（否则 /_auth 一律 401）
     env_file:
       - ./server/.env
     environment:
       JAVA_UPSTREAM: app:8080
     volumes:
+      # 本地热改网关模板；镜像内也内置一份相同模板作为兜底
       - ./nginx/templates:/etc/nginx/templates:ro
     depends_on:
       app: { condition: service_started }
@@ -240,6 +285,7 @@ services:
   # ==========================================================================
   # M10 全局搜索（课程要求：Elasticsearch +   + Kafka Connect + Debezium）
   #
+  # Kafka 已是默认核心服务（M4 评测队列）；ES / Connect / indexer 仍在 search 系列 profile，
   # 默认不启动，避免 8 GB 演示机被搜索基础设施拖慢：
   #   docker compose --profile search up -d
   # 首次启动会构建 ES 镜像并安装 IK / 拼音插件；连接器注册脚本读取
@@ -271,8 +317,9 @@ services:
       retries: 30
     logging: *default-logging
 
+  # Kafka：M4 评测队列（evaluation.jobs / evaluation.dead）默认核心依赖，
+  # 同时供 M10 搜索的 Debezium CDC（search profile）复用；不再挂在可选 profile 下。
   kafka:
-    profiles: ["search"]
     image: ${M10_KAFKA_IMAGE:-apache/kafka:3.9.1}
     environment:
       KAFKA_NODE_ID: 1
@@ -288,6 +335,7 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
       # 单机演示默认压低 broker 堆；10M / 高吞吐场景可调回 1g。
       KAFKA_HEAP_OPTS: ${M10_KAFKA_HEAP_OPTS:--Xms256m -Xmx256m}
     volumes:
@@ -297,6 +345,22 @@ services:
       interval: 10s
       timeout: 10s
       retries: 30
+    logging: *default-logging
+
+  # 一次性初始化 M4 评测队列 topic（evaluation.jobs / evaluation.dead）。
+  # dead topic 保留 30 天，便于排障；已存在则跳过。
+  kafka-init:
+    image: ${M10_KAFKA_IMAGE:-apache/kafka:3.9.1}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
+        --create --if-not-exists --topic evaluation.jobs --partitions 1 --replication-factor 1 &&
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
+        --create --if-not-exists --topic evaluation.dead --partitions 1 --replication-factor 1
+        --config retention.ms=2592000000
+    depends_on:
+      kafka: { condition: service_healthy }
     logging: *default-logging
 
   connect:

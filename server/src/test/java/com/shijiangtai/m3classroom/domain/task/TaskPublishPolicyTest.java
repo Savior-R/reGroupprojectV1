@@ -28,37 +28,37 @@ class TaskPublishPolicyTest {
     private final TaskPublishPolicy policy = new TaskPublishPolicy();
 
     @Test
-    void draftWithZeroStudentsIsRejected() {
-        assertCode(() -> policy.validateForPublish(
-                freeTask(), course(true, null), List.of(), List.of(), NOW),
-                ErrorCode.TASK_NO_STUDENTS);
+    void draftWithZeroStudentsIsAllowed() {
+        assertThatCode(() -> policy.validateForPublish(
+                freeTask(), course(true, null), List.of(), NOW))
+                .doesNotThrowAnyException();
     }
 
     @Test
     void closedCourseIsRejected() {
         assertCode(() -> policy.validateForPublish(
-                freeTask(), course(false, null), List.of(), students(1), NOW),
+                freeTask(), course(false, null), List.of(), NOW),
                 ErrorCode.COURSE_ARCHIVED);
     }
 
     @Test
     void endedCourseIsRejected() {
         assertCode(() -> policy.validateForPublish(
-                freeTask(), course(true, NOW.minusSeconds(1)), List.of(), students(1), NOW),
+                freeTask(), course(true, NOW.minusSeconds(1)), List.of(), NOW),
                 ErrorCode.COURSE_ENDED);
     }
 
     @Test
     void freeTaskWithoutMaterialIsRejected() {
         assertCode(() -> policy.validateForPublish(
-                freeTaskWithoutMaterial(), course(true, null), List.of(), students(1), NOW),
+                freeTaskWithoutMaterial(), course(true, null), List.of(), NOW),
                 ErrorCode.REFERENCE_MATERIAL_MISSING);
     }
 
     @Test
     void freeTaskWithoutVirtualStudentsIsRejected() {
         assertCode(() -> policy.validateForPublish(
-                freeTaskWithoutVirtualStudents(), course(true, null), List.of(), students(1), NOW),
+                freeTaskWithoutVirtualStudents(), course(true, null), List.of(), NOW),
                 ErrorCode.TASK_CONFIG_INVALID);
     }
 
@@ -68,14 +68,14 @@ class TaskPublishPolicyTest {
                 freeTaskWithWeights(Map.of(
                         "content", 10, "expression", 10, "interaction", 10,
                         "board", 10, "time", 10)),
-                course(true, null), List.of(), students(1), NOW),
+                course(true, null), List.of(), NOW),
                 ErrorCode.WEIGHT_SUM_INVALID);
     }
 
     @Test
     void interviewQuestionCountIsOneToTen() {
         assertCode(() -> policy.validateForPublish(
-                interviewTask(0), course(true, null), List.of(), students(1), NOW),
+                interviewTask(0), course(true, null), List.of(), NOW),
                 ErrorCode.QUESTION_COUNT_INVALID);
     }
 
@@ -92,7 +92,7 @@ class TaskPublishPolicyTest {
         QuestionId id = task.draft().questionConfig().questionIds().get(0);
         assertCode(() -> policy.validateForPublish(
                 task, course(true, null),
-                List.of(question(id, false, "答案要点", SCHOOL_ID)), students(1), NOW),
+                List.of(question(id, false, "答案要点", SCHOOL_ID)), NOW),
                 ErrorCode.QUESTION_DISABLED);
     }
 
@@ -102,7 +102,7 @@ class TaskPublishPolicyTest {
         QuestionId id = task.draft().questionConfig().questionIds().get(0);
         assertCode(() -> policy.validateForPublish(
                 task, course(true, null),
-                List.of(question(id, true, "  ", SCHOOL_ID)), students(1), NOW),
+                List.of(question(id, true, "  ", SCHOOL_ID)), NOW),
                 ErrorCode.ANSWER_POINTS_MISSING);
     }
 
@@ -112,7 +112,7 @@ class TaskPublishPolicyTest {
         QuestionId id = task.draft().questionConfig().questionIds().get(0);
         assertCode(() -> policy.validateForPublish(
                 task, course(true, null),
-                List.of(question(id, true, "答案要点", UUID.randomUUID())), students(1), NOW),
+                List.of(question(id, true, "答案要点", UUID.randomUUID())), NOW),
                 ErrorCode.CROSS_SCHOOL_ACCESS);
     }
 
@@ -120,7 +120,7 @@ class TaskPublishPolicyTest {
     void invalidFieldsAreAggregated() {
         Task task = freeTaskWithoutTextbookAndVirtualStudents();
         assertThatThrownBy(() -> policy.validateForPublish(
-                task, course(true, null), List.of(), students(1), NOW))
+                task, course(true, null), List.of(), NOW))
                 .isInstanceOfSatisfying(DomainException.class, ex -> {
                     assertThat(ex.code()).isEqualTo(ErrorCode.TASK_CONFIG_INVALID);
                     assertThat((List<?>) ex.details().get("fields")).hasSize(2);
@@ -130,7 +130,7 @@ class TaskPublishPolicyTest {
     @Test
     void validFreeTaskPasses() {
         assertThatCode(() -> policy.validateForPublish(
-                freeTask(), course(true, null), List.of(), students(1), NOW))
+                freeTask(), course(true, null), List.of(), NOW))
                 .doesNotThrowAnyException();
     }
 
@@ -140,7 +140,7 @@ class TaskPublishPolicyTest {
         QuestionId id = task.draft().questionConfig().questionIds().get(0);
         assertThatCode(() -> policy.validateForPublish(
                 task, course(true, null),
-                List.of(question(id, true, "答案要点", SCHOOL_ID)), students(1), NOW))
+                List.of(question(id, true, "答案要点", SCHOOL_ID)), NOW))
                 .doesNotThrowAnyException();
     }
 
@@ -214,12 +214,6 @@ class TaskPublishPolicyTest {
     private CourseInfo course(boolean active, Instant endAt) {
         return new CourseInfo(COURSE_ID, SCHOOL_ID, "语文教学论", active, endAt,
                 List.of(TEACHER_ID));
-    }
-
-    private List<CourseStudentInfo> students(int count) {
-        return IntStream.range(0, count)
-                .mapToObj(i -> new CourseStudentInfo(UUID.randomUUID(), UUID.randomUUID()))
-                .toList();
     }
 
     private PublishQuestion question(QuestionId id, boolean enabled, String answerPoints, UUID schoolId) {

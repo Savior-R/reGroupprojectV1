@@ -124,7 +124,7 @@ public class EvaluationJobScheduler {
                 deadLetterInternal(job, evaluation, "worker did not report in time", now);
                 continue;
             }
-            // The message is published immediately; the retry timestamp only guards a lost XADD.
+            // The message is published immediately; the retry timestamp only guards a lost Kafka message.
             job.requeue(nextAttempt, now.plusSeconds(backoffSeconds(nextAttempt)), now);
             jobRepository.save(job);
             EvaluationQueue.EvaluationDispatchMessage message =

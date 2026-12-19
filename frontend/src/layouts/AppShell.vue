@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getToken, me, setToken } from '../api/auth'
 import type { AccountView } from '../api/auth'
-import { decodeJwt, hasRole, isAdmin, rolesOf } from '../api/jwt'
+import { decodeJwt, hasRole, isAdmin, isSystemAdmin, rolesOf } from '../api/jwt'
 import type { Role } from '../api/jwt'
 import { getCourse } from '../api/courses'
 import type { CourseDetailView } from '../api/courses'
@@ -45,9 +45,12 @@ const claims = computed(() => decodeJwt(getToken()))
 const account = ref<AccountView | null>(null)
 
 const isAdminUser = computed(() => isAdmin(claims.value))
+const isSystemAdminUser = computed(() => isSystemAdmin(claims.value))
 const isTeacherUser = computed(() => hasRole(claims.value, 'teacher'))
 const isStudentUser = computed(() => hasRole(claims.value, 'student'))
 const hasSchool = computed(() => Boolean(claims.value?.school_id))
+const systemAdminOnly = computed(() =>
+  isSystemAdminUser.value && !isAdminUser.value && !isTeacherUser.value && !isStudentUser.value)
 
 const accountOpen = ref(false)
 const accountTrigger = ref<HTMLElement | null>(null)
@@ -137,7 +140,7 @@ const displayName = computed(() => account.value?.username || '未登录')
 const avatarLetter = computed(() => displayName.value.slice(0, 1))
 
 const avatarTone = computed(() => {
-  if (isAdminUser.value && !isTeacherUser.value && !isStudentUser.value) {
+  if ((isAdminUser.value || isSystemAdminUser.value) && !isTeacherUser.value && !isStudentUser.value) {
     return 'avatar--blue'
   }
   if (isTeacherUser.value && !isStudentUser.value) {
@@ -147,7 +150,12 @@ const avatarTone = computed(() => {
 })
 
 const roleLabel = computed(() => {
-  const names: Record<Role, string> = { admin: '管理员', teacher: '教师', student: '学生' }
+  const names: Record<Role, string> = {
+    admin: '学校管理员',
+    system_admin: '系统管理员',
+    teacher: '教师',
+    student: '学生',
+  }
   return rolesOf(claims.value).map((role) => names[role] ?? role).join(' / ') || '未登录'
 })
 
@@ -155,6 +163,9 @@ const accountMeta = computed(() => {
   const value = account.value
   if (!value) {
     return ''
+  }
+  if (value.account_type === 'system_admin') {
+    return '平台系统管理员'
   }
   if (value.student) {
     const major = value.student.major_name ? ` · ${value.student.major_name}` : ''
@@ -181,6 +192,12 @@ function isActive(item: NavItem): boolean {
 }
 
 const navItems = computed<NavItem[]>(() => {
+  if (systemAdminOnly.value) {
+    return [
+      { path: '/system/dashboard', label: '数据大屏' },
+      { path: '/system/logs', label: '日志中心' },
+    ]
+  }
   if (isAdminUser.value && !hasSchool.value) {
     return [{ path: '/admin/setup', label: '创建学校' }]
   }
@@ -199,7 +216,6 @@ const navItems = computed<NavItem[]>(() => {
   if (adminOnly) {
     add('/admin/org', '学校与组织', ['admin'])
     add('/admin/teachers', '教师管理', ['admin'])
-    add('/admin/logs', '日志中心', ['admin'])
   }
 
   add('/courses', adminOnly ? '课程管理' : '课程', ['student', 'teacher', 'admin'])
@@ -273,7 +289,7 @@ const contextLinks = computed<ContextLink[]>(() => {
   if (isAdminUser.value && !isTeacherUser.value && !isStudentUser.value) {
     return [
       { path: `/admin/courses/${courseId}`, label: '概览' },
-      { path: `/teacher/courses/${courseId}/students`, label: '学生' },
+      { path: `/courses/${courseId}/students`, label: '学生' },
       { path: `/courses/${courseId}/teachers`, label: '老师组' },
     ]
   }
@@ -281,7 +297,7 @@ const contextLinks = computed<ContextLink[]>(() => {
     return [
       { path: `/courses/${courseId}`, label: '课程详情' },
       { path: `/teacher/courses/${courseId}/tasks`, label: '任务' },
-      { path: `/teacher/courses/${courseId}/students`, label: '学生' },
+      { path: `/courses/${courseId}/students`, label: '学生' },
       { path: `/courses/${courseId}/teachers`, label: '老师组' },
       { path: `/teacher/courses/${courseId}/stats`, label: '统计' },
     ]
@@ -632,10 +648,12 @@ onMounted(async () => {
   }
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKeydown)
-  chatStore.connect()
-  chatPollTimer = setInterval(() => {
-    void chatStore.refreshSummary()
-  }, 30_000)
+  if (!systemAdminOnly.value) {
+    chatStore.connect()
+    chatPollTimer = setInterval(() => {
+      void chatStore.refreshSummary()
+    }, 30_000)
+  }
 })
 
 onUnmounted(() => {
@@ -822,6 +840,7 @@ onUnmounted(() => {
             </template>
           </div>
         </div>
+        <template v-if="!systemAdminOnly">
         <router-link
           to="/messages"
           class="icon-btn"
@@ -848,6 +867,7 @@ onUnmounted(() => {
             {{ chatStore.totalUnread }}
           </span>
         </button>
+        </template>
         <div
           v-show="notificationsOpen"
           id="notification-menu"
@@ -960,7 +980,12 @@ onUnmounted(() => {
               <div v-if="accountMeta" class="account-menu__meta-line">{{ accountMeta }}</div>
             </div>
           </div>
-          <router-link to="/messages" class="account-menu__item" @click="closeAccount">
+          <router-link
+            v-if="!systemAdminOnly"
+            to="/messages"
+            class="account-menu__item"
+            @click="closeAccount"
+          >
             <AppIcon name="message" />
             消息中心
             <span v-if="chatStore.messageUnread > 0" class="count-badge">

@@ -17,7 +17,7 @@ it('serializes repeated service and level params', () => {
   expect(search.get('limit')).toBe('50')
 })
 
-it('queries /admin/logs and returns the body', async () => {
+it('queries /system/logs and returns the body', async () => {
   const seen: InternalAxiosRequestConfig[] = []
   const payload = { entries: [], has_more: false, next_to: null }
   authClient.defaults.adapter = async (config) => {
@@ -29,7 +29,7 @@ it('queries /admin/logs and returns the body', async () => {
 
   expect(seen).toHaveLength(1)
   expect(seen[0]!.method).toBe('get')
-  expect(seen[0]!.url).toBe('/admin/logs')
+  expect(seen[0]!.url).toBe('/system/logs')
   expect((seen[0]!.params as URLSearchParams).get('service')).toBe('app')
   expect(result).toEqual(payload)
 })

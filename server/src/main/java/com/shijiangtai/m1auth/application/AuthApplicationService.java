@@ -108,6 +108,8 @@ public class AuthApplicationService {
             case ADMIN -> {
                 // 管理员注册不绑定学校，登录后走建校流程（FR-M1-03）
             }
+            case SYSTEM_ADMIN -> throw new DomainException(
+                    ErrorCode.VALIDATION_ERROR, "系统管理员账号由系统初始化，不开放注册");
         }
 
         Account account = Account.register(
@@ -130,6 +132,8 @@ public class AuthApplicationService {
             case ADMIN -> {
                 // 无档案，school_id 保持空
             }
+            case SYSTEM_ADMIN -> throw new DomainException(
+                    ErrorCode.VALIDATION_ERROR, "系统管理员账号由系统初始化，不开放注册");
         }
 
         log.info("账号注册成功 account_id={} type={}", account.id().value(), type);
@@ -227,6 +231,9 @@ public class AuthApplicationService {
     private SchoolId effectiveSchool(Account account) {
         if (account.type() == AccountType.ADMIN) {
             return schoolAdmins.findActiveSchoolIdByAccount(account.id()).orElse(null);
+        }
+        if (account.type() == AccountType.SYSTEM_ADMIN) {
+            return null;
         }
         return account.schoolId();
     }

@@ -53,6 +53,14 @@ export const courseRoutes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, layout: 'app', title: '课程学生' },
   },
   {
+    // 兼容旧链接 / 原型路径：课程学生管理统一落到 /courses/:courseId/students。
+    path: '/teacher/courses/:courseId/students',
+    redirect: (to) => ({
+      name: 'course-students',
+      params: { courseId: to.params.courseId },
+    }),
+  },
+  {
     // 管理员课程详情（03 §4.7）。页面与路由都在 M2 范围内，
     // 不放 `views/admin/**`、不改 `app/router.ts`，避免跨模块。
     path: '/admin/courses/:courseId',

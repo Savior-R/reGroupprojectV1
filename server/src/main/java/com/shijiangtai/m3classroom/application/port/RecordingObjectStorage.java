@@ -15,6 +15,15 @@ public interface RecordingObjectStorage {
 
     String presignGet(String objectKey, Duration ttl);
 
+    /**
+     * Presigned GET URL reachable by internal services (for example the Python evaluation
+     * worker). The default keeps in-memory / test adapters using their normal URL; MinIO signs
+     * this URL against its internal endpoint instead of the browser-facing public endpoint.
+     */
+    default String presignInternalGet(String objectKey, Duration ttl) {
+        return presignGet(objectKey, ttl);
+    }
+
     ObjectStat stat(String objectKey);
 
     void delete(String objectKey);

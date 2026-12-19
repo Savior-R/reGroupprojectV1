@@ -44,7 +44,7 @@ const form = reactive({
 })
 
 const typeLabel = computed(() =>
-  accountType.value === 'student' ? '学生' : accountType.value === 'teacher' ? '教师' : '管理员',
+  accountType.value === 'student' ? '学生' : accountType.value === 'teacher' ? '教师' : '学校管理员',
 )
 const selectedSchoolName = computed(
   () => schools.value.find((school) => school.school_id === form.schoolId)?.name ?? '待选择',
@@ -196,7 +196,7 @@ onMounted(async () => {
         <section class="reg-section">
           <div class="reg-section__head">
             <span class="reg-section__num">01</span>
-            <div><h2>选择账号类型</h2><p>学生 / 教师 / 管理员；注册后不可变更。</p></div>
+            <div><h2>选择账号类型</h2><p>学生 / 教师 / 学校管理员；注册后不可变更。</p></div>
           </div>
           <div class="account-types" role="tablist" aria-label="账号类型">
             <button type="button" role="tab" class="type-card" :class="{ 'is-selected': accountType === 'student' }" :aria-selected="accountType === 'student'" @click="accountType = 'student'">
@@ -214,8 +214,8 @@ onMounted(async () => {
             <button type="button" role="tab" class="type-card" :class="{ 'is-selected': accountType === 'admin' }" :aria-selected="accountType === 'admin'" @click="accountType = 'admin'">
               <span class="type-card__check"><AppIcon name="check-circle" /></span>
               <span class="type-card__icon"><AppIcon name="shield" /></span>
-              <span class="type-card__title">管理员</span>
-              <span class="type-card__desc">创建学校、维护组织与教师权限。</span>
+              <span class="type-card__title">学校管理员</span>
+              <span class="type-card__desc">创建学校、维护本校组织与教师权限。</span>
             </button>
           </div>
         </section>
@@ -283,7 +283,7 @@ onMounted(async () => {
         <section v-else class="reg-section">
           <div class="reg-section__head">
             <span class="reg-section__num">02</span>
-            <div><h2>管理员说明</h2><p>管理员不绑定学校；注册后先创建学校。</p></div>
+            <div><h2>学校管理员说明</h2><p>学校管理员不绑定学校；注册后先创建学校。</p></div>
           </div>
           <div class="alert alert--note">
             <AppIcon name="info" />

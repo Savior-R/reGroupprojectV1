@@ -17,6 +17,9 @@
 
 ## 启动
 
+> 快捷入口：`bash scripts/dev.sh up --search`（完整 CDC）、`--search-lite`（仅 ES + app 定时重建）、`--search-embedded`（ES + 内嵌 Debezium）；`--no-search` 关闭。启动脚本会把模式保存到 `.run/search-mode`，后续 `status` / `logs` / `down` 自动沿用。
+
+
 搜索服务在 Compose 的 `search` profile 下，默认不启动：
 
 ```bash

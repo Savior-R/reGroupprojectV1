@@ -5,3 +5,4 @@ backend/storage/
 .env.local
 
 .run/
+backups/

@@ -32,6 +32,15 @@ server {
     server_name _;
     client_max_body_size 21m;
 
+    # 打包模式：Vue 构建产物（frontend/dist → 镜像 /usr/share/nginx/html）
+    root /usr/share/nginx/html;
+    index index.html;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_types text/plain text/css application/json application/javascript text/javascript image/svg+xml;
+
     # 默认是 503，语义不对：限流应返回 429（与后端 RATE_LIMITED 一致）
     limit_req_status 429;
 
@@ -150,5 +159,21 @@ server {
         proxy_set_header X-Internal-Token "${M1_INTERNAL_TOKEN}";
         proxy_set_header X-Trace-Id $shijiangtai_trace_id;
         proxy_set_header Authorization $http_authorization;
+    }
+
+    # ------------------------------------------------ Vue SPA 静态资源（打包模式）
+    # 带内容哈希的构建产物长缓存；index.html 不缓存，发布后可立即拿到新资源清单。
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    # 前端路由 history fallback；/api、/ws、/internal、/actuator/health 由上方更长前缀接管。
+    location / {
+        try_files $uri $uri/ /index.html;
     }
 }

@@ -16,14 +16,11 @@ public final class TaskPublishPolicy {
             Task task,
             CourseInfo course,
             List<PublishQuestion> questions,
-            List<CourseStudentInfo> activeStudents,
             Instant now) {
         Objects.requireNonNull(task, "task");
         Objects.requireNonNull(course, "course");
         Objects.requireNonNull(now, "now");
         List<PublishQuestion> questionList = questions == null ? List.of() : questions;
-        List<CourseStudentInfo> studentList =
-                activeStudents == null ? List.of() : activeStudents;
         TaskDraft draft = task.draft();
         TaskMode mode = draft.mode();
 
@@ -38,23 +35,23 @@ public final class TaskPublishPolicy {
 
         List<Map<String, Object>> fields = new ArrayList<>();
         if (draft.topic() == null || draft.topic().isBlank()) {
-            addField(fields, "topic", "课题不能为空");
+            addField(fields, "topic", "请填写课题名称");
         }
         if (mode.requiresMaterial()
                 && (draft.textbookVersion() == null || draft.textbookVersion().isBlank())) {
-            addField(fields, "textbook_version", "教材版本不能为空");
+            addField(fields, "textbook_version", "请填写教材版本");
         }
         if (draft.durationRecommendedSeconds() < 1
                 || draft.durationRecommendedSeconds() > 3600
                 || draft.durationMaxSeconds() < 1
                 || draft.durationMaxSeconds() > 3600
                 || draft.durationRecommendedSeconds() > draft.durationMaxSeconds()) {
-            addField(fields, "duration", "时长非法");
+            addField(fields, "duration", "建议时长和最长时长需为 1—3600 秒，且最长时长不能短于建议时长");
         }
         if (mode.requiresVirtualStudents()) {
             int count = draft.virtualStudents().size();
             if (count < 1 || count > 30) {
-                addField(fields, "virtual_students", "虚拟学生数量必须为 1-30");
+                addField(fields, "virtual_students", "虚拟学生数量需为 1—30 名");
             }
         }
         if (mode == TaskMode.INTERVIEW) {
@@ -69,18 +66,18 @@ public final class TaskPublishPolicy {
 
         if (draft.rubricWeights().sum() != 100) {
             throw new DomainException(ErrorCode.WEIGHT_SUM_INVALID,
-                    "权重和必须为 100", Map.of("sum", draft.rubricWeights().sum()));
+                    "评分权重合计必须为 100", Map.of("sum", draft.rubricWeights().sum()));
         }
 
         if (mode.requiresMaterial()) {
             ReferenceMaterial material = task.referenceMaterial();
             if (material == null) {
                 throw new DomainException(ErrorCode.REFERENCE_MATERIAL_MISSING,
-                        "参考材料缺失", Map.of("field", "reference_material"));
+                        "请上传参考材料", Map.of("field", "reference_material"));
             }
             if (material.parsedText() == null || material.parsedText().isBlank()) {
                 throw new DomainException(ErrorCode.MATERIAL_PARSE_FAILED,
-                        "参考材料解析失败", Map.of("field", "reference_material"));
+                        "参考材料解析失败，请检查文件内容", Map.of("field", "reference_material"));
             }
         }
 
@@ -88,9 +85,8 @@ public final class TaskPublishPolicy {
             validateInterview(draft.questionConfig(), questionList, course);
         }
 
-        if (studentList.isEmpty()) {
-            throw new DomainException(ErrorCode.TASK_NO_STUDENTS, "课程无在课学生");
-        }
+        // A course may have no active students yet; the task still publishes with an empty
+        // assignment snapshot. Students joining later are not auto-assigned (05C §5.2).
         if (!fields.isEmpty()) {
             throw DomainException.fields(
                     ErrorCode.TASK_CONFIG_INVALID, "任务配置不完整", fields);

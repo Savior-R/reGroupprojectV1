@@ -155,7 +155,7 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             }
             List<CourseStudentInfo> students = courseQueryPort.activeStudents(command.courseId());
             List<PublishQuestion> questions = questionsFor(course, draft);
-            publishPolicy.validateForPublish(task, course, questions, students, now);
+            publishPolicy.validateForPublish(task, course, questions, now);
             TaskSnapshot snapshot = snapshotFactory.create(task, course, questions, now);
             List<TaskAssignment> assignments = assignments(task, students, now);
             task.publishInitial(snapshot, material, now);
@@ -219,7 +219,7 @@ public class TaskPublishServiceImpl implements TaskPublishService {
                 List<CourseStudentInfo> students =
                         courseQueryPort.activeStudents(task.courseId());
                 List<PublishQuestion> questions = questionsFor(course, newDraft);
-                publishPolicy.validateForPublish(task, course, questions, students, now);
+                publishPolicy.validateForPublish(task, course, questions, now);
                 TaskSnapshot snapshot = snapshotFactory.create(task, course, questions, now);
                 assignmentRepository.deleteByTask(taskId);
                 assignmentRepository.saveAll(assignments(task, students, now));
@@ -267,7 +267,7 @@ public class TaskPublishServiceImpl implements TaskPublishService {
             }
             List<CourseStudentInfo> students = courseQueryPort.activeStudents(task.courseId());
             List<PublishQuestion> questions = questionsFor(course, task.draft());
-            publishPolicy.validateForPublish(task, course, questions, students, now);
+            publishPolicy.validateForPublish(task, course, questions, now);
             TaskSnapshot snapshot = snapshotFactory.create(task, course, questions, now);
             List<TaskAssignment> assignments = assignments(task, students, now);
             task.publishInitial(snapshot, task.referenceMaterial(), now);

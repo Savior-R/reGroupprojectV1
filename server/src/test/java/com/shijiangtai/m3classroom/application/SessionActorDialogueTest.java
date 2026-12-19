@@ -154,60 +154,6 @@ class SessionActorDialogueTest {
     }
 
     @Test
-    void studentInitiatedDialogueFollowsUpAndCanEndWithoutFollowUp() {
-        Fixture f = fixture(new MutableRandom(0.0));
-        f.start();
-        assertThat(f.actor().handle(f.callOnStudentQuestion()).ok()).isTrue();
-
-        SessionEvent started = f.lastEvent("dialogue.started");
-        assertThat(started.payload().get("initiator")).isEqualTo("student");
-        SessionEvent question = f.lastEvent("student.question");
-        assertThat(question.payload().get("turn")).isEqualTo(1);
-        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.DIALOGUE);
-        assertThat(f.dynamics().find(f.studentId()).behavior())
-                .isEqualTo(VirtualStudentBehavior.DIALOGUE);
-
-        f.actor().recordSpeechFinal("teacher", null, "因为光合作用需要光能",
-                1000L, 2000L, BigDecimal.valueOf(0.9));
-
-        SessionEvent reply = f.lastEvent("teacher.reply");
-        assertThat(reply.payload().get("intent")).isEqualTo("other");
-        SessionEvent followUp = f.lastEvent("student.follow_up");
-        assertThat(followUp.payload().get("turn")).isEqualTo(2);
-        assertThat(followUp.payload().get("answer_id"))
-                .isEqualTo(question.payload().get("question_id"));
-        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.DIALOGUE);
-
-        f.random().set(0.99);
-        f.actor().recordSpeechFinal("teacher", null, "嗯",
-                3000L, 4000L, BigDecimal.valueOf(0.9));
-
-        SessionEvent ended = f.lastEvent("dialogue.ended");
-        assertThat(ended.payload().get("reason")).isEqualTo("no_follow_up");
-        assertThat(ended.payload().get("rounds")).isEqualTo(2);
-        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.WAITING_HANDS);
-        assertThat(f.dynamics().find(f.studentId()).behavior())
-                .isEqualTo(VirtualStudentBehavior.FOCUSED);
-    }
-
-    @Test
-    void studentInitiatedDialogueWithoutFollowUpReturnsToWaitingHands() {
-        Fixture f = fixture(new MutableRandom(0.99));
-        f.start();
-        f.actor().handle(f.callOnStudentQuestion());
-
-        f.actor().recordSpeechFinal("teacher", null, "因为光合作用需要光能",
-                1000L, 2000L, BigDecimal.valueOf(0.9));
-
-        SessionEvent ended = f.lastEvent("dialogue.ended");
-        assertThat(ended.payload().get("reason")).isEqualTo("no_follow_up");
-        assertThat(ended.payload().get("rounds")).isEqualTo(1);
-        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.WAITING_HANDS);
-        assertThat(f.dynamics().find(f.studentId()).behavior())
-                .isEqualTo(VirtualStudentBehavior.FOCUSED);
-    }
-
-    @Test
     void finalStartedBeforeBoundaryDoesNotAdvanceDialogue() {
         Fixture f = fixture(new MutableRandom(0.0));
         f.start();
@@ -377,6 +323,22 @@ class SessionActorDialogueTest {
     }
 
     @Test
+    void voiceNaturalCallOnInWaitingHandsStartsDialogue() {
+        Fixture f = fixture(new MutableRandom(0.0));
+        f.start();
+        assertThat(f.actor().handle(new SessionCommand.AskClass("ask-natural")).ok()).isTrue();
+
+        f.actor().recordSpeechFinal("teacher", null, "林小雨来回答",
+                1000L, 2000L, BigDecimal.valueOf(0.9));
+
+        SessionEvent calledOn = f.lastEvent("teacher.called_on");
+        assertThat(calledOn.payload().get("student_id")).isEqualTo(VIRTUAL_STUDENT_1);
+        assertThat(f.lastEvent("student.answer").payload().get("student_id"))
+                .isEqualTo(VIRTUAL_STUDENT_1);
+        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.DIALOGUE);
+    }
+
+    @Test
     void teacherIntentClassifiedIsEmittedForEveryClassroomFinal() {
         Fixture f = fixture(new MutableRandom(0.0));
         f.start();
@@ -390,6 +352,76 @@ class SessionActorDialogueTest {
         assertThat(classified.payload().get("model_version"))
                 .isEqualTo("teacher-intent-rules-v1");
         assertThat(f.countEvents("teacher.reply")).isZero();
+    }
+
+    @Test
+    void voiceQuestionToNamedStudentCallsOnAndAnswersDirectly() {
+        Fixture f = fixture(new MutableRandom(0.0));
+        f.start();
+
+        f.actor().recordSpeechFinal("teacher", null,
+                "林小雨回答我，可口可乐和白色可乐谁更好喝？",
+                1000L, 2000L, BigDecimal.valueOf(0.9));
+
+        assertThat(f.context().after(0)).extracting(SessionEvent::type)
+                .containsSubsequence(
+                        "teacher.intent_classified", "classroom.question_asked",
+                        "teacher.called_on", "dialogue.started", "student.answer");
+        SessionEvent intent = f.lastEvent("teacher.intent_classified");
+        assertThat(intent.payload().get("primary_intent")).isEqualTo("call_on");
+        assertThat(intent.payload().get("student_name")).isEqualTo("林小雨");
+        SessionEvent calledOn = f.lastEvent("teacher.called_on");
+        assertThat(calledOn.payload().get("student_id")).isEqualTo(VIRTUAL_STUDENT_1);
+        SessionEvent answer = f.lastEvent("student.answer");
+        assertThat(answer.payload().get("student_id")).isEqualTo(VIRTUAL_STUDENT_1);
+        assertThat(answer.payload().get("turn")).isEqualTo(1);
+        assertThat(f.lastEvent("dialogue.started").payload().get("initiator"))
+                .isEqualTo("teacher");
+        assertThat(f.countEvents("student.hand_raised")).isZero();
+        assertThat(f.countEvents("student.question")).isZero();
+        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.DIALOGUE);
+        assertThat(f.scheduler().pendingTasks()).isZero();
+    }
+
+    @Test
+    void voiceCallOnInLecturingCallsOnAndAnswersDirectly() {
+        Fixture f = fixture(new MutableRandom(0.0));
+        f.start();
+
+        f.actor().recordSpeechFinal("teacher", null, "林小雨请回答我",
+                1000L, 2000L, BigDecimal.valueOf(0.9));
+
+        assertThat(f.context().after(0)).extracting(SessionEvent::type)
+                .containsSubsequence(
+                        "teacher.intent_classified", "teacher.called_on",
+                        "dialogue.started", "student.answer");
+        assertThat(f.lastEvent("teacher.intent_classified").payload().get("primary_intent"))
+                .isEqualTo("call_on");
+        assertThat(f.lastEvent("teacher.called_on").payload().get("student_id"))
+                .isEqualTo(VIRTUAL_STUDENT_1);
+        assertThat(f.countEvents("student.hand_raised")).isZero();
+        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.DIALOGUE);
+    }
+
+    @Test
+    void manualCallOnFromLecturingStartsDialogueAndAnswers() {
+        Fixture f = fixture(new MutableRandom(0.0));
+        f.start();
+
+        CommandResult result = f.actor().handle(new SessionCommand.CallOn(
+                "call-direct", VIRTUAL_STUDENT_1, null));
+
+        assertThat(result.ok()).isTrue();
+        assertThat(f.context().after(0)).extracting(SessionEvent::type)
+                .containsSubsequence(
+                        "classroom.question_asked", "teacher.called_on",
+                        "dialogue.started", "student.answer");
+        assertThat(f.lastEvent("teacher.called_on").payload().get("student_id"))
+                .isEqualTo(VIRTUAL_STUDENT_1);
+        assertThat(f.lastEvent("student.answer").payload().get("turn")).isEqualTo(1);
+        assertThat(f.classroom().qaPhase()).isEqualTo(QaPhase.DIALOGUE);
+        assertThat(f.countEvents("student.hand_raised")).isZero();
+        assertThat(f.scheduler().pendingTasks()).isZero();
     }
 
     // ---------------------------------------------------------------------
@@ -530,13 +562,6 @@ class SessionActorDialogueTest {
             assertThat(actor.handle(new SessionCommand.AskClass("ask-1")).ok()).isTrue();
             scheduler.advance(Duration.ofSeconds(3));
             return callOnForLastRaise("call-1");
-        }
-
-        private SessionCommand.CallOn callOnStudentQuestion() {
-            assertThat(actor.handle(
-                    new SessionCommand.AskStudentQuestion("ask-student-1")).ok()).isTrue();
-            scheduler.advance(Duration.ofSeconds(3));
-            return callOnForLastRaise("call-student-1");
         }
 
         private SessionCommand.CallOn callOnForLastRaise(String commandId) {

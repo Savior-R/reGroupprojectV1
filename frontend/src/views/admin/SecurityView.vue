@@ -65,6 +65,9 @@ const METHOD_LABELS: Record<string, string> = {
 }
 
 const backTarget = computed(() => {
+  if (account.value?.account_type === 'system_admin') {
+    return '/system/dashboard'
+  }
   if (account.value?.account_type === 'admin') {
     return '/admin/org'
   }
@@ -76,7 +79,12 @@ const backTarget = computed(() => {
 
 const roleLabel = computed(() => {
   const roles = account.value?.roles ?? []
-  const labels: Record<string, string> = { student: '学生', teacher: '教师', admin: '管理员' }
+  const labels: Record<string, string> = {
+    student: '学生',
+    teacher: '教师',
+    admin: '学校管理员',
+    system_admin: '系统管理员',
+  }
   return roles.map((role) => labels[role] ?? role).join(' / ') || '账号'
 })
 
@@ -97,7 +105,10 @@ const accountMeta = computed(() => {
   }
   const items: Array<{ icon: string; text: string }> = [
     { icon: 'user', text: value.username },
-    { icon: 'shield', text: value.school_name ?? '未绑定学校' },
+    {
+      icon: 'shield',
+      text: value.account_type === 'system_admin' ? '平台系统管理员' : value.school_name ?? '未绑定学校',
+    },
   ]
   if (value.student) {
     if (value.student.major_name) {
